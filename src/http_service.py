@@ -7,7 +7,8 @@ from threading import RLock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from lodeon_model_runtime.wire import validate_payload
-from .desktop import local_action, model_get, page
+from .desktop import graph_page, local_action, model_get, page
+from .profile_page import handle as handle_profile_designer
 from .execution import execute_model
 from .grants import Grants
 from .instance_form import read_catalog
@@ -161,6 +162,10 @@ class ModelHandler(BaseHTTPRequestHandler):
                 or self.headers["Host"] not in self.server.hosts
             ):
                 raise ValueError("denied")
+            if self.path.startswith("/graphs/design/") and (
+                self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
+            ):
+                return handle_profile_designer(self)
             if self.command == "GET" and "Origin" not in self.headers:
                 with self.server.settings_lock:
                     if self.path in ("/?removed=model", "/?removed=broker"):
@@ -168,11 +173,15 @@ class ModelHandler(BaseHTTPRequestHandler):
                         return page(self, f"Personal {noun} removed. Reconnect your LODEON tab to refresh its model list.")
                     if self.path == "/connection-status":
                         return self._reply(200, {"connected": self.server.grants.connected(), "instance": self.server.models.instance})
+                    if self.path in ("/graphs", "/graphs?removed"):
+                        return page(self, "Graph removed from the package." if self.path.endswith("?removed") else "", graphs=True)
+                    if self.path == "/graphs/new" or self.path.startswith(("/graphs/edit/", "/graphs/remove/")):
+                        return page(self, status=409) if self.server.folder_warning else graph_page(self)
                     if self.path == "/":
                         return page(self)
                     if self.path.startswith(("/models/", "/brokers/", "/instance-models/")):
                         return model_get(self)
-            if self.command == "POST" and self.path in ("/instance", "/package", "/model", "/model-key", "/folder", "/quit", "/broker", "/broker-prompt", "/instance-model", "/models/remove", "/brokers/remove"):
+            if self.command == "POST" and self.path in ("/graphs/save", "/graphs/check", "/graphs/remove", "/instance", "/package", "/model", "/model-key", "/folder", "/quit", "/broker", "/broker-prompt", "/instance-model", "/models/remove", "/brokers/remove"):
                 return local_action(self)
             with self.server.settings_lock:
                 grants, models = self.server.grants, self.server.models

@@ -22,6 +22,8 @@ body { @apply bg-lodeon-surface; }
   h2 { @apply flex items-center gap-2 text-base font-bold; }
   h3, legend { @apply text-sm font-bold; }
   .page-title p, .notice-page p { @apply mt-1 text-sm text-lodeon-muted; }
+  .settings-areas { @apply mb-5 flex gap-2; }
+  .settings-areas [aria-current=page] { @apply border-lodeon-accent text-lodeon-accent; }
   .workspace { @apply grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)]; }
   .model-sections { @apply grid min-w-0 gap-3; }
   .panel { @apply min-w-0 border border-lodeon-border bg-lodeon-panel; }
@@ -105,4 +107,27 @@ body { @apply bg-lodeon-surface; }
     .customizer-topbar .instance-connection { @apply col-span-full; }
     .customizer-topbar .ld-project-actions { @apply row-start-3; }
   }
+}
+
+@layer components {
+  .profile-command { @apply flex items-center justify-between gap-4 px-4 py-3; }
+  .designer-grid { @apply mt-4 grid items-start gap-3 lg:grid-cols-[minmax(12rem,1fr)_minmax(22rem,2fr)_minmax(14rem,1fr)]; }
+  .designer-grid > section:first-child, .designer-grid > section:last-child { @apply lg:sticky lg:top-3; }
+  .designer-stack { @apply grid min-w-0 gap-3; }
+  .designer-stack label { @apply grid min-w-0 gap-1 text-sm font-semibold; }
+  .designer-stack input, .designer-stack textarea, .designer-stack select { @apply w-full; }
+  .designer-item { @apply flex min-w-0 flex-wrap items-center gap-1 border border-lodeon-border p-2; }
+  .designer-item > button:first-child { @apply min-w-0 grow text-left text-sm font-semibold wrap-anywhere; }
+  .designer-item[aria-current=true], .profile-drop.drag-over { @apply border-lodeon-accent; }
+  .designer-item[draggable=true] { @apply cursor-grab; }
+  .designer-fields { @apply min-w-0 space-y-2; }
+  .connection-target { @apply border border-dashed border-lodeon-border p-2 text-center text-sm text-lodeon-muted; }
+  .designer-stack label.check { @apply flex items-center gap-2; }
+  .designer-stack label.check input { @apply w-auto; }
+  .profile-extra { @apply mt-4 p-4; }
+  .profile-extra summary { @apply cursor-pointer font-semibold; }
+  #term-list, #class-list { @apply max-h-[30rem] overflow-auto; }
+  #sample-result { @apply overflow-auto text-sm; }
+  #sample-result th, #sample-result td { @apply border border-lodeon-border p-2 text-left; }
+  #profile-status:not(:empty) { @apply my-3; }
 }

@@ -588,7 +588,7 @@ Reset settings clears only the selected instance model’s local sampling values
 
 ## Proposed next settings areas
 
-These are design proposals for review. The current desktop capability is personal models. Each new capability needs its own permission and a separately approved Core interface before it can be connected to an instance.
+The desktop supports personal model connections and local KG package authoring. The KG connection decisions are recorded below. Git transfer is a separate proposal.
 
 ### Knowledge Graphs
 
@@ -604,11 +604,28 @@ A researcher should be able to describe a graph in the Customizer, check its fil
 | Editor tools | Optional visual query builder Turtle configuration under `nodes.sparql.profiles.<id>` and Graph Explorer settings under `nodes.graphExplorer.profiles.<id>`. Use the current Node schemas for labels, traversal, display and popups. |
 | Instance-owned features | Existing graph access groups and external MCP allowlists belong to the instance. A personal definition cannot grant either. Report any unsupported or unresolved dependency when opening an existing profile. Only bind optional external tools where the instance already authorizes the same tool and its parameters. |
 
-1. **Author and validate locally.** Open an existing profile or create one with the form. Reuse the Core schema and resource validators. Verify a minimal graph and a graph with ontologies and Node resources through open, edit, save and reopen. An endpoint check is an explicit read-only action.
-2. **Approve the runtime boundary.** Today Core resolves an installed profile ID to its server-side SPARQL endpoint. A local YAML file alone cannot register a running graph. For personal graphs, propose keeping orchestration, query validation, turn evidence and result handling in Core, with a distinct permission for read-only query execution by the Customizer against the locally configured endpoint. Publish only the selected graph’s permitted schema/context and required results. Make this data flow visible before sharing: a hosted Assistant and its selected model may receive research data. Agree which file contents may leave the computer and how disconnected targets behave before implementation.
-3. **Connect one vertical slice.** List the personal graph alongside authorized instance graphs, distinguish their identities even if labels or IDs coincide, select it for a story, then run one Assistant query and one Editor query against the same target. Keep the target reference on its Nodes. Disconnect must clearly mark that target unavailable; reconnect must restore it. Extend to optional graph features only when their declared resources and authorization can be supplied.
+#### Approved decisions
 
-**Decision requested:** should the first deliverable be a local profile editor followed by delegated execution for personal endpoints, including private and loopback graphs? Hosted graph execution continues to use the existing instance broker.
+- A personal graph is a complete Core profile in the selected package. An instance customization keeps the installed profile ID and writes only local differences and changed resources. The ordinary Core package merge applies, including whole-list replacement. Reset restores inheritance.
+- Endpoint ownership determines execution. The instance queries an inherited endpoint. The Customizer queries a personally supplied endpoint from the user's computer. Core continues to own Assistant orchestration, query validation and evidence. On disconnect, a live action on a personal target requires reconnection.
+- With `customizer.enabled` and `knowledgeGraph.customizeKGs`, an authorized user may read and save the editable KG-specific prompts, chains, rules, Assistant schema and ontologies of their accessible instance graphs. An internal endpoint can be inherited without revealing its address. Credentials, access grants and external tool permissions stay with the instance.
+
+#### Delivery steps
+
+1. **Author a graph package locally.** Implemented for review. Create, edit and remove a graph under **Knowledge Graphs**, select a package default, import an Assistant schema and ordered ontology files or reference existing package paths. Test the saved endpoint explicitly from the desktop. All 12 Customizer checks pass, including HTTP form creation, reopen/edit, a read-only endpoint check and removal. The regular Core assembler accepts the Mendelssohn schema with zero and with both original ontologies. All referenced files match their sources byte for byte.
+2. **Complete the local profile editor.** Add prompt and Follow-Up registries and their files, competency questions, full-text settings, Sparnatural, Graph Explorer and graph-specific access/tool bindings. Review with Culture Portal and Mendelssohn profiles.
+3. **Customize an instance graph.** Load the authorized catalog and editable resources. Show inherited and customized values, save sparse package contributions and reset them. Verify a search limit and an answer prompt independently on the Culture KG.
+4. **Use the effective graph from the connected tab.** Apply the same selected target to Assistant and Editor queries, including graph-backed Nodes. Verify a hosted Culture KG endpoint with a personal prompt and a personal Mendelssohn endpoint. Verify disconnect and reconnect.
+
+#### Curated profile authoring
+
+The local designer implements the profile source and derived files from steps 1 and 2. The graph connection can be saved alone. A separately saved curated profile supports hand entry, ontology declarations, bounded endpoint samples, path previews and read-only queries. Its class and field controls cover translated labels, multiple source classes, recursive paths, search datasources and widget/constraint settings. Saving a new curated graph registers both outputs. A stale tab must reopen before saving.
+
+The inventory covered 11 profile sources with 183 class entries and 466 property entries, 11 Assistant schemas and 10 existing Sparnatural files. It included AGATE, Culture Portal, DBM, GeMeA, KVKG, Mendelssohn, MIMO, N4O, R2DDR2, RISM and NFDI4Culture Data Stories. The MIMO graph ID differs from its folder name. Culture Portal originally supplied only an Assistant schema. Its new Turtle stays available in the package without enabling the visual builder. FactGrid uses its own `model.json` generator for additional artifacts and remains independently maintained.
+
+Comparing generated artifacts with the shipped files reproduces the Assistant data across all 11 sources. The new Culture Portal provenance additionally names the Turtle file. Relevant differences in Turtle include the missing MIMO namespace declaration, the DBM search query's literal escaping, KVKG list widgets and R2DDR2's explicit ordering, optional matches and number widgets. Explicit source settings govern regeneration. On the first edit of an existing all-class layout, the designer carries that convention into the optional source setting `defaults.shapeScope: all`. Both outputs can then be rebuilt from the YAML alone.
+
+Verification on disposable package copies covered opening, editing, saving and reopening all 11 YAML sources. Compiling each saved YAML on its own reproduced its Assistant JSON and an isomorphic RDF graph. The ordinary Core registry assembler accepted both an endpoint-only package and its curated counterpart. The 14 desktop checks passed. Chromium exercised ontology drag-and-drop, an explicit target-class connection, a live preview against a local test endpoint, save and reload, and a narrow viewport. The macOS arm64 test build also passed the designer workflow from the extracted app.
 
 ### Git import and export
 

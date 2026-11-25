@@ -15,7 +15,7 @@ Set **Package ID** and **Version**, then choose **Save package**. A new manifest
 | File | Purpose |
 | --- | --- |
 | `lodeon.package.yml` | Core package manifest with the ID and version. |
-| `config.yml` | Portable Core configuration, including model and broker definitions. Routed broker prompts belong under the configured prompt registry. |
+| `config.yml` | Portable Core configuration, including model, broker and knowledge graph definitions. Routed broker prompts belong under the configured prompt registry. |
 | `.env` | Created when you save a provider key. You can also add endpoint variables here. |
 | `.data/customizer.yml` | Private service identity, approved instance URL and per-instance sampling preferences. |
 | `.gitignore` | Excludes local credentials, private settings, runtime data and caches. |
@@ -29,6 +29,14 @@ On first launch the app uses the following default folder.
 | Windows | `%LOCALAPPDATA%\LODEON-Customizer\data\` |
 | macOS | `~/Library/Application Support/LODEON-Customizer/data/` |
 | Linux | `$XDG_DATA_HOME/LODEON-Customizer/data/`, defaulting to `~/.local/share/LODEON-Customizer/data/` |
+
+## Author a knowledge graph package
+
+Open **Knowledge Graphs → Add graph**. Enter a name, endpoint and request method. The form suggests the ID and accepts optional ontology files or an existing Assistant schema. **Save graph** writes the entry in `knowledgeGraph.profiles` in your package’s `config.yml`.
+
+Open **Design profile** to build a curated view. Add classes manually, drag them in from ontology declarations, or sample the endpoint. Drag a predicate onto a class and connect a target class to create a relation. Click and select controls support the same operations. **Preview values** displays the query and returned data. **Save profile** writes `profile.yml` and generates `generated/assistant-schema.json` and `generated/sparnatural.ttl`. New profiles register both outputs in the package. Existing Assistant-only profiles retain their current visual builder selection. A package with separately maintained artifacts keeps its own authoring workflow.
+
+**Test saved endpoint** sends a read-only SPARQL ASK from this computer. When installing the package, the endpoint must also be reachable from the instance. Include the referenced resource files with the manifest and configuration. The connected workbench currently uses installed graphs.
 
 ## Instance settings and connections
 

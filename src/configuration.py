@@ -49,16 +49,17 @@ def resource_paths():
     return Path(os.environ["LODEON_CORE_ROOT"]) / "config" / "config.yml", package
 
 
-def _create_if_absent(path, content):
+def create_if_absent(path, content):
     if path.exists():
-        return
+        return False
     with NamedTemporaryFile(dir=path.parent, delete=False) as pending:
         pending.write(content)
     try:
         # Publish complete bytes exclusively. Close the temporary file first on Windows.
         os.link(pending.name, path)
+        return True
     except FileExistsError:
-        pass
+        return False
     finally:
         Path(pending.name).unlink()
 
@@ -119,10 +120,10 @@ def initialize(data: Path) -> UUID:
         read_private_settings(private)
     slug = re.sub(r"[^a-z0-9_-]+", "-", data.name.lower()).strip("-") or "package"
     ensure_gitignore(data / ".gitignore")
-    _create_if_absent(manifest, yaml.safe_dump({"schemaVersion": 1, "id": f"local/{slug}", "version": "0.1.0"}, sort_keys=False).encode())
-    _create_if_absent(config, (template / "config.yml").read_bytes())
+    create_if_absent(manifest, yaml.safe_dump({"schemaVersion": 1, "id": f"local/{slug}", "version": "0.1.0"}, sort_keys=False).encode())
+    create_if_absent(config, (template / "config.yml").read_bytes())
     private.parent.mkdir(mode=0o700, exist_ok=True)
-    _create_if_absent(private, f"serviceId: {uuid4()}\n".encode())
+    create_if_absent(private, f"serviceId: {uuid4()}\n".encode())
     return UUID(read_private_settings(private)["serviceId"])
 
 
