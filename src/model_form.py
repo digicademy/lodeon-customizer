@@ -103,6 +103,16 @@ def remove_profile(path, section, key, revision, check):
     return update_settings(path, revision, check, edit)
 
 
+def available_key_variable(key, reserved):
+    stem = "LODEON_" + key.upper().replace("-", "_") + "_API_KEY"
+    variable = stem
+    suffix = 2
+    while variable in reserved:
+        variable = f"{stem}_{suffix}"
+        suffix += 1
+    return variable
+
+
 def save_model(path, fields, check):
     original = fields["original"]
     key = fields["id"].strip()
@@ -153,15 +163,10 @@ def save_model(path, fields, check):
         if mode == "personal":
             variable = fields["keyVariable"].strip() or profile.get("apiKeyEnv")
             if not variable:
-                stem = "LODEON_" + key.upper().replace("-", "_") + "_API_KEY"
                 reserved = set(read_model_environment(path.parent / ".env"))
                 for other in profiles.values():
                     reserved.update((other.get("baseURLEnv"), other.get("apiKeyEnv")))
-                variable = stem
-                suffix = 2
-                while variable in reserved:
-                    variable = f"{stem}_{suffix}"
-                    suffix += 1
+                variable = available_key_variable(key, reserved)
             if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", variable):
                 raise FormError("Enter a valid uppercase provider key variable name.")
             profile.pop("apiKey", None)

@@ -33,6 +33,10 @@ def package_inventory(root):
             if public_name(name) and not path.is_symlink() and path.is_file():
                 files.add(path.relative_to(root).as_posix())
 
+    return files, registered_files(root, files.__contains__, issues), issues
+
+
+def registered_files(root, present, issues):
     references = defaultdict(set)
 
     def register(name, owner):
@@ -70,14 +74,14 @@ def package_inventory(root):
             name = settings.get(field)
             if settings is assistant and not name:
                 inherited = effective["assistant"][field]
-                if inherited in files:
+                if present(inherited):
                     name = inherited
             if name:
                 register(name, f"{owner} · {section}")
                 registries[name].add(section)
 
     for registry, sections in registries.items():
-        if registry not in files:
+        if not present(registry):
             continue
         try:
             entries = package_settings(root / registry)
@@ -115,4 +119,4 @@ def package_inventory(root):
         for theme, name in variants.items():
             register(name, f"{asset} · {theme}")
 
-    return files, references, issues
+    return references

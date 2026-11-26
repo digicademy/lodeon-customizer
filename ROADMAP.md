@@ -4,7 +4,7 @@
 
 ## Current work package — edit one package and import configurations
 
-**Implementation in progress. Step 1 is ready for review.** The desktop app opens one package for offline editing. Step 2 adds selective imports into that package. The remaining steps cover inherited Core resources, guided authoring, model assistance and live Editor integration.
+**Implementation in progress. Step 1 is accepted and Step 2 is ready for review.** The desktop app opens one package for offline editing and imports selected graph, model and broker configurations into it. Step 3 covers inherited Core resources.
 
 | User action | What opens | Where changes go |
 | --- | --- | --- |
@@ -36,6 +36,8 @@
 The [authoring design and configuration inventory](GRAPH-PROFILE-AUTHORING.md) describes the import contents, provenance, graph settings and source audit. Review each step through its user-facing outcome. Report the result and the next step before proceeding.
 
 **Step 1 verification.** The local HTTP checks open a mixed package with the Assistant and graph customization disabled, a partial broker and an external default model. They edit a model and a graph, retain an externally supplied ontology reference, reload the package, switch to a manifest-only package, reject a stale save and reopen the original. The ontology, prompt registry, Markdown, extra file and local key file retain their original bytes. The inventory is available only in the local management interface. The 16 Customizer checks pass.
+
+**Step 2 verification.** The local desktop checks import a graph from a folder into a model package, then a worker and routed broker from a ZIP into that mixed package. After the sources are removed, the graph files and broker prompt remain usable. The checks cover cancellation, changed source content after preview, a conflicting file, a missing query template, rollback on failed configuration validation and local-only management access. The destination manifest and defaults survive. Neither a source key file nor an inline provider key is copied. Additional offline imports exercised the Culture Portal, RISM, GeMeA, FactGrid and LODEON broker packages in temporary destinations. The native macOS arm64 build passed all 18 checks and its extracted archive passed first launch, local setup, restart and provider invocation.
 
 ## Personal model delegation — release scope and delivery record
 

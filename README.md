@@ -14,6 +14,10 @@ On the start page, use **Local package → Choose folder…** to open a director
 
 Set **Package ID** and **Version**, then choose **Save package**. A new manifest starts with `local/<folder-name>` and version `0.1.0`. Each package in an instance registry needs a distinct ID.
 
+**Import configurations into the open package.** Choose **Knowledge Graphs → Import graph…** or **Models → Import model configuration…**. Select a package directory or ZIP, review the definitions, file paths and dependencies, then choose **Import into this package**. A ZIP can contain the package at its root or in one enclosing directory. The reader opens the selected public resources directly, with a 64 MiB budget for source data read per import. The destination keeps its manifest and defaults.
+
+Graph imports include the registered graph and Node settings, profile authoring files when present, ontologies, independent generated artifacts, competency questions, prompt and rule registrations and their referenced files. The review offers source package-wide registries separately. Routed brokers bring their routing Markdown and its registration into the destination prompt registry. Select source member models to copy them too. The preview identifies dependencies available from the destination or an authorized instance. Enter provider keys in the destination's model form. Identical resource files are reused. Conflicting IDs, different file contents and missing required source files block the import.
+
 | File | Purpose |
 | --- | --- |
 | `lodeon.package.yml` | Core package manifest with the ID and version. |

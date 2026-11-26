@@ -12,19 +12,23 @@ from .configuration import ConfigError, PRIVATE_SETTINGS, initialize, read_priva
 from .profiles import LocalModels
 
 
-def pick_folder():
+def pick_folder(*, archive=False):
+    title = "Choose a package ZIP" if archive else "Choose a LODEON package folder"
     if sys.platform == "darwin":
-        command = ["osascript", "-e", 'POSIX path of (choose folder with prompt "Choose a LODEON settings folder")']
+        kind = 'file of type {"zip"}' if archive else "folder"
+        command = ["osascript", "-e", f'POSIX path of (choose {kind} with prompt "{title}")']
     elif os.name == "nt":
+        dialog = ("$d = New-Object Windows.Forms.OpenFileDialog; $d.Filter = 'Package ZIP (*.zip)|*.zip'; "
+                  if archive else "$d = New-Object Windows.Forms.FolderBrowserDialog; ")
+        result_path = "$d.FileName" if archive else "$d.SelectedPath"
         command = ["powershell.exe", "-NoProfile", "-STA", "-Command",
                    "Add-Type -AssemblyName System.Windows.Forms; "
-                   "$d = New-Object Windows.Forms.FolderBrowserDialog; "
-                   "if ($d.ShowDialog() -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
-                   "[Console]::WriteLine($d.SelectedPath) }"]
+                   + dialog + "if ($d.ShowDialog() -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+                   f"[Console]::WriteLine({result_path}) }}"]
     elif shutil.which("zenity"):
-        command = ["zenity", "--file-selection", "--directory", "--title=Choose a LODEON settings folder"]
+        command = ["zenity", "--file-selection", "--file-filter=*.zip" if archive else "--directory", f"--title={title}"]
     elif shutil.which("kdialog"):
-        command = ["kdialog", "--getexistingdirectory"]
+        command = (["kdialog", "--getopenfilename", ".", "*.zip"] if archive else ["kdialog", "--getexistingdirectory"])
     else:
         raise ConfigError("folder_picker_unavailable")
     result = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace")

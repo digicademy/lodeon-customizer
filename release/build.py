@@ -151,7 +151,7 @@ def build(core, work, output, channel):
         run(python, "-m", "PyInstaller", "--noconfirm", "--onedir", "--windowed", "--name", NAME,
             "--distpath", dist, "--workpath", stage / "work", "--specpath", stage,
             "--paths", core / "config", "--collect-data", "lodeon_model_runtime", "--collect-data", "lodeon_customizer",
-            "--collect-data", "litellm", "--recursive-copy-metadata", "litellm",
+            "--collect-data", "gherkin", "--collect-data", "litellm", "--recursive-copy-metadata", "litellm",
             "--collect-submodules", "tiktoken_ext", "--hidden-import", "rdflib.plugins.stores.memory",
             "--hidden-import", "rdflib.plugins.parsers.notation3", "--hidden-import", "rdflib.plugins.parsers.rdfxml",
             "--add-data", f"{core / 'config/config.yml'}:resources/core",

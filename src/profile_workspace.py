@@ -18,7 +18,7 @@ from .model_form import FormError
 from .profile_compiler import compile_profile, new_source
 
 
-def profile_files(root, key, refs):
+def profile_directory(key, refs):
     base = f"profiles/{key}"
     for ref in refs:
         if isinstance(ref, str):
@@ -27,6 +27,11 @@ def profile_files(root, key, refs):
                     and parts[3] in {"assistant-schema.json", "sparnatural.ttl"}):
                 base = "/".join(parts[:2])
                 break
+    return base
+
+
+def profile_files(root, key, refs):
+    base = profile_directory(key, refs)
     return tuple(package_path(root, f"{base}/{name}", (Path(name).suffix,)) for name in
                  ("profile.yml", "generated/assistant-schema.json", "generated/sparnatural.ttl"))
 
