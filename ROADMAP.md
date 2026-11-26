@@ -627,6 +627,12 @@ Comparing generated artifacts with the shipped files reproduces the Assistant da
 
 Verification on disposable package copies covered opening, editing, saving and reopening all 11 YAML sources. Compiling each saved YAML on its own reproduced its Assistant JSON and an isomorphic RDF graph. The ordinary Core registry assembler accepted both an endpoint-only package and its curated counterpart. The 14 desktop checks passed. Chromium exercised ontology drag-and-drop, an explicit target-class connection, a live preview against a local test endpoint, save and reload, and a narrow viewport. The macOS arm64 test build also passed the designer workflow from the extracted app.
 
+#### Automatic graph canvas
+
+The local entry point is an endpoint address and **Create graph**. The app samples up to 400 type statements, inspects up to eight example records and looks up labels and target types for a bounded list of IRIs. Only observed relationships are proposed. New graph registration and both derived artifacts are saved together. Existing curated vocabularies open on the same canvas. Additional discoveries enter the tray for explicit inclusion. The detail editor remains available under **More options**. The local HTTPS client verifies certificates using its default trust roots plus the packaged CA bundle.
+
+The GND endpoint reproduced a certificate-chain failure with the previous desktop Python transport. Chromium on the updated local service verified creating and saving this graph from its URL, moving cards, connecting a field by dragging, saving and reopening, tray drag and a narrow viewport. The regular Core assembler accepted the resulting package.
+
 ### Git import and export
 
 Plan a separate instance YAML section for project transfer, outside Assistant and Knowledge Graph settings. Agree its keys when scoping Git transfer. Git credentials and per-story bindings stay on the user-controlled side. ZIP import and export stay independently available.

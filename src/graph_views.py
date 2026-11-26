@@ -14,7 +14,7 @@ def graph_list(contents):
         meta = escape(key) + (" · Package default" if graph.get("defaultProfile") == key else "")
         target = quote(key, safe="")
         cards.append(f'<div class="model model-entry"><div><div class="model-title">{label}</div><small>{meta}</small></div>'
-                     f'<div class="actions"><a class="ld-button" href="/graphs/design/{target}">Design profile</a><a class="ld-button" href="/graphs/edit/{target}" aria-label="Edit {label}">Edit</a>'
+                     f'<div class="actions"><a class="ld-button" href="/graphs/design/{target}">Open canvas</a><a class="ld-button" href="/graphs/edit/{target}" aria-label="Edit {label}">Edit</a>'
                      f'<a class="ld-button danger" href="/graphs/remove/{target}" aria-label="Remove {label}">Remove</a></div></div>')
     return "".join(cards) or '<p class="panel-body">No personal knowledge graphs in this package.</p>'
 
@@ -60,11 +60,10 @@ def graph_editor(profiles, default_id, key, revision, *, removing=False, submitt
                 f'<fieldset><legend>SPARQL</legend><div class="fields">{connection}</div></fieldset>'
                 f'<fieldset><legend>Ontologies (optional)</legend><div class="fields">{resources}</div></fieldset>'
                 f'<details><summary>Use an existing Assistant schema</summary><div class="fields">{schema_fields}</div></details>'
-                '<footer><button class="ld-button">Save graph</button><a href="/graphs">Back to graphs</a></footer></form>')
+                '<footer><button class="ld-button" formaction="/graphs/save-test">Save and test connection</button>'
+                '<button class="ld-button">Save graph</button><a href="/graphs">Back to graphs</a></footer></form>')
         if key:
             form += (f'<section class="panel profile-editor"><h2>Graph profile</h2>'
                      '<p>Describe classes and connect their fields, or explore the endpoint directly.</p>'
-                     f'<a class="ld-button" href="/graphs/design/{quote(key, safe="")}">Open profile designer</a></section>'
-                     f'<form class="panel profile-editor" method="post" action="/graphs/check">{hidden}'
-                     '<button class="ld-button">Test saved endpoint</button></form>')
+                     f'<a class="ld-button" href="/graphs/design/{quote(key, safe="")}">Open canvas</a></section>')
     return title, form

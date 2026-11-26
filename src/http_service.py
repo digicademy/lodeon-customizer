@@ -162,7 +162,7 @@ class ModelHandler(BaseHTTPRequestHandler):
                 or self.headers["Host"] not in self.server.hosts
             ):
                 raise ValueError("denied")
-            if self.path.startswith("/graphs/design/") and (
+            if (self.path == "/graphs/new" or self.path.startswith(("/graphs/design/", "/graphs/details/"))) and (
                 self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
             ):
                 return handle_profile_designer(self)
@@ -175,13 +175,13 @@ class ModelHandler(BaseHTTPRequestHandler):
                         return self._reply(200, {"connected": self.server.grants.connected(), "instance": self.server.models.instance})
                     if self.path in ("/graphs", "/graphs?removed"):
                         return page(self, "Graph removed from the package." if self.path.endswith("?removed") else "", graphs=True)
-                    if self.path == "/graphs/new" or self.path.startswith(("/graphs/edit/", "/graphs/remove/")):
+                    if self.path.startswith(("/graphs/edit/", "/graphs/remove/")):
                         return page(self, status=409) if self.server.folder_warning else graph_page(self)
                     if self.path == "/":
                         return page(self)
                     if self.path.startswith(("/models/", "/brokers/", "/instance-models/")):
                         return model_get(self)
-            if self.command == "POST" and self.path in ("/graphs/save", "/graphs/check", "/graphs/remove", "/instance", "/package", "/model", "/model-key", "/folder", "/quit", "/broker", "/broker-prompt", "/instance-model", "/models/remove", "/brokers/remove"):
+            if self.command == "POST" and self.path in ("/graphs/save", "/graphs/save-test", "/graphs/remove", "/instance", "/package", "/model", "/model-key", "/folder", "/quit", "/broker", "/broker-prompt", "/instance-model", "/models/remove", "/brokers/remove"):
                 return local_action(self)
             with self.server.settings_lock:
                 grants, models = self.server.grants, self.server.models

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 import yaml
 from rdflib import Graph
@@ -13,6 +14,7 @@ from lodeon_customizer.graph_form import save_graph
 from lodeon_customizer.model_form import FormError
 from lodeon_customizer.profile_discovery import ontology_terms
 from lodeon_customizer.profile_workspace import save, snapshot
+from lodeon_customizer.graph_sample import sample_profile
 
 
 class ProfileDesignerTest(TestCase):
@@ -52,6 +54,32 @@ class ProfileDesignerTest(TestCase):
             self.assertEqual([p.read_bytes() for p in artifacts], original)
             artifacts[0].unlink()
             self.assertTrue(snapshot(root, key)["readonly"])
+
+    def test_automatic_sample_creates_a_connected_package_in_one_save(self):
+        url = lambda text: {"type": "uri", "value": text}
+        literal = lambda text: {"type": "literal", "value": text}
+        graph = {"label": "Library", "sparql": {"endpoint": "https://example.org/sparql", "method": "POST"}}
+        results = [
+            {"rows": [{"type": url("urn:Book"), "example": url("urn:book:1")}]},
+            {"rows": [{"type": url("urn:Book"), "p": url("urn:author"), "display": url("urn:person:1"),
+                       "objectKind": literal("iri")}]},
+            {"rows": [{"term": url("urn:person:1"), "target": url("urn:Person")}]},
+            {"rows": []},
+        ]
+        with patch("lodeon_customizer.graph_sample.read_result", side_effect=results):
+            draft = sample_profile("library", graph)
+        source = draft["profile"]
+        self.assertEqual(source["properties"][0]["target"], "person")
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            initialize(root)
+            state = snapshot(root, "library", new_graph=graph)
+            self.assertFalse(any(p.exists() for p in state["paths"]))
+            save(root, "library", state["revision"], source, new_graph=graph)
+            reopened = snapshot(root, "library")
+            self.assertEqual(reopened["profile"], source)
+            self.assertTrue(all(p.is_file() for p in reopened["paths"]))
+            self.assertEqual(reopened["graph"]["sparql"], graph["sparql"])
 
     def test_ontology_declarations_remain_suggestions(self):
         with TemporaryDirectory() as folder:

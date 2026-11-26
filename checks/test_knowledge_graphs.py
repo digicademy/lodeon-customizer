@@ -41,7 +41,7 @@ class KnowledgeGraphTest(TestCase):
                     with httpx.Client(base_url=address, trust_env=False) as client:
                         self.assertIn('href="/graphs"', client.get("/").text)
                         self.assertIn('href="/graphs/new"', client.get("/graphs").text)
-                        self.assertIn('name="ontologyFiles"', client.get("/graphs/new").text)
+                        self.assertIn('id="graph-address"', client.get("/graphs/new").text)
                         revision = lambda: config_revision(config, config.read_bytes())
                         fields = dict(original="", revision=revision(), id="demo", label="Demo", description="",
                                       schema="", ontologies="", endpoint=f"http://127.0.0.1:{endpoint.server_port}/sparql",
@@ -77,9 +77,12 @@ class KnowledgeGraphTest(TestCase):
                         # Actual browsers submit an empty file part for an unselected picker.
                         self.assertEqual(save([("schemaFile", ("", b""))]).status_code, 303)
                         self.assertIn("Updated", client.get("/graphs/edit/demo").text)
+                        self.assertIn('name="ontologyFiles"', client.get("/graphs/edit/demo").text)
                         self.assertIn("Updated", config.read_text())
+                        fields["revision"] = revision()
+                        response = client.post("/graphs/save-test", headers=local, data=fields,
+                                               files=[("schemaFile", ("", b""))])
                         action = {"profile": "demo", "revision": revision()}
-                        response = client.post("/graphs/check", headers=local, data=action)
                         self.assertIn("returned a SPARQL result", response.text)
                         self.assertIn(b"ASK", endpoint.query)
                         self.assertIn("Remove graph", client.get("/graphs/remove/demo").text)

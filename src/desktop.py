@@ -165,9 +165,9 @@ def test_graph_endpoint(handler, fields):
     # A slow endpoint should not block model calls or other desktop requests.
     try:
         graph_form.check_endpoint(profile)
-        message, status = "The saved endpoint returned a SPARQL result.", 200
+        message, status = "Graph saved. The endpoint returned a SPARQL result.", 200
     except FormError as error:
-        message, status = str(error), 400
+        message, status = f"Graph saved. {error}", 400
     with server.settings_lock:
         if config != server.data / "config.yml" or config_revision(config, config.read_bytes()) != fields["revision"]:
             return page(handler, "The package changed during the endpoint test. Reopen the graph.", 409, graphs=True)
@@ -421,7 +421,7 @@ def local_action(handler):
         return
     if server.folder_warning and handler.path != "/folder":
         return page(handler, status=409)
-    if handler.path == "/graphs/save":
+    if handler.path in ("/graphs/save", "/graphs/save-test"):
         try:
             fields, uploads = graph_form.read_form(handler)
         except FormError as error:
@@ -438,6 +438,10 @@ def local_action(handler):
                 if any(uploads.values()):
                     message += " Select your files again before saving."
                 return graph_page(handler, key=fields["original"], submitted=fields, message=message, status=400)
+            config = server.data / "config.yml"
+            revision = config_revision(config, config.read_bytes())
+        if handler.path == "/graphs/save-test":
+            return test_graph_endpoint(handler, {"profile": key, "revision": revision})
         return redirect(handler, f"/graphs/edit/{quote(key, safe='')}?saved")
     if (handler.headers.get_content_type() != "application/x-www-form-urlencoded"
         or "Transfer-Encoding" in handler.headers or len(handler.headers.get_all("Content-Length", [])) != 1):
@@ -446,7 +450,7 @@ def local_action(handler):
     is_model = handler.path == "/model"
     if not 0 < size <= (65536 if handler.path in {"/model", "/broker", "/broker-prompt"} else 8192):
         raise ValueError("invalid_request")
-    expected = {"/graphs/remove": {"profile", "revision"}, "/graphs/check": {"profile", "revision"}, "/models/remove": {"profile", "revision"}, "/brokers/remove": {"profile", "revision"},
+    expected = {"/graphs/remove": {"profile", "revision"}, "/models/remove": {"profile", "revision"}, "/brokers/remove": {"profile", "revision"},
                 "/broker": broker_form.FIELDS, "/broker-prompt": {"profile", "revision", "promptRevision", "content"},
                 "/instance-model": {"profile", "revision", "temperature", "topP", "reset"}, "/folder": {"folder", "method", "current"}, "/package": {"packageId", "version", "revision"}, "/instance": {"instance", "revision"}, "/model": FIELDS,
                 "/model-key": {"profile", "revision", "keyRevision", "secret"}}[handler.path]
@@ -475,8 +479,6 @@ def local_action(handler):
     if not required <= parsed.keys() <= expected or any(len(v) != 1 for v in parsed.values()):
         raise ValueError("invalid_request")
     fields = {name: values[0] for name, values in parsed.items()}
-    if handler.path == "/graphs/check":
-        return test_graph_endpoint(handler, fields)
     if handler.path == "/folder" and fields["method"] not in {"browse", "load"}:
         raise ValueError("invalid_request")
     if handler.path == "/folder" and fields["method"] == "browse":

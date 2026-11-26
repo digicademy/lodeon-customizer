@@ -5,10 +5,7 @@ import re
 import unicodedata
 from email import policy
 from email.parser import BytesParser
-from http.client import HTTPException
 from pathlib import Path, PureWindowsPath
-from urllib.parse import urlencode, urlsplit, urlunsplit
-from urllib.request import Request, urlopen
 
 from resolver.contracts import PACKAGE_EXCLUDED_SOURCE_PARTS
 from resolver.errors import ConfigResolverError
@@ -16,6 +13,7 @@ from resolver.schema_validation import absolute_url, relative_path
 
 from .configuration import ConfigError, create_if_absent, load_configuration, update_settings
 from .model_form import FormError
+from .graph_request import read_result
 
 
 TEXT_FIELDS = {"original", "revision", "id", "label", "description", "endpoint", "method", "schema", "ontologies"}
@@ -197,31 +195,7 @@ def remove_graph(config, key, revision):
     update_settings(config, revision, load_configuration, edit)
 
 
-def endpoint_url(sparql):
-    endpoint = sparql["endpoint"]
-    try:
-        absolute_url()(endpoint, "endpoint")
-    except (ConfigResolverError, ValueError):
-        raise FormError("Check the saved SPARQL endpoint URL.") from None
-    return endpoint
-
-
 def check_endpoint(profile):
-    sparql = profile["sparql"]
-    endpoint = endpoint_url(sparql)
-    query = urlencode({"query": "ASK WHERE { ?s ?p ?o }"})
-    body = None
-    if sparql["method"] == "GET":
-        parts = urlsplit(endpoint)
-        endpoint = urlunsplit(parts._replace(query="&".join(filter(None, (parts.query, query)))))
-    else:
-        body = query.encode("ascii")
-    request = Request(endpoint, data=body, headers={"Accept": "application/sparql-results+json"})
-    try:
-        with urlopen(request, timeout=5) as response:
-            result = json.loads(response.read(65536))
-        if isinstance(result, dict) and isinstance(result.get("boolean"), bool):
-            return
-    except (OSError, ValueError, HTTPException):
-        pass
-    raise FormError("The endpoint did not return a SPARQL ASK result. Check the address and request method.")
+    result = read_result(profile["sparql"], "ASK WHERE { ?s ?p ?o }")
+    if "boolean" not in result:
+        raise FormError("The endpoint returned an unexpected response to the connection test.")

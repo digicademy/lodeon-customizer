@@ -1,14 +1,10 @@
 """Explicit local suggestions from RDF declarations and bounded endpoint samples."""
 
-import json
-from http.client import HTTPException
-from urllib.parse import urlencode, urlsplit, urlunsplit
-from urllib.request import Request, urlopen
-
 from rdflib import Graph, OWL, RDF, RDFS, URIRef
 from rdflib.plugins.sparql.parser import parseQuery
 
-from .graph_form import endpoint_url, package_path
+from .graph_form import package_path
+from .graph_request import read_result
 from .model_form import FormError
 from .profile_compiler import iri, path_values
 
@@ -38,28 +34,10 @@ def query_endpoint(graph, query):
             raise ValueError()
     except Exception:
         raise FormError("Enter a read-only SPARQL SELECT or ASK query.") from None
-    endpoint = endpoint_url(graph["sparql"])
-    args = urlencode({"query": query})
-    body = None
-    if graph["sparql"]["method"] == "GET":
-        parts = urlsplit(endpoint)
-        endpoint = urlunsplit(parts._replace(query="&".join(filter(None, (parts.query, args)))))
-    else:
-        body = args.encode()
-    request = Request(endpoint, data=body, headers={"Accept": "application/sparql-results+json"})
-    try:
-        with urlopen(request, timeout=12) as response:
-            data = response.read(1_048_577)
-        if len(data) > 1_048_576:
-            raise FormError("The result is too large for a preview. Add a smaller LIMIT.")
-        payload = json.loads(data)
-        if isinstance(payload.get("boolean"), bool):
-            return {"boolean": payload["boolean"]}
-        return {"variables": payload["head"]["vars"], "rows": payload["results"]["bindings"][:50]}
-    except FormError:
-        raise
-    except (OSError, KeyError, ValueError, TypeError, HTTPException):
-        raise FormError("The endpoint did not return a SPARQL result. Check the query and saved connection.") from None
+    result = read_result(graph["sparql"], query)
+    if "rows" in result:
+        result["rows"] = result["rows"][:50]
+    return result
 
 
 def explore(graph, fields):

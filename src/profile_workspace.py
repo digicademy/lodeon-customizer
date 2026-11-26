@@ -31,11 +31,15 @@ def profile_files(root, key, refs):
                  ("profile.yml", "generated/assistant-schema.json", "generated/sparnatural.ttl"))
 
 
-def snapshot(root, key):
+def snapshot(root, key, *, new_graph=None):
     config = root / "config.yml"
     raw = config.read_bytes()
     doc = yaml.safe_load(raw)
     graph = doc.get("knowledgeGraph", {}).get("profiles", {}).get(key)
+    if new_graph is not None:
+        if graph is not None:
+            raise ConfigError("config_changed")
+        graph = new_graph
     if graph is None:
         raise FormError("This graph is no longer in the selected package.")
     schema_ref = graph.get("contextFiles", {}).get("assistantSchema")
@@ -49,6 +53,8 @@ def snapshot(root, key):
     source = yaml.safe_load(content[0]) if content[0] is not None else new_source(key, graph)
     # Older package generators selected shape coverage in code. Carry the published
     # convention into the editable source once, so subsequent rebuilds need only YAML.
+    if new_graph is not None and any(data is not None for data in content):
+        raise FormError("This graph folder already contains profile files. Choose a different graph name.")
     if content[0] and content[1] and "shapeScope" not in source.get("defaults", {}):
         published = json.loads(content[1])
         if published.get("format") == "lodeon-assistant-graph-schema" and "datasources" not in published:
@@ -61,7 +67,7 @@ def snapshot(root, key):
             readonly = "This package supplies separately maintained artifacts. Its graph connection can be used directly. Create a separate graph to design a new profile."
     if any((doc["knowledgeGraph"]["profiles"][other].get("contextFiles", {}).get("assistantSchema") == paths[1].relative_to(root).as_posix()
             or nodes.get(other, {}).get("configFile") == paths[2].relative_to(root).as_posix())
-           for other in set(doc["knowledgeGraph"]["profiles"]) - {key}):
+           for other in set(doc.get("knowledgeGraph", {}).get("profiles", {})) - {key}):
         readonly = "Another graph shares these generated files. Edit the shared package source directly."
     return dict(profile=source, graph=graph, revision=revision.hexdigest(), config_revision=config_revision(config, raw),
                 original=content, paths=paths, readonly=readonly, visual=bool(ttl_ref) or not schema_ref)
@@ -101,8 +107,8 @@ def replace_bytes(path, content):
         temp.unlink(missing_ok=True)
 
 
-def save(root, key, revision, source):
-    state = snapshot(root, key)
+def save(root, key, revision, source, *, new_graph=None):
+    state = snapshot(root, key, new_graph=new_graph)
     if state["revision"] != revision:
         raise ConfigError("config_changed")
     if state["readonly"]:
@@ -132,6 +138,12 @@ def save(root, key, revision, source):
     changed = []
     paths = state["paths"]
     def edit(doc):
+        if new_graph is not None:
+            section = doc.setdefault("knowledgeGraph", {})
+            profiles = section.setdefault("profiles", {})
+            if not profiles and not section.get("defaultProfile"):
+                section["defaultProfile"] = key
+            profiles[key] = new_graph
         graph = doc["knowledgeGraph"]["profiles"][key]
         graph.setdefault("contextFiles", {})["assistantSchema"] = paths[1].relative_to(root).as_posix()
         if state["visual"]:

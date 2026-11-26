@@ -1,0 +1,44 @@
+<a class="back" href="/graphs">← Knowledge graphs</a>
+<section id="graph-canvas" data-state="$state">
+  <header class="page-title"><h1 id="graph-title">$label</h1></header>
+  <form id="connect-graph" class="panel canvas-connect">
+    <label for="graph-address">Endpoint address</label>
+    <div class="actions"><input id="graph-address" class="ld-metadata-input" type="url" required placeholder="https://sparql.dnb.de/api/gnd" aria-describedby="address-hint">
+      <button class="ld-button canvas-primary" id="create-graph">Create graph</button></div>
+    <p class="hint" id="address-hint">Paste the query service URL. The Customizer reads a small sample, connects the cards and saves your graph locally.</p>
+  </form>
+  <p id="canvas-status" role="status" aria-live="polite" hidden></p>
+  <button type="button" id="address-only" class="ld-button" hidden>Save just the connection</button>
+  <div id="workbench" hidden>
+    <div class="canvas-toolbar">
+      <div class="actions"><h2>Graph canvas</h2><details class="canvas-help"><summary aria-label="How to use the canvas">i</summary>
+        <div>Each card groups similar records. Values beneath the field names are examples. A line shows how two groups connect.
+        Drag a card by its heading to move it. Drag a field’s dot onto a card to link them, or click the dot and then the destination.
+        Move a card back to the tray to leave it out of the saved profile.</div></details></div>
+      <div class="actions"><button class="ld-button" type="button" id="build-canvas" hidden>Build canvas from endpoint</button>
+        <button class="ld-button canvas-primary" type="button" id="save-canvas" disabled>Save changes</button></div>
+    </div>
+    <div class="canvas-workspace">
+      <aside class="canvas-tray" id="card-tray"><h3>Cards</h3><p class="hint">Drag onto the canvas or click to select.</p>
+        <input class="ld-metadata-input" type="search" id="card-filter" aria-label="Find a card" placeholder="Find a card">
+        <div id="card-list"></div>
+        <details id="field-tray"><summary>Available fields</summary>
+          <p class="hint">Drag a field onto a card, or select the card and click a field.</p>
+          <input class="ld-metadata-input" type="search" id="field-filter" aria-label="Find a field" placeholder="Find a field">
+          <div id="field-list"></div></details>
+        <button class="ld-button" type="button" id="ontology-cards" hidden>Read vocabulary file</button>
+      </aside>
+      <div class="canvas-board"><div class="canvas-viewbar"><span id="card-count"></span><div class="actions">
+        <button class="ld-button" type="button" id="zoom-out" aria-label="Zoom out">−</button>
+        <button class="ld-button" type="button" id="zoom-fit">Fit</button>
+        <button class="ld-button" type="button" id="zoom-in" aria-label="Zoom in">+</button></div></div>
+        <div class="canvas-viewport" id="viewport" tabindex="0" aria-label="Graph canvas workspace">
+          <div id="extent"><div id="paper"><svg id="wires" aria-hidden="true"></svg><div id="cards"></div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="canvas-footer"><div><p class="hint">Drag a heading to move a card. Drag a dot to another card to connect them.</p><span id="save-note" class="hint"></span></div>
+      <details id="graph-options"><summary>More options</summary><a id="connection-settings">Connection settings</a>
+      <a id="expert-settings">Advanced profile settings</a></details></div>
+  </div>
+</section>
