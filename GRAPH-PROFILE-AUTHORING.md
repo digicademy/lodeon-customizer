@@ -1,6 +1,41 @@
 # Describing a graph for the Assistant
 
-**Interaction design for review.** A researcher should be able to open a graph, pick a real question and describe one useful connection within two minutes. Someone maintaining a large installation should be able to reach every registered resource immediately. Both workflows use the same local package draft. Saving uses the existing Core formats.
+**Approved graph interaction design.** A researcher should be able to choose a real question and describe one useful connection within two minutes. This editor works in the package already open in LODEON Customizer. The [package roadmap](ROADMAP.md#implementation-and-review) specifies the implementation order for models, brokers and graphs.
+
+## Open one package
+
+The start page owns **Local package → Choose folder…**. Selecting a package opens its manifest, root `config.yml` and all its package files, including files without a dedicated form. **Models** displays the model profiles and brokers it defines. **Knowledge Graphs** displays its graph profiles. Both areas work against the same root. Package authors can inspect additional resources and preserve settings belonging to other package features. A partial package may reference a model, tool or resource supplied by another package during assembly. Show that dependency where it is used.
+
+**Reload configuration** rereads the active folder. Choosing another package on the start page changes the root for the entire app. The existing first-launch empty-folder workflow creates a package there. A connected instance can supply its authorized catalog and existing model operations. Hosted graph discovery identifies usable graphs. The sources available for local KG editing come from files the user has opened or explicitly imported. A matching graph ID conveys no instance permission or deployment action.
+
+### What appears in a connected Editor
+
+Choose **Customize Workbench → Connect** once. This preference lasts for that instance in the user's browser until **Disconnect**. With the app available, saving or importing a usable graph adds it to the Editor's graph dropdown automatically. Renaming a selected graph updates its existing entry. Editing its prompts or other resources applies the revision to the next operation using that graph. Saved model and broker changes follow the same interaction. Draft changes stay in the Customizer until a successful save.
+
+If the app goes offline, show **Waiting for Customizer**. After the app or browser restarts, restore the authorized connection and current entries automatically. Distinguish a temporarily unavailable selected graph from other graphs with the same ID. **Disconnect** also takes effect in the user's other Editor tabs for that instance. The [delivery plan](ROADMAP.md#remembered-connection-and-live-editor-updates) covers permissions, the refresh mechanism and the runtime dependency for using a personal graph.
+
+## Import into the open package
+
+In **Knowledge Graphs**, choose **Import graph…**. In **Models**, choose **Import model configuration…**. Both use ordinary LODEON package contents and the same four interactions:
+
+1. Choose a local ZIP or source folder. Read it as an import source. The current package path stays visible as the destination.
+2. Select the graph, model or broker to copy. Select the sole suitable entry automatically. Show its associated files and any dependencies on other definitions.
+3. Review the entries and files that would be added to the destination. Keep its manifest, defaults and unrelated configuration. Identify ID and file collisions before writing, including existing files shared with other entries. A conflicting or incomplete import can be cancelled without changing the destination.
+4. **Import into this package** writes the selected configuration in Core YAML and copies the associated files into the open package in one consistent operation. Resolve references relative to their new location. Further edits and reloads use this copy, even after the source disappears. Opening the same folder on the start page would instead select it as the working package.
+
+| Selected configuration | What accompanies it |
+| --- | --- |
+| Knowledge graph | Its entry in `knowledgeGraph.profiles`, its graph-specific SPARQL and Graph Explorer entries, its editable source when supplied, schema, ontologies, visual-builder Turtle, prompt and follow-up registries, their Markdown, Gherkin and query-template files, and its competency questions, as applicable. Keep independently maintained artifacts and report shared or externally supplied dependencies. |
+| Model | Its selected `assistant.modelProfiles` definition, including its portable provider, generation and limit settings and declared environment-variable references. Resolve credentials through the destination package's existing key workflow. |
+| Broker | Its selected `assistant.modelBrokers` definition, prompt registration and routing Markdown when used. Show which member models already exist in the destination, can be included from the source, or require an authorized instance connection. |
+
+Read import paths only inside the source and constrain all destinations to the open package. Import only the definitions and resources the preview identifies. Keep private state, credential values (including inline API keys), source manifests and unrelated files out of the copy. Report a missing file belonging to the selection before applying the import. Represent a declared external dependency as such. A global runtime override that would affect other destination profiles needs an explicit scope decision in the review.
+
+## Where inherited instructions and rules come from
+
+The desktop build already identifies a Core revision and bundles its `config.yml`. The plan adds the standard prompt and follow-up registries with their referenced files from that same revision. Label packaged definitions **From this package** and the bundled baseline **Inherited from Core**. Show which Core build the preview uses. Apply the existing Core merge and registry rules to these inputs, including package-level runtime contributions and graph-specific overrides. If a contribution from another deployment package is unavailable, show it as unresolved when referenced.
+
+An inherited prompt or rule can be read offline. **Customize for this graph** creates the corresponding graph-scoped file and registration in the active package on save. The preview describes the local inputs. An installation can have a different Core revision or additional runtime overrides. The existing instance permission and group restrictions govern all hosted operations.
 
 ## What the author sees
 
@@ -74,7 +109,7 @@ For a curated source, preview the effect separately on its YAML, the registered 
 
 A graph can register independent JSON and Turtle, including output of a package-specific generator. Inspect and preserve those inputs. Offer explicit import or replacement in their native format, with validation and a preview. Never infer an editable curated YAML from lossy output. Preserve JSON extensions, datasource metadata, services, value lists and external vocabulary a generator may supply. Give the author the source path and diagnostic when a file fails to parse. Editing an unrelated question must remain possible.
 
-The manifest identifies the package with `schemaVersion`, `id` and `version`. Optional `editorExtensions` and `remove` apply to the whole package. Keep `knowledgeGraph.defaultProfile`, `knowledgeGraph.ui.showProfileSelect`, `knowledgeGraph.customizeKGs`, the master `customizer.enabled`, Node-wide defaults (including visual builder limit and distinct), model and broker definitions, endpoint infrastructure and provider credentials at their existing owners. A package author may set a package default through the existing package workflow. Personalizing a hosted graph uses the user's existing authorization.
+The manifest identifies the package with `schemaVersion`, `id` and `version`. Optional `editorExtensions` and `remove` apply to the whole package. Keep `knowledgeGraph.defaultProfile`, `knowledgeGraph.ui.showProfileSelect`, `knowledgeGraph.customizeKGs`, the master `customizer.enabled`, Node-wide defaults (including visual builder limit and distinct), model and broker definitions, endpoint infrastructure and provider credentials at their existing owners. A package author may set a package default through the existing package workflow. Saving local edits prepares package files for ordinary instance assembly.
 
 ## Audit basis and design acceptance
 

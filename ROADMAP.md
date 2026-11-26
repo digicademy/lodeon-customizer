@@ -1,20 +1,41 @@
 # LODEON Customizer Roadmap
 
-This repository owns the seven review steps for the Customizer and its Core
-integration. The approved delivery architecture is an instance-independent
-native desktop app for Windows, macOS and Linux. Desktop packaging supersedes
-the container prototype outright. There is no compatibility or migration path.
-The local foundation, Core exchange and personal routed prompt delivery are implemented.
-Step 4 delivers hosted Settings, catalog composition and portable selection. Step 5 delivers the browser invocation relay. Step 6 verified provenance, project portability and failure handling. Step 7 is next. Desktop release acceptance remains open.
+**LODEON Customizer is a desktop app for editing LODEON packages.** The folder chosen on the start page is the one open package and the sole destination for package edits across the app. Its manifest, `config.yml` and full file tree form one workspace. A package may contain models, brokers, knowledge graphs, any combination of these, or further package resources. A LODEON instance connection is optional for local authoring.
 
-LODEON Customizer is the fixed product/component name. Its first release
-provides personal model connections; its longer-term role is a user-controlled
-home for sensitive data and explicitly granted operations. Broader capabilities
-are recorded as direction, not as permission to implement them in this release.
-After every step, report actual changes, focused verification, limitations and
-the next step. Planning is not implementation evidence.
+## Current work package — edit one package and import configurations
 
-## Release Scope
+**Implementation plan for final review.** The existing desktop app already selects a local folder, edits models, brokers and graphs, and connects personal models to a workbench. Its folder loader currently goes through model configuration, and the desktop build bundles the Core configuration file. The package-wide view, selective imports and bundled Core prompt and rule resources below are planned. The earlier model-delegation release record follows this plan.
+
+| User action | What opens | Where changes go |
+| --- | --- | --- |
+| **Local package → Choose folder…** on the start page | Open the chosen package in full. Show its identity and path, its models and brokers under **Models**, its graphs under **Knowledge Graphs**, and its other files in the package inventory. An empty folder can start a package. | All package edits, including edits to existing files, are relative to this root until another folder is opened on the start page. **Reload configuration** rereads this same package. |
+| **Knowledge Graphs → Import graph…** | Read a local package ZIP or a local source folder and select its graph configuration. | Add the selected graph and its associated resources to the open package. Continue editing the imported copy there. |
+| **Models → Import model configuration…** | Use the same ZIP or folder selection to choose model profiles or a broker definition. | Add the selected definitions and required local resources to the same open package. Resolve credentials locally through the existing key settings. |
+| **Customize Workbench → Connect** in the Editor | Remember the user's choice for this instance until **Disconnect**. Restore the live connection automatically when both sides are available and authorized. Saved graphs, models and brokers from the open package refresh in connected Editor dropdowns. | The package remains the sole authoring destination. Connected selections are personal to the user. Publishing a package for all users continues to use ordinary instance assembly. |
+
+### Implementation and review
+
+| Step | What we will deliver | What the reviewer can verify |
+| --- | --- | --- |
+| 1. Open the whole package | Make the start-page selection the entry point for the manifest, configuration and complete package inventory. Display the actual package definitions, including offline and when a capability is disabled. Show registered and additional files. Allow complete packages and partial package contributions to open, with unresolved dependencies identified where relevant. | Open a mixed package. Both areas show their entries from the same folder. Edit a model and a graph, reload, then switch packages on the start page. Each edit belongs to its original package and other files survive. |
+| 2. Import graphs and model configurations | Give the two editors one import sequence: choose a ZIP or folder, select entries, review affected definitions/files and confirm the open package as destination. For a graph include its graph-specific Node settings and sources. For a broker show member dependencies and include its referenced local routing prompt. | Import a graph into a package that already has a model and a model into a package that already has a graph. Reopen after removing the import source. A collision, missing required source file or cancelled preview cannot produce a partial import. Check a routed broker once through the same flow. |
+| 3. Display Core defaults and package overrides | Bundle standard prompt and follow-up registries and their resources from the desktop build's recorded Core revision. Resolve the open package's runtime contributions and graph overrides with the existing Core rules. Show provenance and unresolved external dependencies. | Open a package rule that uses a Core prompt while offline. Read the inherited text. Customize it for one graph and inspect the local file and registration. |
+| 4. Author questions and connections | Build the approved English question-guided editor. Accept a written or stored competency question. Use its wording or the profile's own labels on the canvas. Offer drag, click and keyboard editing of paths. Keep suggestion, benchmark and reference settings independently editable. | Create or edit a question, connect two terms and inspect what changes in the Assistant schema and visual builder. Also open a new graph with just an endpoint. The first connection should be understandable within two minutes and opening the editor performs no data sampling. |
+| 5. Edit instructions and follow-up rules | Provide full-width Markdown editing, prompt registration, workflow position, role and condition. Translate the supported Gherkin grammar into editable conditions and ordered actions with links to their actual prompt or query template. | Add a final-answer instruction, inspect its scope, and edit a scenario. Check which conditions a question satisfies and which need evidence from a running turn. |
+| 6. Try the intended model | Make model assistance optional. Compare two drafts with the same model, question and authorized inputs. Distinguish local preview from a hosted run. Agree any necessary hosted model-call interface before including that execution path. | Inspect the generated queries, evidence and missed cases. Keep the reference query with the reviewer. Accept or discard a suggestion explicitly. Package editing works offline. |
+| 7. Save, synchronize and reopen | Show changes to the open package and save them consistently. Implement remembered connections and live catalog updates as described below. Agree the scoped Core/Editor interface for using a personal graph. Document the finished workflow. | With both windows open, connect once, add a graph and run a query from the Editor. Rename it and edit a resource on the selected graph. Verify that the next operation uses the saved version. Repeat a catalog change with a model. Restart the Editor and app, then explicitly disconnect in one of two Editor tabs. Also reopen and assemble the mixed package, preserve a divergent Turtle on a question-only save and verify the two-minute first-connection target. |
+
+#### Remembered connection and live Editor updates
+
+- **Connect once.** Remember the preference in the Editor's browser profile for the exact instance URL (including deployment path) and the current user where accounts apply. All its Editor tabs observe the same choice. Each tab keeps its own expiring credentials in memory. The instance's current authorization and the Customizer's configured instance still govern every connection. Reload, tab close, browser or app restart, sleep and credential expiry are recoverable events. When allowed again, reconnect automatically with a fresh grant. An unavailable app shows **Waiting for Customizer**. Show **Connected** only after a successful handshake.
+- **Disconnect once.** Clear the preference for that instance and user across open Editor tabs, stop retries and in-flight reconnects, release live grants, and remove the connected offerings. Reopening the Editor stays disconnected until the next explicit **Connect**. A logout or permission change stops unauthorized use immediately. Never restore one user's connection for a different account.
+- **Refresh after save.** After a successful local save or import, notify connected tabs that the permitted catalog has changed. Include edits to referenced resources as well as changes to IDs and labels. Refresh through the authenticated loopback connection. The proposed transport is one ordinary HTTP request per connected tab that waits for a change after the last seen revision, then returns. Recheck the current revision after resuming a suspended tab. Failed or cancelled saves emit no change. A late response from an earlier connection cannot restore entries after disconnect.
+- **Use the updated graph.** Merge the current authorized instance list with the permitted personal graph offers in each Editor tab. Identify personal targets by their source and stable identity. An edit updates the existing entry and preserves its selection. An added graph becomes selectable immediately. Removing the active target makes its unavailability explicit. Assistant and graph-backed Editor actions must resolve a personal selection to its saved graph. A change applies to subsequent operations. Never substitute a same-ID installed graph or switch a running turn to another revision.
+- **Core boundary.** Local import still supplies the editable files. Live use needs a scoped personal graph catalog, a refreshable Editor picker and an execution path for that selected graph. Reuse existing instance, capability and per-graph checks for hosted resources. No instance package-download interface is required. The exact wire contract is a proposal to review before implementation. Current code has a model-only local grant, reads personal targets at connect, refreshes hosted sampling on focus, and recreates grants on several local settings saves.
+
+The [authoring design and configuration inventory](GRAPH-PROFILE-AUTHORING.md) describes the import contents, provenance, graph settings and source audit. Review each step through its user-facing outcome. Report the result and the next step before proceeding.
+
+## Personal model delegation — release scope and delivery record
 
 A user opens the desktop app, enters their LODEON instance URL, configures personal
 models through the existing model-profile YAML structure and supplies secrets
@@ -46,7 +67,7 @@ targets require a client with the browser relay.
 ## Component Ownership And Future Scope
 
 **LODEON Customizer** is the fixed component name. This user-created repository
-owns the component, its complete feature plan and all seven review steps.
+owns the component, the current package-authoring plan and the personal model delegation release record.
 Generic Core interface decisions stay in the independent lodeon-roadmap
 repository; that repository does not duplicate Customizer delivery progress.
 
@@ -181,7 +202,7 @@ here, not in a second model-only repository.
 - Connection loss is an explicit error, never a silent switch to an installed
   model or operator key. Catalog changes cannot retarget an in-flight call.
 
-## Seven Reviewable Steps
+## Personal model delegation — seven release steps
 
 ### Step 1 — Freeze The Protocol And Verify Browser Feasibility
 
@@ -586,15 +607,11 @@ Help beside the day/night switch contains an offline setup guide and the build i
 
 Reset settings clears only the selected instance model’s local sampling values. The existing grant immediately returns the remaining overrides.
 
-## Proposed next settings areas
-
-The desktop supports personal model connections and local KG package authoring. The KG connection decisions are recorded below. Git transfer is a separate proposal.
+## Knowledge graph design and earlier work
 
 ### Knowledge Graphs
 
-Core now declares the instance permission with `knowledgeGraph.customizeKGs` under the master switch `customizer.enabled`. The current dialog displays this permission. The following steps deliver graph configuration and exchange.
-
-A researcher should be able to describe a graph in the Customizer, check its files, and explicitly offer it to a LODEON tab. For example, a Mendelssohn graph on a laptop may be reachable only from that laptop. Its endpoint must be entered as seen by the local app.
+Graph authoring uses the open package. Existing discovery supplies the session-authorized instance list. ZIP/folder import supplies published sources. Step 7 covers the separate direction of travel: saved personal graphs become usable in the connected Editor. The seven steps at the top are the current implementation sequence.
 
 | Form section | Contents and ownership |
 | --- | --- |
@@ -604,22 +621,13 @@ A researcher should be able to describe a graph in the Customizer, check its fil
 | Editor tools | Optional visual query builder Turtle configuration under `nodes.sparql.profiles.<id>` and Graph Explorer settings under `nodes.graphExplorer.profiles.<id>`. Use the current Node schemas for labels, traversal, display and popups. |
 | Instance-owned features | Existing graph access groups and external MCP allowlists belong to the instance. A personal definition cannot grant either. Report any unsupported or unresolved dependency when opening an existing profile. Only bind optional external tools where the instance already authorizes the same tool and its parameters. |
 
-#### Approved decisions
+#### Existing local graph editor
 
-- A personal graph is a complete Core profile in the selected package. An instance customization keeps the installed profile ID and writes only local differences and changed resources. The ordinary Core package merge applies, including whole-list replacement. Reset restores inheritance.
-- Endpoint ownership determines execution. The instance queries an inherited endpoint. The Customizer queries a personally supplied endpoint from the user's computer. Core continues to own Assistant orchestration, query validation and evidence. On disconnect, a live action on a personal target requires reconnection.
-- With `customizer.enabled` and `knowledgeGraph.customizeKGs`, an authorized user may read and save the editable KG-specific prompts, chains, rules, Assistant schema and ontologies of their accessible instance graphs. An internal endpoint can be inherited without revealing its address. Credentials, access grants and external tool permissions stay with the instance.
-
-#### Delivery steps
-
-1. **Author a graph package locally.** Implemented for review. Create, edit and remove a graph under **Knowledge Graphs**, select a package default, import an Assistant schema and ordered ontology files or reference existing package paths. Test the saved endpoint explicitly from the desktop. All 12 Customizer checks pass, including HTTP form creation, reopen/edit, a read-only endpoint check and removal. The regular Core assembler accepts the Mendelssohn schema with zero and with both original ontologies. All referenced files match their sources byte for byte.
-2. **Complete the local profile editor.** Add prompt and Follow-Up registries and their files, competency questions, full-text settings, Sparnatural, Graph Explorer and graph-specific access/tool bindings. Review with Culture Portal and Mendelssohn profiles.
-3. **Customize an instance graph.** Load the authorized catalog and editable resources. Show inherited and customized values, save sparse package contributions and reset them. Verify a search limit and an answer prompt independently on the Culture KG.
-4. **Use the effective graph from the connected tab.** Apply the same selected target to Assistant and Editor queries, including graph-backed Nodes. Verify a hosted Culture KG endpoint with a personal prompt and a personal Mendelssohn endpoint. Verify disconnect and reconnect.
+The desktop already creates, edits and removes graphs in the local package, selects a package default and accepts a schema and ordered ontologies or existing resource paths. The initial review covered an explicit endpoint check, save and reopen, and assembly with optional ontologies. The following notes record that earlier implementation and its checks.
 
 #### Curated profile authoring
 
-The local designer implements the profile source and derived files from steps 1 and 2. The graph connection can be saved alone. A separately saved curated profile supports hand entry, ontology declarations, bounded endpoint samples, path previews and read-only queries. Its class and field controls cover translated labels, multiple source classes, recursive paths, search datasources and widget/constraint settings. Saving a new curated graph registers both outputs. A stale tab must reopen before saving.
+The existing local designer edits the curated profile source and generates its derived files. The graph connection can be saved alone. A separately saved curated profile supports hand entry, ontology declarations, bounded endpoint samples, path previews and read-only queries. Its class and field controls cover translated labels, multiple source classes, recursive paths, search datasources and widget/constraint settings. Saving a new curated graph registers both outputs. A stale tab must reopen before saving.
 
 The inventory covered 11 profile sources with 183 class entries and 466 property entries, 11 Assistant schemas and 10 existing Sparnatural files. It included AGATE, Culture Portal, DBM, GeMeA, KVKG, Mendelssohn, MIMO, N4O, R2DDR2, RISM and NFDI4Culture Data Stories. The MIMO graph ID differs from its folder name. Culture Portal originally supplied only an Assistant schema. Its new Turtle stays available in the package without enabling the visual builder. FactGrid uses its own `model.json` generator for additional artifacts and remains independently maintained.
 
@@ -635,7 +643,7 @@ The GND endpoint reproduced a certificate-chain failure with the previous deskto
 
 #### Graph-independent, question-guided profile authoring
 
-**Generic scope approved. Revised interaction design for review.** The author can start with a question or open the entire local profile immediately. Both routes edit one draft. English interface text explains the action and its effect. Graph vocabulary enters through the active graph's registered resources, explicit endpoint inventory, author input or an identified model suggestion. A graph with only a label and an endpoint can start immediately. The question-guided workflow is at the design stage. The [authoring and configuration inventory](GRAPH-PROFILE-AUTHORING.md) specifies the screens, file contracts, ownership boundaries and scope of the source audit.
+**The question-guided design and mockups are approved.** The author can start with a question or open a graph from the package. Both routes edit the same draft. The active package and versioned Core defaults supply the resources. A graph with only a label and endpoint can start immediately.
 
 **How the interface gets its text**
 
@@ -650,23 +658,13 @@ The GND endpoint reproduced a certificate-chain failure with the previous deskto
 
 Production UI, translations, help examples, prompt templates, defaults, branching logic and evaluation rules must contain no use-case-specific names, questions, IRIs, predicates, model IDs or expected answers. Standard RDF vocabulary and LODEON's public configuration grammar remain legitimate implementation inputs. Illustrative content belongs in external use cases, design mockups and acceptance evidence. The implementation must run with neither reference package installed.
 
-| Step | Deliverable | Review before moving on |
-| --- | --- | --- |
-| 1. Open the entire profile | Load the selected local profile and registered ontologies in full. Keep connection settings, vocabulary, paths, search sources, prompts, rules and questions accessible from the start. An explicitly requested endpoint inventory reports its scope and completeness. | Open a previously unseen graph with just a label and endpoint, with no ontology, saved questions or model. Enter a question or a term manually. Opening the editor performs no sampling. When files are present, reach every declared term and identify its source. |
-| 2. Describe a named connection | Reuse the workspace and compiler. Offer click, keyboard and drag-and-drop editing for steps, directions, targets and search widgets. Show the active question or the actual source and connection in the heading. | Rename a connection and reopen it directly. Its new name appears in the heading. An unfamiliar term without a label displays its identifier. Save and reopen the complete route. |
-| 3. Author questions | Open, create and edit a competency entry with independent suggestion, benchmark and evaluation settings. Accept free text or an identified model suggestion as a working question. Show where each route or suggestion came from. | Switch packages. Verify that registering a question, choosing it as editing context and suggesting it to a reader have distinct effects. Preserve ordered results and reference SPARQL on reopen. |
-| 4. Describe follow-up behavior | Edit conditions and ordered actions in plain English, register a new rule in the effective chain, open referenced prompts and SPARQL templates. Compare question wording with actual rule conditions. | Round-trip a multi-condition scenario, preserve chain order and both match limits. With only question text available, identify which runtime facts are still unknown. |
-| 5. Write and attach instructions | Edit an owned Markdown file, override an inherited prompt or register a new one. Choose its workflow position, role and condition or attach it to a follow-up. Show affected consumers. | Confirm a new prompt reaches its selected consumer and a draft without a consumer stays unused. Keep other entries in an inherited sequence when inserting at one position. |
-| 6. Try the intended model | Compare two independent drafts with the same target, question, inputs and settings, varying only the guidance. Explain observable differences, partial answers and unavailable evidence. Keep references outside the model input. Agree the minimal authorized Core interface before enabling hosted model calls. | Inspect the generated query and evidence for a missed branch, missing constraint or unresolved comparison. Distinguish this check from a Tracer benchmark. |
-| 7. Review and save | Show the actual source, Assistant schema, visual builder and behavior files affected. Compare existing artifacts with an unedited compilation before displaying the author's change. Preserve external generators, unrelated sections, stale-edit protection and package write consistency. | Assemble and reopen a previously unseen package. Preserve a divergent visual-builder file on a question-only save. Check a path in both outputs and independent rule and prompt edits. Verify the two-minute first-connection target, English help and independence from demonstration packages. |
-
 **Design validation with external use cases.** Culture KG and RISM are exclusively examples for reviewing the generic design. Their identifiers, routes, questions, model choices and expected results below belong to those checks.
 
 The November 2026 design check compiled a new Culture path in memory and verified its full sequence in both outputs. The checked-in RISM profile reproduced its published JSON and RDF. Changing Assistant guidance alone produced identical Turtle before and after compilation. The shipped RISM reference query on constructed records returned the two dedicatees and excluded the performer. Separating the role from the person introduced the performer as a false match. These checks use local package sources and constructed examples. Live endpoint results and desktop usability remain separate acceptance evidence.
 
 The English model-check mockups use observed local Ollama results. Each graph had one question and three independent runs of `qwen3.8:27b-mxfp8` with fixed settings (temperature 0, seed 42), a structured SPARQL output field and the same compact vocabulary. Only the added guidance varied. Evaluation ran the returned queries on local constructed RDF. For Culture KG, the baseline and the first hint each returned two correct portal/item pairs plus two from another container. The revised hint about typing the portal returned exactly the two expected pairs. For RISM, the baseline and the first hint each returned zero of the two expected people. Guidance spelling out the section paths and person type recovered the direct dedication and its two institutions. The generated query still omitted the material-group branch. A partial result must show which case was missed and let the author revise the guidance.
 
-### Git import and export
+## Future proposal — story import and export through Git
 
 Plan a separate instance YAML section for project transfer, outside Assistant and Knowledge Graph settings. Agree its keys when scoping Git transfer. Git credentials and per-story bindings stay on the user-controlled side. ZIP import and export stay independently available.
 
