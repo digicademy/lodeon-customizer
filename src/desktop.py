@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 import yaml
 
-from .configuration import (ConfigError, PRIVATE_SETTINGS, config_revision, read_manifest,
+from .configuration import (ConfigError, PRIVATE_SETTINGS, config_revision, package_settings, read_manifest,
                             read_model_environment, resource_paths, save_instance, update_settings)
 from . import broker_form, graph_form
 from .graph_views import graph_editor, graph_list
@@ -23,6 +23,7 @@ from .form_fields import field_help, form_field
 from .model_form import (FIELDS, FormError, PROVIDERS, dependent_brokers, key_revision,
                          remove_profile, render_fields, save_key, save_model, values_for)
 from .profiles import LocalModels
+from .package_inventory import package_inventory
 
 PERSONAL_SECTIONS = {"models": ("modelProfiles", "model"), "brokers": ("modelBrokers", "broker")}
 
@@ -138,7 +139,7 @@ def graph_page(handler, *, submitted=None, message="", status=200, key=None):
         key = "" if url.path == "/graphs/new" else url.path.split("/")[-1]
     config = handler.server.data / "config.yml"
     raw = config.read_bytes()
-    graph = yaml.safe_load(raw).get("knowledgeGraph", {})
+    graph = (yaml.safe_load(raw) or {}).get("knowledgeGraph", {})
     profiles = graph.get("profiles", {})
     if key and key not in profiles:
         return page(handler, "This graph no longer exists in the selected package.", 404, graphs=True)
@@ -159,7 +160,7 @@ def test_graph_endpoint(handler, fields):
         raw = config.read_bytes()
         if config_revision(config, raw) != fields["revision"]:
             return page(handler, "The package changed. Reopen the graph before testing.", 409, graphs=True)
-        profile = yaml.safe_load(raw).get("knowledgeGraph", {}).get("profiles", {}).get(key)
+        profile = (yaml.safe_load(raw) or {}).get("knowledgeGraph", {}).get("profiles", {}).get(key)
         if not profile:
             return page(handler, "This graph no longer exists in the selected package.", 404, graphs=True)
     # A slow endpoint should not block model calls or other desktop requests.
@@ -179,7 +180,7 @@ def model_page(handler, key="", *, message="", status=200, submitted=None):
     raw = config.read_bytes()
     revision = config_revision(config, raw)
     try:
-        settings = yaml.safe_load(raw)
+        settings = yaml.safe_load(raw) or {}
         assistant = settings.get("assistant", {})
         profiles = assistant.get("modelProfiles", {})
         if not isinstance(profiles, dict) or not all(isinstance(p, dict) for p in profiles.values()):
@@ -246,18 +247,18 @@ def broker_page(handler, key="", *, message="", status=200, submitted=None):
     config = server.data / "config.yml"
     raw = config.read_bytes()
     revision = config_revision(config, raw)
-    settings = yaml.safe_load(raw)
+    settings = yaml.safe_load(raw) or {}
     assistant = settings.get("assistant", {})
     broker = assistant.get("modelBrokers", {}).get(key, {})
-    if key and not broker:
+    if key and key not in assistant.get("modelBrokers", {}):
         return page(handler, "This broker no longer exists.", 404)
     fields = submitted or broker_form.values_for(key, broker, assistant.get("defaultModel"))
     if submitted is None and not key and not assistant.get("modelProfiles") and not assistant.get("modelBrokers"):
         fields["default"] = "on"
     choices = {k: m["label"] for k, m in server.grants.visible_models().items()}
-    choices.update({k: m["label"] for k, m in assistant.get("modelProfiles", {}).items()})
+    choices.update({k: m.get("label", k) for k, m in assistant.get("modelProfiles", {}).items()})
     form = broker_form.render_broker(fields, choices, revision)
-    if key and any(task["strategy"] == "routed" for task in broker["tasks"].values()):
+    if key and broker.get("router", {}).get("prompt") and any(task.get("strategy") == "routed" for task in broker.get("tasks", {}).values()):
         try:
             prompt = broker["router"]["prompt"]
             _, _, _, content, stamp = broker_form.prompt_files(config, prompt)
@@ -291,7 +292,7 @@ def removal_page(handler, group, key):
     section, noun = PERSONAL_SECTIONS[group]
     config = handler.server.data / "config.yml"
     raw = config.read_bytes()
-    settings = yaml.safe_load(raw)
+    settings = yaml.safe_load(raw) or {}
     assistant = settings.get("assistant", {})
     revision = config_revision(config, raw)
     item = assistant.get(section, {}).get(key)
@@ -353,14 +354,49 @@ def send_html(handler, html, status=200, *, script_hash=None):
     handler.wfile.write(body)
 
 
+def files_page(handler):
+    with handler.server.settings_lock:
+        if handler.server.folder_warning:
+            return page(handler, status=409)
+        root = handler.server.data
+    try:
+        files, references, issues = package_inventory(root)
+        package = read_manifest(root / "lodeon.package.yml")
+    except (OSError, ValueError, AttributeError, TypeError, yaml.YAMLError):
+        with handler.server.settings_lock:
+            return page(handler, "Cannot read the package inventory. Check the selected folder and reload it.", 400)
+
+    def group(label, items, *, opened=False):
+        if not items:
+            return ""
+        rows = "".join(f'<li class="model">{row}</li>' for row in items)
+        return (f'<details class="panel profile-editor disclosure"{" open" if opened else ""}>'
+                f'<summary>{escape(label)} ({len(items)})</summary><ul>{rows}</ul></details>')
+
+    def reference(name):
+        owners = escape(", ".join(sorted(references[name])))
+        return f'<code>{escape(name)}</code> · {owners}'
+
+    content = (f'<a class="back" href="/">← Local package</a><header class="page-title">'
+               f'<h1>Package files</h1><p>{escape(package.package_id)} · {escape(package.version)}</p>'
+               f'<p><code>{escape(str(root))}</code></p></header>'
+               + group("Dependencies", [escape(issue) for issue in issues], opened=True)
+               + group("Referenced files absent from this folder", [reference(name) for name in sorted(references.keys() - files)], opened=True)
+               + group("Registered files", [reference(name) for name in sorted(files & references.keys())], opened=True)
+               + group("Additional files", [f'<code>{escape(name)}</code>' for name in sorted(files - references.keys())]))
+    with handler.server.settings_lock:
+        if root != handler.server.data:
+            return page(handler, "The active package changed. Open its file list again.", 409)
+        return send_html(handler, layout(content, server=handler.server))
+
+
 def page(handler, message="", status=200, *, graphs=False):
     config = handler.server.data / "config.yml"
     try:
-        contents = yaml.safe_load(config.read_bytes())
-        if not isinstance(contents, dict):
-            raise yaml.YAMLError()
+        contents = package_settings(config)
         entries = graph_list(contents) if graphs else model_list(contents)
-    except (OSError, ConfigError, yaml.YAMLError):
+    except (OSError, ValueError, AttributeError, TypeError, yaml.YAMLError):
+        contents = {}
         entries = ""
         message, status = "Check the structure of the local config.yml file.", 400
     notice = notice_html(message or handler.server.folder_warning, 409 if handler.server.folder_warning else status)
@@ -391,7 +427,19 @@ def page(handler, message="", status=200, *, graphs=False):
         manifest_form = (f'<form class="panel-body package-metadata" method="post" action="/package">{metadata}'
                          f'<input type="hidden" name="revision" value="{config_revision(manifest, manifest.read_bytes())}">'
                          '<button class="ld-button">Save package</button></form>')
+        assistant = contents.get("assistant", {})
+        graph_count = len(contents.get("knowledgeGraph", {}).get("profiles", {}))
+        totals = ((len(assistant.get("modelProfiles", {})), "model"),
+                  (len(assistant.get("modelBrokers", {})), "broker"), (graph_count, "graph"))
+        counts = " · ".join(f'{n} {name}{"" if n == 1 else "s"}' for n, name in totals)
+        package_summary = (f'<div class="panel-body"><strong>{escape(package.package_id)}</strong> · {escape(package.version)}'
+                           f'<p>{counts}</p><a class="ld-button" href="/package-files">Package files</a></div>')
+        if graphs:
+            folder_form = (f'<div class="panel-body"><code>{escape(str(config.parent))}</code>'
+                           '<p><a href="/">Manage package folder</a></p></div>')
+            manifest_form = ""
     except (OSError, ConfigError):
+        package_summary = ""
         manifest_form = notice_html("Check lodeon.package.yml and reload the configuration.", 400)
     if graphs:
         work_area = template("graphs.html").substitute(graphs=entries, graph_icon=icon("M3 5h5v5H3z M16 3h5v5h-5z M13 16h5v5h-5z M8 7l8-2 M6 10l8 7"))
@@ -402,7 +450,7 @@ def page(handler, message="", status=200, *, graphs=False):
     content = template("settings.html").substitute(work_area=work_area, models_current='' if graphs else 'aria-current="page"',
         graphs_current='aria-current="page"' if graphs else '',
         folder_icon=icon("M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"),
-        notice=notice,
+        notice=notice, package_summary=package_summary,
         folder_form=folder_form, manifest_form=manifest_form,
     )
     send_html(handler, layout(content, server=handler.server), status)
@@ -534,9 +582,9 @@ def local_action(handler):
                 location = f"/brokers/edit/{quote(key, safe='')}?saved"
             elif handler.path == "/broker-prompt":
                 key = fields["profile"]
-                broker = server.models.brokers.get(key)
-                if (not broker or config_revision(config, config.read_bytes()) != fields["revision"]
-                        or not any(t["strategy"] == "routed" for t in broker["tasks"].values())):
+                broker = package_settings(config).get("assistant", {}).get("modelBrokers", {}).get(key, {})
+                if (config_revision(config, config.read_bytes()) != fields["revision"] or not broker.get("router", {}).get("prompt")
+                        or not any(t.get("strategy") == "routed" for t in broker.get("tasks", {}).values())):
                     raise ConfigError("config_changed")
                 broker_form.save_prompt(config, broker["router"]["prompt"], fields["content"], fields["promptRevision"])
                 server.set_models(check(config))

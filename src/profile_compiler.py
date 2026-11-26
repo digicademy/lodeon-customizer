@@ -25,7 +25,7 @@ KINDS = {"iri": "IRI", "blankOrIRI": "BlankNodeOrIRI", "literal": "Literal"}
 
 
 def new_source(key, profile):
-    return {"schemaVersion": 1, "title": profile["label"], "description": profile.get("description", ""),
+    return {"schemaVersion": 1, "title": profile.get("label", key), "description": profile.get("description", ""),
             "prefixes": {**PREFIXES, "lodeon": f"urn:lodeon:profile:{key}:"},
             "defaults": {"defaultLabelProperty": "rdfs:label"}, "assistant": {"guidance": []},
             "datasources": [], "classes": [], "properties": []}

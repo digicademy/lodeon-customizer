@@ -26,7 +26,7 @@ def graph_editor(profiles, default_id, key, revision, *, removing=False, submitt
     if removing:
         title = "Remove graph"
         form = (f'<form class="panel profile-editor" method="post" action="/graphs/remove">{hidden}'
-                f'<p>Remove <strong>{escape(profile["label"])}</strong> and its graph-specific editor settings from this package? '
+                f'<p>Remove <strong>{escape(profile.get("label", key))}</strong> and its graph-specific editor settings from this package? '
                 'Schema, ontology and other resource files stay in the folder.</p>'
                 '<footer><button class="ld-button danger">Remove graph</button><a href="/graphs">Cancel</a></footer></form>')
     else:

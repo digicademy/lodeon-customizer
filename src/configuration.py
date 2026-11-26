@@ -12,9 +12,10 @@ from uuid import UUID, uuid4
 import yaml
 from dotenv.parser import parse_stream
 from resolver.assembler import resolve_personal_model_configuration
-from resolver.configuration_schema import validate_instance_model_settings
+from resolver.configuration_merge import merge_configuration_layer
+from resolver.configuration_schema import validate_instance_model_settings, validate_personal_model_configuration
 from resolver.contract_validation import load_package_manifest
-from resolver.contracts import PACKAGE_MANIFEST_NAME
+from resolver.contracts import PACKAGE_MANIFEST_NAME, ValueProvenance
 from resolver.errors import ConfigResolverError
 from resolver.product_validation import ResolvedPackageReader
 from resolver.schema_validation import personal_instance_origin
@@ -111,7 +112,8 @@ def initialize(data: Path) -> UUID:
     manifest = data / PACKAGE_MANIFEST_NAME
     config = data / "config.yml"
     private = data / PRIVATE_SETTINGS
-    if manifest.exists():
+    existing_package = manifest.exists()
+    if existing_package:
         read_manifest(manifest)
     if config.exists():
         # Check an existing folder before adding any package or private files.
@@ -121,19 +123,84 @@ def initialize(data: Path) -> UUID:
     slug = re.sub(r"[^a-z0-9_-]+", "-", data.name.lower()).strip("-") or "package"
     ensure_gitignore(data / ".gitignore")
     create_if_absent(manifest, yaml.safe_dump({"schemaVersion": 1, "id": f"local/{slug}", "version": "0.1.0"}, sort_keys=False).encode())
-    create_if_absent(config, (template / "config.yml").read_bytes())
+    create_if_absent(config, b"{}\n" if existing_package else (template / "config.yml").read_bytes())
     private.parent.mkdir(mode=0o700, exist_ok=True)
     create_if_absent(private, f"serviceId: {uuid4()}\n".encode())
     return UUID(read_private_settings(private)["serviceId"])
 
 
-def load_configuration(config: Path, *, package=None) -> dict:
+def package_settings(path):
+    doc = yaml.safe_load(path.read_bytes())
+    if doc is None:
+        return {}
+    if not isinstance(doc, dict):
+        raise ConfigError("invalid_config")
+    return doc
+
+
+def omit_inherited_definition(effective, base, error):
+    path = error.variables.get("path", "").split(".")[1:]
+    reason = error.variables.get("reason")
+    if path == ["assistant", "defaultModel"] and reason in {"default_for_empty_registry", "unknown_or_missing_default"}:
+        model = effective["assistant"].pop("defaultModel")
+        return f"The package default model {model} needs a complete model or broker definition."
+    extension_node = len(path) == 2 and path[0] == "nodes" and reason == "unknown_key"
+    inherited_member = path[:2] == ["assistant", "modelBrokers"] and reason in {
+        "unknown_broker_member", "broker_model_not_a_member", "mapping_must_not_be_empty"}
+    if reason == "required_key_missing" or extension_node or inherited_member:
+        # Only the local execution projection omits an entry that has no Core base.
+        parent, defaults = effective, base
+        for key in path:
+            if key not in defaults and key in parent:
+                del parent[key]
+                return f"{'.'.join(path)} needs a definition from another package."
+            if not isinstance(defaults.get(key), dict) or not isinstance(parent.get(key), dict):
+                break
+            parent, defaults = parent[key], defaults[key]
+    raise error
+
+
+def load_configuration(config: Path, *, package=None, dependencies=None) -> dict:
+    """Validate the local execution projection, keeping partial definitions on disk."""
     core_config, _ = resource_paths()
+    root = package or config.parent
+    issues = dependencies if dependencies is not None else []
     try:
-        return resolve_personal_model_configuration(
-            core_config=core_config, package_root=package or config.parent, personal_config=config,
-        )
-    except ConfigResolverError:
+        try:
+            effective = resolve_personal_model_configuration(
+                core_config=core_config, package_root=root, personal_config=config)
+        except ConfigResolverError as first_error:
+            manifest = read_manifest(root / PACKAGE_MANIFEST_NAME)
+            base = package_settings(core_config)
+            effective = merge_configuration_layer(base, {}, package_settings(config),
+                source=ValueProvenance(manifest.package_id, manifest.root, "config.yml")).values
+            error = first_error
+            while True:
+                issues.append(omit_inherited_definition(effective, base, error))
+                try:
+                    validate_personal_model_configuration(effective)
+                    break
+                except ConfigResolverError as remaining:
+                    error = remaining
+        assistant = effective["assistant"]
+        profiles = assistant["modelProfiles"]
+        for key, profile in list(profiles.items()):
+            if "baseURL" not in profile and "baseURLEnv" not in profile:
+                del profiles[key]
+                issues.append(f"Model {key} needs an endpoint from another package.")
+        if issues:
+            # A partial local worker must never be reinterpreted as a hosted worker.
+            local = package_settings(config).get("assistant", {})
+            unavailable = local.get("modelProfiles", {}).keys() - profiles.keys()
+            unavailable |= local.get("modelBrokers", {}).keys() - assistant["modelBrokers"].keys()
+            for key, broker in list(assistant["modelBrokers"].items()):
+                if missing := unavailable.intersection(broker["members"]):
+                    del assistant["modelBrokers"][key]
+                    issues.append(f"Broker {key} needs complete local members: {', '.join(sorted(missing))}.")
+            if (default := assistant.get("defaultModel")) and default not in profiles and default not in assistant["modelBrokers"]:
+                del assistant["defaultModel"]
+        return effective
+    except (OSError, yaml.YAMLError, ConfigResolverError, RecursionError):
         raise ConfigError("invalid_config") from None
 
 
@@ -200,6 +267,8 @@ def update_settings(path, revision, check, edit):
         settings = yaml.load(original.decode("utf-8"))
     except YAMLError:
         raise ConfigError("invalid_config") from None
+    if settings is None:
+        settings = {}
     if not isinstance(settings, dict):
         raise ConfigError("invalid_config")
     edit(settings)

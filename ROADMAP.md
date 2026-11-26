@@ -4,7 +4,7 @@
 
 ## Current work package — edit one package and import configurations
 
-**Implementation plan for final review.** The existing desktop app already selects a local folder, edits models, brokers and graphs, and connects personal models to a workbench. Its folder loader currently goes through model configuration, and the desktop build bundles the Core configuration file. The package-wide view, selective imports and bundled Core prompt and rule resources below are planned. The earlier model-delegation release record follows this plan.
+**Implementation in progress. Step 1 is ready for review.** The desktop app opens one package for offline editing. Step 2 adds selective imports into that package. The remaining steps cover inherited Core resources, guided authoring, model assistance and live Editor integration.
 
 | User action | What opens | Where changes go |
 | --- | --- | --- |
@@ -34,6 +34,8 @@
 - **Core boundary.** Local import still supplies the editable files. Live use needs a scoped personal graph catalog, a refreshable Editor picker and an execution path for that selected graph. Reuse existing instance, capability and per-graph checks for hosted resources. No instance package-download interface is required. The exact wire contract is a proposal to review before implementation. Current code has a model-only local grant, reads personal targets at connect, refreshes hosted sampling on focus, and recreates grants on several local settings saves.
 
 The [authoring design and configuration inventory](GRAPH-PROFILE-AUTHORING.md) describes the import contents, provenance, graph settings and source audit. Review each step through its user-facing outcome. Report the result and the next step before proceeding.
+
+**Step 1 verification.** The local HTTP checks open a mixed package with the Assistant and graph customization disabled, a partial broker and an external default model. They edit a model and a graph, retain an externally supplied ontology reference, reload the package, switch to a manifest-only package, reject a stale save and reopen the original. The ontology, prompt registry, Markdown, extra file and local key file retain their original bytes. The inventory is available only in the local management interface. The 16 Customizer checks pass.
 
 ## Personal model delegation — release scope and delivery record
 

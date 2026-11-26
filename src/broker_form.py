@@ -29,7 +29,7 @@ def values_for(key, broker, default):
     values = dict(id=key, original=key, label=broker.get("label", ""), description=broker.get("description", ""),
                   default="on" if key and default == key else "", router=router.get("model", ""),
                   prompt=router.get("prompt", ""), objective=router.get("objective", ""),
-                  members="\n".join(f"{k} | {v['routingHint']}" for k, v in broker.get("members", {}).items()))
+                  members="\n".join(f"{k} | {v.get('routingHint', '')}" for k, v in broker.get("members", {}).items()))
     for task in TASKS:
         policy = broker.get("tasks", {}).get(task, {})
         values[f"{task}-strategy"] = policy.get("strategy", "fixed")

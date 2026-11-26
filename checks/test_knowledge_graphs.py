@@ -1,5 +1,6 @@
 """Exercise the local authoring routes with browser-style file uploads."""
 
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,6 +11,8 @@ import httpx
 import yaml
 
 from lodeon_customizer.configuration import config_revision, initialize
+from lodeon_customizer.folders import load_folder
+from lodeon_customizer.model_form import FIELDS, values_for
 from lodeon_customizer.http_service import ModelService
 from lodeon_customizer.profiles import LocalModels
 
@@ -92,3 +95,70 @@ class KnowledgeGraphTest(TestCase):
                 finally:
                     endpoint.shutdown()
                     server.shutdown()
+
+    def test_open_mixed_package_offline_edit_reload_and_switch(self):
+        with TemporaryDirectory() as directory:
+            first, second = (Path(directory).resolve() / name for name in ("first", "second"))
+            for root in (first, second):
+                root.mkdir()
+                (root / "lodeon.package.yml").write_text(f"schemaVersion: 1\nid: test/{root.name}\nversion: 1\n")
+            config = first / "config.yml"
+            model = dict(label="Offline model", provider="ollama", model="fixture", baseURLEnv="ENDPOINT",
+                         promptCaching=dict(enabled=False, retention="default"))
+            config.write_text(yaml.safe_dump({
+                "assistant": {"enabled": False, "modelProfiles": {"worker": model},
+                              "defaultModel": "from-another-package", "modelBrokers": {"overlay": {"description": "Partial broker"}}},
+                "knowledgeGraph": {"customizeKGs": False, "profiles": {"graph": {
+                    "label": "Offline graph", "sparql": {"endpoint": "https://example.org/sparql", "method": "GET"},
+                    "contextFiles": {"ontologies": ["owned.ttl", "shared.ttl"]}, "promptRegistryFile": "prompts/registry.yml"}}}}))
+            (first / "prompts").mkdir()
+            resources = {"owned.ttl": b"# ontology\r\n", "notes.txt": b"notes\r\n", ".env": b"KEY=test-only\n",
+                         "prompts/registry.yml": b"prompts: {guide: {file: guide.md}}\n", "prompts/guide.md": b"Guidance\n"}
+            for name, content in resources.items():
+                (first / name).write_bytes(content)
+            identity, models = load_folder(first)
+            self.assertFalse(models.profile_ids)
+            with ExitStack() as stack:
+                server = stack.enter_context(ModelService(("127.0.0.1", 0), models, data=first, identity=identity))
+                Thread(target=server.serve_forever, daemon=True).start()
+                stack.callback(server.shutdown)
+                address = f"http://127.0.0.1:{server.server_port}"
+                with httpx.Client(base_url=address, trust_env=False) as client:
+                    local = {"Origin": address}
+                    def switch(folder):
+                        return client.post("/folder", headers=local, data=dict(current=str(server.data), folder=str(folder), method="load"))
+                    self.assertIn("Offline model", client.get("/").text)
+                    self.assertIn('href="/brokers/edit/overlay"', client.get("/").text)
+                    graph_page = client.get("/graphs").text
+                    self.assertIn("Offline graph", graph_page)
+                    self.assertNotIn('action="/folder"', graph_page)
+                    inventory = client.get("/package-files")
+                    self.assertEqual(inventory.status_code, 200)
+                    for name in ("test/first", "owned.ttl", "notes.txt", "prompts/guide.md", "prompts · guide",
+                                 "shared.ttl", "from-another-package", "modelBrokers.overlay"):
+                        self.assertIn(name, inventory.text)
+                    self.assertNotIn("<code>.env</code>", inventory.text)
+                    self.assertNotIn("test-only", inventory.text)
+                    self.assertEqual(client.get("/package-files", headers={"Origin": "https://example.org"}).status_code, 403)
+                    form = dict.fromkeys(FIELDS, "")
+                    form.update(values_for("worker", model, None), revision=config_revision(config, config.read_bytes()),
+                                label="Edited model")
+                    self.assertEqual(client.post("/model", headers=local, data=form).status_code, 303)
+                    graph = dict(original="graph", id="graph", label="Edited graph", description="", schema="",
+                                 ontologies="owned.ttl\nshared.ttl", endpoint="https://example.org/sparql", method="GET",
+                                 revision=config_revision(config, config.read_bytes()))
+                    self.assertEqual(client.post("/graphs/save", headers=local, data=graph,
+                                                 files={"schemaFile": ("", b"")}).status_code, 303)
+                    self.assertEqual(switch(first).status_code, 200)
+                    self.assertIn("Edited model", client.get("/").text)
+                    self.assertIn("Edited graph", client.get("/graphs").text)
+                    saved = config.read_bytes()
+                    form["revision"] = config_revision(config, saved)
+                    self.assertEqual(switch(second).status_code, 200)
+                    self.assertIn("test/second", client.get("/package-files").text)
+                    self.assertNotIn("Edited graph", client.get("/graphs").text)
+                    self.assertEqual(client.post("/model", headers=local, data=form).status_code, 409)
+                    self.assertEqual(yaml.safe_load((second / "config.yml").read_bytes()), {})
+                    self.assertEqual(switch(first).status_code, 200)
+                    self.assertEqual(config.read_bytes(), saved)
+                    self.assertEqual({name: (first / name).read_bytes() for name in resources}, resources)

@@ -34,7 +34,7 @@ def profile_files(root, key, refs):
 def snapshot(root, key, *, new_graph=None):
     config = root / "config.yml"
     raw = config.read_bytes()
-    doc = yaml.safe_load(raw)
+    doc = yaml.safe_load(raw) or {}
     graph = doc.get("knowledgeGraph", {}).get("profiles", {}).get(key)
     if new_graph is not None:
         if graph is not None:

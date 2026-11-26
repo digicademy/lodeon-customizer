@@ -124,18 +124,20 @@ def save_graph(config, fields, uploads):
         ontologies.extend(import_file(item, "ontologyFiles") for item in uploads["ontologyFiles"])
         if len(ontologies) != len(set(ontologies)):
             raise FormError("Each ontology path may appear only once.")
+        old_context = profiles.get(key, {}).get("contextFiles", {})
         if schema:
             schema_path = package_path(config.parent, schema, FILE_TYPES["schemaFile"])
             try:
-                schema_bytes = imports[schema_path] if schema_path in imports else schema_path.read_bytes()
-                json.loads(schema_bytes.decode("utf-8"))
+                if schema_path in imports or schema_path.exists() or schema != old_context.get("assistantSchema"):
+                    schema_bytes = imports[schema_path] if schema_path in imports else schema_path.read_bytes()
+                    json.loads(schema_bytes.decode("utf-8"))
             except OSError:
                 raise FormError(f"Cannot read the Assistant schema from the package: {schema}") from None
             except (ValueError, RecursionError):
                 raise FormError("The Assistant schema must contain valid UTF-8 JSON.") from None
         for name in ontologies:
             path = package_path(config.parent, name, FILE_TYPES["ontologyFiles"])
-            if path not in imports and not path.is_file():
+            if path not in imports and not path.is_file() and name not in old_context.get("ontologies", []):
                 raise FormError(f"Ontology missing from the package: {name}")
         profile = profiles.setdefault(key, {})
         profile["label"] = fields["label"].strip()

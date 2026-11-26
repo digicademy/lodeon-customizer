@@ -50,7 +50,7 @@ def handle(handler):
                     payload["hasSource"] = state["original"][0] is not None
                     payload["hasOntologies"] = bool(state["graph"].get("contextFiles", {}).get("ontologies"))
                 name = "profile" if expert else "canvas"
-                label = state["graph"]["label"] if state else "Add a knowledge graph"
+                label = state["graph"].get("label", key) if state else "Add a knowledge graph"
                 content = template(name + ".html").substitute(state=escape(json.dumps(payload), quote=True),
                          label=escape(label), key=escape(key, quote=True))
                 script_name = "profile-designer.js" if expert else "canvas.js"
@@ -62,7 +62,7 @@ def handle(handler):
             action = fields["action"]
             if new:
                 address = endpoint_url({"endpoint": fields["endpoint"]})
-                names = yaml.safe_load(raw).get("knowledgeGraph", {}).get("profiles", {})
+                names = (yaml.safe_load(raw) or {}).get("knowledgeGraph", {}).get("profiles", {})
                 for existing, configured in names.items():
                     if configured.get("sparql", {}).get("endpoint") == address:
                         return handler._reply(200, {"existing": existing})

@@ -1,6 +1,6 @@
 # LODEON Customizer
 
-Use your own model in the Assistant of a LODEON instance you already use. The Customizer runs on your computer. It includes its runtime and works with any instance that permits personal models for your session.
+Edit a LODEON package on your computer. A package can hold models, brokers, knowledge graphs and their resource files. You can edit it offline. Connect a LODEON workbench to use the personal models it permits for your session.
 
 **[Download the app](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-customizer/)** · **[Customizer User Guide](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/)**
 
@@ -8,7 +8,9 @@ This README covers the package format, local development, verification and publi
 
 ## Choose, reload or install a local package
 
-Under **Local package**, use **Choose folder…** to select a directory. You can also type its absolute path and select **Use folder**. An empty directory starts a package. The app remembers the selected directory for the next launch. **Reload configuration** reads the current package from disk, including edits made in a text editor. Switching or reloading revokes active connections. Return to **Customize Workbench** in the LODEON tab to reconnect.
+On the start page, use **Local package → Choose folder…** to open a directory. You can also type its absolute path and select **Use folder**. An empty directory starts a package. A package with a manifest but no configuration gets an empty `config.yml`. The app remembers the folder for the next launch. **Reload configuration** reads edits made on disk. Switching or reloading revokes active connections. Return to **Customize Workbench** in the LODEON tab to reconnect.
+
+**Models** and **Knowledge Graphs** show the definitions in this folder, including disabled configurations. **Package files** lists registered resources with their owners, additional files, references absent from this folder and dependencies on other packages. A partial model or broker stays available for authoring while its incomplete definition is excluded from local execution. Private settings and provider key files stay outside the inventory.
 
 Set **Package ID** and **Version**, then choose **Save package**. A new manifest starts with `local/<folder-name>` and version `0.1.0`. Each package in an instance registry needs a distinct ID.
 

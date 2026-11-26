@@ -7,7 +7,7 @@ from threading import RLock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from lodeon_model_runtime.wire import validate_payload
-from .desktop import graph_page, local_action, model_get, page
+from .desktop import files_page, graph_page, local_action, model_get, page
 from .profile_page import handle as handle_profile_designer
 from .execution import execute_model
 from .grants import Grants
@@ -167,6 +167,8 @@ class ModelHandler(BaseHTTPRequestHandler):
             ):
                 return handle_profile_designer(self)
             if self.command == "GET" and "Origin" not in self.headers:
+                if self.path == "/package-files":
+                    return files_page(self)
                 with self.server.settings_lock:
                     if self.path in ("/?removed=model", "/?removed=broker"):
                         noun = self.path.split("=")[1]
