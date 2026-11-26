@@ -184,3 +184,13 @@ body { @apply bg-lodeon-surface; }
   #field-list { @apply flex max-h-44 flex-col overflow-auto; }
   #ontology-cards { @apply mt-3; }
 }
+
+@layer components {
+  .resource-columns { @apply grid items-start gap-3 lg:grid-cols-2; }
+  .resource-list li { @apply flex flex-wrap justify-between gap-2 border-b border-lodeon-border py-2; }
+  .resource-list small { @apply text-lodeon-muted; }
+  .resource-detail pre { @apply my-4 whitespace-pre-wrap wrap-anywhere border-l-2 border-lodeon-border pl-3 text-sm; }
+  .resource-detail textarea { @apply my-2 w-full font-mono; }
+  .resource-detail h3 { @apply mt-4 font-semibold; }
+  .resource-list a, .resource-detail li a { @apply underline; }
+}

@@ -34,6 +34,12 @@ def template(name):
 
 
 @cache
+def build_information():
+    info_path = Path(__file__).with_name("build-info.json")
+    return json.loads(info_path.read_text(encoding="utf-8")) if info_path.is_file() else {"Build": "Development checkout"}
+
+
+@cache
 def shell_assets():
     core_config, _ = resource_paths()
     # The desktop archive puts Core's branding next to its core configuration folder.
@@ -48,9 +54,7 @@ def shell_assets():
     ui = Path(__file__).resolve().parent
     if not (ui / "desktop-theme.js").is_file() and not getattr(sys, "frozen", False):
         ui = ui.parent / "build/ui/compiled"
-    info_path = Path(__file__).with_name("build-info.json")
-    info = json.loads(info_path.read_text(encoding="utf-8")) if info_path.is_file() else {"Build": "Development checkout"}
-    facts = "".join(f"<dt>{escape(k)}</dt><dd>{escape(v)}</dd>" for k, v in info.items())
+    facts = "".join(f"<dt>{escape(k)}</dt><dd>{escape(v)}</dd>" for k, v in build_information().items())
     return dict(build_facts=facts, theme_script=(ui / "desktop-theme.js").read_text(encoding="utf-8"),
                 css=(ui / "desktop.css").read_text(encoding="utf-8"),
                 logo_light=svg("logo-light.svg"), logo_dark=svg("logo-dark.svg"),

@@ -4,7 +4,7 @@
 
 ## Current work package — edit one package and import configurations
 
-**Implementation in progress. Step 1 is accepted and Step 2 is ready for review.** The desktop app opens one package for offline editing and imports selected graph, model and broker configurations into it. Step 3 covers inherited Core resources.
+**Implementation in progress. Steps 1 and 2 are accepted. Step 3 is ready for review.** The desktop app opens one package for offline editing and imports selected graph, model and broker configurations into it. Authors can read the instructions and rules a graph inherits and save an override for that graph.
 
 | User action | What opens | Where changes go |
 | --- | --- | --- |
@@ -38,6 +38,8 @@ The [authoring design and configuration inventory](GRAPH-PROFILE-AUTHORING.md) d
 **Step 1 verification.** The local HTTP checks open a mixed package with the Assistant and graph customization disabled, a partial broker and an external default model. They edit a model and a graph, retain an externally supplied ontology reference, reload the package, switch to a manifest-only package, reject a stale save and reopen the original. The ontology, prompt registry, Markdown, extra file and local key file retain their original bytes. The inventory is available only in the local management interface. The 16 Customizer checks pass.
 
 **Step 2 verification.** The local desktop checks import a graph from a folder into a model package, then a worker and routed broker from a ZIP into that mixed package. After the sources are removed, the graph files and broker prompt remain usable. The checks cover cancellation, changed source content after preview, a conflicting file, a missing query template, rollback on failed configuration validation and local-only management access. The destination manifest and defaults survive. Neither a source key file nor an inline provider key is copied. Additional offline imports exercised the Culture Portal, RISM, GeMeA, FactGrid and LODEON broker packages in temporary destinations. The native macOS arm64 build passed all 18 checks and its extracted archive passed first launch, local setup, restart and provider invocation.
+
+**Step 3 verification.** An offline desktop check follows a package rule to its inherited Core prompt, edits it, reopens the saved registration and confirms that a second graph keeps the original. A shared rule registry can be customized for one graph while retaining its relative references, chain and limits. The checks distinguish a file-only override from its Core registration and identify missing dependencies. Core assembled a temporary two-graph package with both a prompt and a rule override and loaded the saved rule through its normal follow-up loader. The offline reader also resolved the Culture Portal, RISM and NFDI4Culture Datastories packages, including the latter’s 13 referenced query templates. All 20 desktop checks passed. The extracted macOS arm64 app read its bundled instructions and rules on restart in an isolated user folder and completed its provider check.
 
 ## Personal model delegation — release scope and delivery record
 

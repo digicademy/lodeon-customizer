@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from lodeon_model_runtime.wire import validate_payload
 from .desktop import files_page, graph_page, local_action, model_get, page
+from .graph_resource_page import handle as handle_graph_resources
 from .import_page import handle_import
 from .profile_page import handle as handle_profile_designer
 from .execution import execute_model
@@ -163,6 +164,10 @@ class ModelHandler(BaseHTTPRequestHandler):
                 or self.headers["Host"] not in self.server.hosts
             ):
                 raise ValueError("denied")
+            if self.path.startswith("/graphs/resources/") and (
+                self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
+            ):
+                return handle_graph_resources(self)
             if self.path in ("/import/graphs", "/import/models") and (
                 self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
             ):

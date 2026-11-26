@@ -18,6 +18,10 @@ Set **Package ID** and **Version**, then choose **Save package**. A new manifest
 
 Graph imports include the registered graph and Node settings, profile authoring files when present, ontologies, independent generated artifacts, competency questions, prompt and rule registrations and their referenced files. The review offers source package-wide registries separately. Routed brokers bring their routing Markdown and its registration into the destination prompt registry. Select source member models to copy them too. The preview identifies dependencies available from the destination or an authorized instance. Enter provider keys in the destination's model form. Identical resource files are reused. Conflicting IDs, different file contents and missing required source files block the import.
 
+**Read or customize a graph’s instructions.** Open **Knowledge Graphs → Instructions and rules** beside the graph. The preview combines the build’s bundled Core resources with the open package. Each detail identifies the registry that selects the file, the source of its text, and its registered uses. Follow a rule’s links to read the instruction or SPARQL template it uses. Missing references are listed under **Unresolved resources**.
+
+**Customize for this graph → Save for this graph** writes a Markdown instruction or Gherkin rule and registers it in the graph’s YAML configuration. A shared registry is forked beside its original so its relative references still resolve. A graph’s first follow-up registry retains the runtime query-template directory, rule order and limits. Opening or cancelling a draft leaves the package untouched.
+
 | File | Purpose |
 | --- | --- |
 | `lodeon.package.yml` | Core package manifest with the ID and version. |
@@ -127,7 +131,7 @@ The trigger starts a pipeline. The read token downloads Actions artifacts. Keep 
 
 ## Build environment
 
-The hosted runners use native CPython 3.12. Each build installs the model runtime from the pinned Core source, bundles its matching resolver and defaults, then packages the app with PyInstaller. The smoke test extracts the archive into a fresh directory, starts it with isolated user data, saves an instance, checks origin restrictions, restarts the app and invokes a credentialed local HTTP provider fixture.
+The hosted runners use native CPython 3.12. Each build installs the model runtime from the pinned Core source, bundles its matching resolver, follow-up grammar, standard registries and resources, then packages the app with PyInstaller. The smoke test extracts the archive into a fresh directory, starts it with isolated user data, saves an instance, checks origin restrictions, restarts the app and invokes a credentialed local HTTP provider fixture.
 
 | Platform | GitHub-hosted runner | Archive |
 | --- | --- | --- |

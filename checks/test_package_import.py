@@ -144,7 +144,7 @@ class PackageImportTest(TestCase):
                 preview()
             (self.dest / "schema.json").unlink()
             plan = preview()
-            with patch("lodeon_customizer.package_import.LocalModels.load", side_effect=ValueError("invalid config")):
+            with patch("lodeon_customizer.package_write.LocalModels.load", side_effect=ValueError("invalid config")):
                 with self.assertRaises(ValueError):
                     plan.apply(self.identity)
             self.assertFalse((self.dest / "rules").exists())

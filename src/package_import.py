@@ -13,13 +13,13 @@ from resolver.resource_schemas import BROKER_ROUTING_VARIABLES, valid_broker_rou
 from ruamel.yaml import YAML
 
 from .broker_form import ID
-from .configuration import (ConfigError, config_revision, create_if_absent, package_settings,
-                            read_model_environment, resource_paths, update_settings)
+from .configuration import (ConfigError, config_revision, package_settings,
+                            read_model_environment, resource_paths)
 from .import_source import local_path, mapping, resource_name
 from .model_form import FormError, available_key_variable
 from .package_inventory import registered_files
-from .profile_workspace import profile_directory, replace_bytes
-from .profiles import LocalModels
+from .profile_workspace import profile_directory
+from .package_write import save_files
 
 
 SECTIONS = {"graph": ("knowledgeGraph", "profiles"), "model": ("assistant", "modelProfiles"),
@@ -101,9 +101,6 @@ class ImportPlan:
         return digest(json.dumps(state, sort_keys=True, allow_nan=False).encode())
 
     def apply(self, identity):
-        created_dirs = []
-        written = []
-
         def edit(doc):
             for path, entry in self.entries.items():
                 group = doc
@@ -113,42 +110,7 @@ class ImportPlan:
                     raise ConfigError("config_changed")
                 group[path[-1]] = entry
 
-        def publish(candidate):
-            for name, (old, new) in self.files.items():
-                path = local_path(self.root, name)
-                if (path.read_bytes() if path.exists() else None) != old:
-                    raise ConfigError("config_changed")
-                if new == old:
-                    continue
-                missing = []
-                parent = path.parent
-                while not parent.exists():
-                    missing.append(parent)
-                    parent = parent.parent
-                for directory in reversed(missing):
-                    directory.mkdir()
-                    created_dirs.append(directory)
-                if old is None:
-                    if not create_if_absent(path, new):
-                        raise ConfigError("config_changed")
-                else:
-                    replace_bytes(path, new)
-                written.append((path, old, new))
-            return LocalModels.load(candidate, identity)
-
-        try:
-            return update_settings(self.config, self.revision, publish, edit)
-        except BaseException:
-            for path, old, new in reversed(written):
-                if path.is_file() and path.read_bytes() == new:
-                    if old is None:
-                        path.unlink()
-                    else:
-                        replace_bytes(path, old)
-            for directory in reversed(created_dirs):
-                if directory.is_dir() and not any(directory.iterdir()):
-                    directory.rmdir()
-            raise
+        return save_files(self.config, self.revision, self.files, edit, identity)
 
 
 def registry_files(source, plan, field, source_name, target_name):

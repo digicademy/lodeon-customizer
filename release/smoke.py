@@ -169,12 +169,20 @@ printf '%s\\n' "$1" "${LD_LIBRARY_PATH-<unset>}" > "$HOME/browser-launch"
       baseURL: http://127.0.0.1:{provider.server_port}/v1
       apiKeyEnv: TEST_MODEL_KEY
       promptCaching: {{enabled: false, retention: default}}
+knowledgeGraph:
+  profiles:
+    sample:
+      label: Desktop test
+      sparql: {{endpoint: https://example.org/query, method: GET}}
 """, encoding="utf-8")
             keyfile = data / ".env"
             keyfile.write_text("TEST_MODEL_KEY=" + KEY + "\n", encoding="utf-8")
             private = data / ".data/customizer.yml"
             original = config.read_bytes(), keyfile.read_bytes(), private.read_bytes()
             launch("Restart")
+            resources = request("GET", "/graphs/resources/sample?kind=rules&id=empty-sparql-result")
+            if "Resources used by this rule" not in resources or "Unresolved resources" in resources:
+                raise RuntimeError("The extracted app cannot resolve its bundled instructions and rules")
             if (config.read_bytes(), keyfile.read_bytes(), private.read_bytes()) != original:
                 raise RuntimeError("Desktop restart changed personal data")
             request("GET", "/v1/targets", origin=ORIGIN, grant=pair["grant"], status=403)
