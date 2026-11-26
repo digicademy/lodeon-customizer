@@ -32,7 +32,7 @@ def resource_name(name, suffixes):
 
 def local_path(root, name):
     path = root / relative_name(name)
-    if (path.resolve() != root / name or path.is_symlink() or (path.exists() and not path.is_file())
+    if (path.resolve() != root.resolve() / name or path.is_symlink() or (path.exists() and not path.is_file())
             or any(parent.exists() and not parent.is_dir() for parent in path.parents if parent != root)):
         raise FormError(f"Expected a regular package file at {name}.")
     return path
