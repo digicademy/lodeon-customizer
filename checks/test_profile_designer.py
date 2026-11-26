@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 import yaml
 from rdflib import Graph
@@ -11,12 +12,28 @@ from rdflib import Graph
 from lodeon_customizer.configuration import ConfigError, config_revision, initialize
 from lodeon_customizer.graph_form import save_graph
 from lodeon_customizer.model_form import FormError
+from lodeon_customizer.model_review import evaluate_drafts
 from lodeon_customizer.profile_discovery import ontology_terms
 from lodeon_customizer.profile_workspace import preview_outputs, save, snapshot
 from lodeon_customizer.question_portfolio import portfolio, save_question
 
 
 class ProfileDesignerTest(TestCase):
+    def test_model_review_compares_local_rows_and_rejects_external_graphs(self):
+        records = "<urn:first> <urn:title> 'First'. <urn:second> <urn:title> 'Second'."
+        reference = "SELECT ?item ?title WHERE { ?item <urn:title> ?title }"
+        local = "SELECT ?title ?item WHERE { ?item <urn:title> ?title FILTER(?item = <urn:first>) }"
+        external = "SELECT ?item ?title FROM <urn:external> WHERE { ?item <urn:title> ?title }"
+        report = evaluate_drafts(records, reference, {"baseline": local, "guided": external})
+        self.assertEqual((report["baseline"]["matched"], report["baseline"]["expected"]), (1, 2))
+        self.assertEqual(report["baseline"]["missing"][0]["values"]["item"], "<urn:second>")
+        self.assertIn("problem", report["guided"])
+        with patch.object(Graph, "query") as execute:
+            for query in (external, "SELECT * WHERE { SERVICE <urn:external> { ?s ?p ?o } }"):
+                with self.assertRaises(FormError):
+                    evaluate_drafts(records, query, {})
+            execute.assert_not_called()
+
     def test_endpoint_only_then_design_reopen_and_protect_files(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

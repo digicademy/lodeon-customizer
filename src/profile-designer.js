@@ -436,4 +436,21 @@
   if (state.readonly) {
     document.querySelectorAll(".designer-grid, #advanced").forEach(n=>n.inert=true);
   }
+  async function openSection() {
+    const [section, value] = location.hash.slice(1).split("/");
+    if (section === "class" && classes().some(c=>c.id===decodeURIComponent(value))) {
+      active=decodeURIComponent(value); fieldId=null; render();
+    } else if (section === "search") {
+      const details=$("advanced").closest("details"); details.open=true; details.scrollIntoView();
+    } else if (section === "new-class" && !state.readonly) {
+      $("new-class").click();
+    } else if (["ontology","term","relationship"].includes(section)) {
+      await discover();
+      $("term-kind").value=section==="relationship" ? "properties" : "classes";
+      $("find-term").value=value ? decodeURIComponent(value) : "";
+      $("find-term").dispatchEvent(new Event("input"));
+    }
+  }
+  openSection();
+  window.addEventListener("hashchange",openSection);
 })();

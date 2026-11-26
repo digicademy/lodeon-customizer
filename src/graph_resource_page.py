@@ -1,84 +1,18 @@
 """Local desktop views for reading instructions and making graph-scoped copies."""
 
+from base64 import b64encode
+from hashlib import sha256
 from html import escape
+from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from .configuration import ConfigError
-from .desktop import build_information, layout, notice_html, page, redirect, send_html
+from .desktop import layout, notice_html, page, redirect, send_html
 from .graph_resources import GraphResources
 from .model_form import FormError
 
-
-LABELS = {"rules": "Follow-up rules", "prompts": "Instructions", "queries": "Query templates"}
-
-
-def link(kind, key, *, edit=False):
-    query = {"kind": kind, "id": key}
-    if edit:
-        query["edit"] = "1"
-    return "?" + escape(urlencode(query))
-
-
-def resource_title(item, kind):
-    first = (item.text or "").lstrip().partition("\n")[0]
-    prefix = "# " if kind == "prompts" else "Feature: "
-    if first.startswith(prefix) and first[len(prefix):].strip():
-        return first[len(prefix):].strip()
-    return item.key.replace("-", " ").replace("_", " ") if kind != "queries" else item.key
-
-
-def listing(state):
-    sections = []
-    for kind in ("rules", "prompts"):
-        items = state.items[kind]
-        keys = sorted(items)
-        if kind == "rules":
-            ordered = [key for key in state.chain if isinstance(key, str) and key in items]
-            keys = dict.fromkeys(ordered + keys)
-        rows = "".join(f'<li><a href="{link(kind, key)}">{escape(resource_title(items[key], kind))}</a><small>{items[key].origin}</small></li>'
-                       for key in keys)
-        description = ("Read what happens after a tool returns and follow the instructions a rule selects."
-                       if kind == "rules" else "Read what the Assistant is told and see which workflows use it.")
-        sections.append(f'<section class="panel profile-editor"><h2>{LABELS[kind]}</h2><p>{description}</p>'
-                        f'<ul class="resource-list">{rows}</ul></section>')
-    return '<div class="resource-columns">' + "".join(sections) + '</div>'
-
-
-def detail(state, kind, item, edit, draft=None):
-    title = escape(resource_title(item, kind))
-    facts = (f'<p><strong>{item.origin}</strong> · <code>{escape(item.path)}</code></p>'
-             f'<p>Registration · {item.registration} · <code>{escape(item.registry)}</code></p>')
-    if kind == "queries":
-        facts = f'<p><strong>{item.origin}</strong> · <code>{escape(item.path)}</code></p>'
-    if edit and state.can_customize(kind, item):
-        variables = item.entry.get("variables", [])
-        hint = ("Available variables: " + ", ".join(variables)) if variables else ""
-        body = (f'<p>Save a copy for <strong>{escape(state.graph.get("label", state.key))}</strong>. '
-                f'Other graphs keep their current text.</p><p>{escape(hint)}</p>'
-                f'<form method="post"><input type="hidden" name="revision" value="{state.digest.hexdigest()}">'
-                f'<label for="resource-text">{"Instruction text" if kind == "prompts" else "Rule text"}</label>'
-                f'<textarea id="resource-text" name="content" rows="18" required>'
-                f'\n{escape(draft if draft is not None else item.text)}</textarea>'
-                f'<footer><button class="ld-button">Save for this graph</button>'
-                f'<a href="{link(kind, item.key)}">Cancel</a></footer></form>')
-    else:
-        body = f'<pre>{escape(item.text)}</pre>' if item.text is not None else ""
-        if kind == "rules" and state.registries[kind][-1] and item.key not in state.chain:
-            body += "<p>This rule is registered. The current follow-up order skips it.</p>"
-        if state.can_customize(kind, item):
-            body += f'<a class="ld-button" href="{link(kind, item.key, edit=True)}">Customize for this graph</a>'
-    uses = "".join(f'<li>{escape(use)}</li>' for use in item.uses)
-    refs = []
-    for group, key in item.references:
-        name = escape(key)
-        if key in state.items[group]:
-            name = f'<a href="{link(group, key)}">{name}</a>'
-        else:
-            name += " · Unresolved"
-        refs.append(f'<li>{LABELS[group]} · {name}</li>')
-    return (f'<section class="panel profile-editor resource-detail"><h2>{title}</h2><p><code>{escape(item.key)}</code></p>{facts}{body}'
-            + (f'<h3>Used by</h3><ul>{uses}</ul>' if uses else "")
-            + (f'<h3>Resources used by this rule</h3><ul>{"".join(refs)}</ul>' if refs else "") + '</section>')
+from .graph_layout import graph_layout
+from .graph_resource_views import listing, resource_view
 
 
 def handle(handler):
@@ -88,6 +22,8 @@ def handle(handler):
     kind = query.get("kind", ["prompts"])[0]
     selected = query.get("id", [None])[0]
     edit = query.get("edit") == ["1"]
+    create = query.get("new") == ["1"]
+    scenario = int(query.get("scenario", ["0"])[0]) if query.get("scenario", ["0"])[0].isdecimal() else 0
     submitted = None
     if handler.command == "POST":
         if handler.headers.get_all("Origin") != ["http://" + handler.headers["Host"]]:
@@ -105,16 +41,15 @@ def handle(handler):
         if handler.server.folder_warning:
             return page(handler, status=409)
         status, notice, body = 200, "", ""
-        back = '<a href="/graphs">Knowledge Graphs</a>'
-        title = "Instructions and rules"
+        label = key
         try:
             state = GraphResources(handler.server.data, key)
-            title += " · " + state.graph.get("label", key)
+            label = state.graph.get("label", key)
             if selected is not None:
                 item = state.items.get(kind, {}).get(selected)
                 if item is None:
                     raise FormError("This resource is unavailable. Reopen the graph’s instructions and rules.")
-                back += f' / <a href="{escape(url.path)}">Instructions and rules</a>'
+
                 draft = None
                 if submitted is not None:
                     draft = submitted["content"][0].replace("\r\n", "\n")
@@ -126,12 +61,15 @@ def handle(handler):
                         return redirect(handler, url.path + "?" + urlencode({"kind": kind, "id": selected, "saved": "1"}))
                 elif query.get("saved") == ["1"]:
                     notice = "Saved for this graph."
-                body = detail(state, kind, item, edit, draft)
+                body = resource_view(state, kind, item, edit=edit, scenario=scenario, draft=draft,
+                                     test=query.get("test")==["1"], origin=query.get("fromRule",[None])[0])
+            elif create and kind in ("prompts", "rules"):
+                body = resource_view(state, kind, None, create=True)
             else:
-                body = listing(state)
+                body = listing(state, kind)
             if state.issues:
                 issues = "".join(f"<li>{escape(issue)}</li>" for issue in dict.fromkeys(state.issues))
-                body = f'<details open class="panel profile-editor"><summary>Unresolved resources</summary><ul>{issues}</ul></details>' + body
+                body = body + f'<details class="kg-issues"><summary>Unresolved resources</summary><ul>{issues}</ul></details>'
         except ConfigError as error:
             stale = str(error) == "config_changed"
             status = 409 if stale else 400
@@ -140,8 +78,9 @@ def handle(handler):
         except (KeyError, TypeError, AttributeError, ValueError, OSError) as error:
             status = 400
             notice = str(error) if isinstance(error, FormError) else "Cannot read the selected package resource."
-        revision = escape(build_information().get("Core revision", "Development checkout"))
-        header = (f'<header class="page-title"><nav>{back}</nav><h1>{escape(title)}</h1>'
-                  f'<p>Offline preview of this package with Core <code>{revision}</code>. '
-                  'Your instance may use a different Core build or additional packages.</p></header>')
-        return send_html(handler, layout(header + notice_html(notice, status) + body, server=handler.server), status)
+        active = "rules" if kind == "rules" else "instructions"
+        content = f'<div id="resource-screen" data-kind="{escape(kind)}" data-id="{escape(selected or "")}" data-create="{int(create)}">' + notice_html(notice,status) + body + '</div>'
+        script = Path(__file__).with_name("resource-editor.js").read_text(encoding="utf-8")
+        frame = graph_layout(key, label, content, active)
+        return send_html(handler, layout(frame + f"<script>{script}</script>", server=handler.server), status,
+                         script_hash=b64encode(sha256(script.encode()).digest()).decode())

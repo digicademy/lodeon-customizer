@@ -1,6 +1,7 @@
 """Read vocabulary declarations and run explicitly requested endpoint queries."""
 
 from rdflib import Graph, OWL, RDF, RDFS, URIRef
+from rdflib.namespace import DC, DCTERMS
 from rdflib.plugins.sparql.parser import parseQuery
 
 from .graph_form import package_path
@@ -36,7 +37,16 @@ def ontology_terms(root, graph):
                         entry[name] = str(value)
             entries.append(entry)
         return entries
-    return {"classes": collect((OWL.Class, RDFS.Class)), "properties": collect((RDF.Property, OWL.ObjectProperty, OWL.DatatypeProperty))}
+    titles = []
+    for ontology in sorted(model.subjects(RDF.type, OWL.Ontology), key=str):
+        for predicate in (DCTERMS.title, DC.title, RDFS.label):
+            names = sorted(model.objects(ontology, predicate), key=lambda n: (
+                (getattr(n,"language","") or "").lower().split("-")[0] != "en", str(n)))
+            if names:
+                titles.append(str(names[0]))
+                break
+    return {"classes": collect((OWL.Class, RDFS.Class)), "properties": collect((RDF.Property, OWL.ObjectProperty, OWL.DatatypeProperty)),
+            "titles": titles}
 
 
 def query_endpoint(graph, query):

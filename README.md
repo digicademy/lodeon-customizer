@@ -20,7 +20,7 @@ Graph imports include the registered graph and Node settings, profile authoring 
 
 **Read or customize a graph’s instructions.** Open **Knowledge Graphs → Instructions and rules** beside the graph. The preview combines the build’s bundled Core resources with the open package. Each detail identifies the registry that selects the file, the source of its text, and its registered uses. Follow a rule’s links to read the instruction or SPARQL template it uses. Missing references are listed under **Unresolved resources**.
 
-**Customize for this graph → Save for this graph** writes a Markdown instruction or Gherkin rule and registers it in the graph’s YAML configuration. A shared registry is forked beside its original so its relative references still resolve. A graph’s first follow-up registry retains the runtime query-template directory, rule order and limits. Opening or cancelling a draft leaves the package untouched.
+**Customize for this graph** opens inherited wording for editing. Add the instruction or rule to your draft, then choose **Save to local package** in **Review changes**. This writes the Markdown or Gherkin and its graph-specific registration. A shared registry is forked beside its original so its relative references still resolve. A graph’s first follow-up registry retains the runtime query-template directory, rule order and limits. Opening or cancelling a draft leaves the package untouched.
 
 | File | Purpose |
 | --- | --- |
@@ -42,11 +42,12 @@ On first launch the app uses the following default folder.
 
 ## Author a knowledge graph package
 
-Open **Knowledge Graphs → Add graph**, enter its SPARQL endpoint and choose **Create graph**. This first save works offline. Use **Connection & ontologies** to test the endpoint explicitly or add an optional local ontology.
+Open **Knowledge Graphs → Questions and connections** beside an existing graph. **Open the profile** shows the vocabulary, registered ontologies and a searchable list of terms. For a new graph, use **Add graph**, enter its endpoint and choose **Create graph**. The first save works offline. **Connection & sources** lets you test the address or register an ontology.
 
-**Questions and connections** opens the graph's competency questions. Save a question to its registered Markdown portfolio, with independent controls for suggestions, benchmarks and reference SPARQL. The first question registers its portfolio in `config.yml`. Use **Explore connections for this question** to keep the wording visible while you choose the route that helps answer it.
-
-Choose a connection from the package or start a new one. Click a place on the canvas and pick a term or drag a vocabulary entry onto it. The vocabulary comes from the open package and its registered ontologies. **Review changes** shows the editable `profile.yml`, the Assistant's `generated/assistant-schema.json` and the visual builder's `generated/sparnatural.ttl`. A separately modified output requires review before replacement. Saving a question leaves all three files untouched. **Advanced vocabulary settings** exposes the remaining class, property and visual-builder options.
+1. In **Question and path**, enter a question or select one from the package. **Choose a connection** shows the available paths. Open one to read the relationships from the starting term to the result. **Edit path** or **Change this connection** opens the vocabulary and the editable diagram. Click a position and then a term, or drag the term onto it.
+2. **Edit questions** opens **Questions people ask**. Choose whether a question appears in suggestions, runs as a benchmark or has a reference query. **View Markdown** previews the portable question. In **Follow-up behavior**, open a scenario to edit its conditions and actions. **Try conditions** distinguishes matches in the question wording from checks that need a running turn. **Instructions** shows the text, its source and its use. A new prompt can be placed at a specific position in a workflow.
+3. When the package has a personal model, **Choose model and review input** shows what a path suggestion will send. Inspect the suggested route and its source before accepting it. **Try a model** compares two independent SPARQL drafts for the same question. Optional constructed Turtle records and a reference SELECT let you compare missing and unexpected rows locally. These inputs stay with the reviewer.
+4. **Review changes** lists the effects and destination files. **Save to local package** writes to the open folder. Questions are stored in their Markdown portfolio. Edited connections go into `profile.yml` and generate `assistant-schema.json` and `sparnatural.ttl`. Review any independently edited output before replacing it. **Vocabulary & search** opens the detailed class, property and search settings.
 
 ## Instance settings and connections
 

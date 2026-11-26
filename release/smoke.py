@@ -181,7 +181,7 @@ knowledgeGraph:
             original = config.read_bytes(), keyfile.read_bytes(), private.read_bytes()
             launch("Restart")
             resources = request("GET", "/graphs/resources/sample?kind=rules&id=empty-sparql-result")
-            if "Resources used by this rule" not in resources or "Unresolved resources" in resources:
+            if '?kind=prompts&amp;id=empty-sparql-result' not in resources or "Unresolved resources" in resources:
                 raise RuntimeError("The extracted app cannot resolve its bundled instructions and rules")
             if (config.read_bytes(), keyfile.read_bytes(), private.read_bytes()) != original:
                 raise RuntimeError("Desktop restart changed personal data")

@@ -1,13 +1,12 @@
-function connectionEditor({byId, state, request, busy, status}) {
+function connectionEditor({byId, state, request, busy, status, navigate, preview}) {
   const el = (tag, text = "") => Object.assign(document.createElement(tag), {textContent:text});
   function button(label, action) {
     const node = el("button", label);
     node.type = "button"; node.className = "ld-button"; node.onclick = action;
     return node;
   }
-  const choose = byId("saved-connections");
   const board = byId("route-board");
-  let source, prop, original, question = "", slot = "source", changed = false;
+  let source, prop, original, question = {}, slot = "source", changed = false;
   let ontology = {classes:[], properties:[]}, ontologyRequest, picked;
   function expand(term) {
     const colon = term.indexOf(":");
@@ -57,14 +56,28 @@ function connectionEditor({byId, state, request, busy, status}) {
   }
   function heading() {
     const name = byId("relation-name").value.trim() || connectionName(prop);
-    byId("connection-heading").textContent = question || (prop.source && name ? ids(prop.source).join(" / ") + " → " + name : "Explore connections");
-    byId("working-context").textContent = question ? "Choose the connection that helps answer this question. This choice belongs to your current edit." :
-      "Describe how to get from a starting term to an answer. Saved connections guide the Assistant and can supply fields in the visual query builder.";
+    const title = prop.source && name ? ids(prop.source).join(" / ") + " → " + name : "Describe a new connection";
+    byId("connection-heading").textContent = question.label || question.wording || title;
+    byId("edit-heading").textContent = title;
+    byId("selected-path-heading").textContent = title;
+    byId("selected-property").textContent = name;
+    byId("path-origin").textContent = original ? "Existing profile path" : "New path";
+    byId("working-context").textContent = question.wording
+      ? "You picked this question and the “" + name + "” connection." : "Follow each relationship from the starting record to the result.";
+    if (question.suggestion?.id===original) byId("working-context").textContent="Suggested by "+question.suggestion.model+" · "+question.suggestion.explanation;
+    byId("route-origin").textContent = question.wording ? "Questions people ask  /  " + (question.title || "Working question") : "Explore connections";
+    byId("question-context").hidden = !question.wording;
+    byId("selected-question").textContent = question.wording || "";
+    byId("working-origin").textContent = question.origin || "Entered by you";
   }
   function mark() {
-    changed = true; picked = null;
-    byId("output-review").hidden = true;
+    changed = true;
     heading();
+  }
+  function showSuggestion(){
+    const available=question.suggestion && question.suggestion.id===original;
+    byId("suggested-guidance").hidden=!available;
+    byId("accepted-guidance").value=available ? question.suggestion.explanation : "";
   }
   function unique(label, rows) {
     const stem = "term-" + (label.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || "new");
@@ -73,27 +86,24 @@ function connectionEditor({byId, state, request, busy, status}) {
     return id;
   }
   function open(id) {
-    source = structuredClone(state.profile);
+    source = structuredClone(picked?.draft || state.profile);
     predicateMap = null;
     original = id;
     prop = source.properties.find(p => p.id === id) || {label:"", source:"", path:"", kind:"iri"};
-    choose.replaceChildren(new Option("Describe a new connection", ""));
-    for (const p of source.properties) choose.add(new Option(ids(p.source).join(" / ") + " → " + connectionName(p), p.id));
-    choose.value = id;
     byId("relation-name").value = prop.label || "";
     byId("value-kind").value = prop.kind;
-    byId("output-review").hidden = true;
+    byId("apply-connection").disabled = !!state.readonly;
     byId("review-route").disabled = !!state.readonly;
     byId("connection-problem").textContent = state.readonly;
     byId("connection-problem").hidden = !state.readonly;
     slot = prop.source ? "append" : "source";
     changed = false;
-    picked = null;
-    render();
+    render();showSuggestion();
   }
   function selectConnection(id) {
-    if (changed && !window.confirm("Discard the unsaved changes to this connection?")) { choose.value = original; return; }
-    open(id); status("");
+    if (id && id === original) return true;
+    if (changed && !window.confirm("Discard the unsaved changes to this connection?")) return false;
+    open(id); status(""); return true;
   }
   function selectSlot(value) {
     slot = value;
@@ -114,7 +124,7 @@ function connectionEditor({byId, state, request, busy, status}) {
   function tile(label, target, name) {
     const node = button(label, () => selectSlot(target));
     node.className = "route-tile";
-    node.prepend(el("small", name));
+
     node.title = name;
     node.setAttribute("aria-label", name + " · " + label);
     node.setAttribute("aria-pressed", String(JSON.stringify(slot) === JSON.stringify(target)));
@@ -149,28 +159,51 @@ function connectionEditor({byId, state, request, busy, status}) {
     const iri = kind === "raw" ? path.raw.slice(1,-1) : path;
     return predicates().get(expand(iri))?.[side];
   }
-  function drawPath(path, at) {
+  function edgeText(path) {
     const kind = period(path);
-    if (kind === "predicate" || kind === "raw") {
-      const iri = kind === "raw" ? path.raw.slice(1,-1) : path;
-      return tile(iri ? predicateName(iri) : "Choose a relationship", at, "Relationship");
-    }
-    const group = el("span"); group.className = "route-group";
-    if (kind === "inverse") group.append(el("span","← reverse"), drawPath(path.inverse, at.concat(0)));
-    else children(path).forEach((step,i) => {
-      if (i) {
-        group.append(el("span",kind === "alternative" ? "or" : "→"));
-        if (kind === "sequence") {
-          const previous = endpointOf(children(path)[i-1], "range");
-          if (previous && previous === endpointOf(step,"domain")) {
-            const intermediate = vocabulary("classes").find(c => expand(c.iri) === previous);
-            group.append(el("span",intermediate ? caption(intermediate) : short(previous)), el("span","→"));
-          }
-        }
-      }
-      group.append(drawPath(step, at.concat(i)));
+    if (kind === "predicate") return short(path);
+    if (kind === "raw") return path.raw;
+    if (kind === "inverse") return "← " + edgeText(path.inverse);
+    return "(" + children(path).map(edgeText).join(kind === "alternative" ? " or " : " → ") + ")";
+  }
+  function editableEdge(path, at) {
+    const kind = period(path);
+    if (kind === "predicate" || kind === "raw") return tile(edgeText(path) || "Choose relationship", at, "Relationship");
+    const group = el("span");
+    if (kind === "inverse") group.append("← ", editableEdge(path.inverse, at.concat(0)));
+    else children(path).forEach((part,i) => {
+      if (i) group.append(kind === "alternative" ? " or " : " → ");
+      group.append(editableEdge(part, at.concat(i)));
     });
     return group;
+  }
+  function track(editing) {
+    const line = el("div");
+    line.className = editing ? "kg-vertical" : "kg-track";
+    const station = (name, position) => {
+      const n = editing && position ? tile(name, position, position === "source" ? "Starting term" : "Destination term") : el("span",name);
+      n.classList.add("kg-station"); line.append(n);
+    };
+    station(prop.source ? ids(prop.source).join(" / ") : "Choose starting term", "source");
+    const sequence = period(prop.path) === "sequence";
+    const steps = sequence ? children(prop.path) : prop.path ? [prop.path] : [];
+    steps.forEach((step,i) => {
+      const edge = el("span"); edge.className = "kg-edge";
+      edge.append(editing ? editableEdge(step,sequence ? [i] : []) : el("small",edgeText(step).replace(/^[\w-]+:/,"")));
+      line.append(edge);
+      if (i + 1 < steps.length) {
+        const left = endpointOf(step,"range"), right = endpointOf(steps[i+1],"domain");
+        const iri = left && right && left !== right ? null : left || right;
+        const cls = iri && vocabulary("classes").find(c => expand(c.iri) === iri);
+        station(cls ? caption(cls) : iri ? short(iri) : "Intermediate record");
+      }
+    });
+    if (steps.length || editing) {
+      const name = prop.target ? ids(prop.target).join(" / ") : prop.kind === "literal"
+        ? (predicates().get(expand(leaves(prop.path).at(-1) || ""))?.label || prop.datatype || "Value") : "Choose destination";
+      station(name,prop.kind === "literal" ? null : "target");
+    }
+    return line;
   }
   function rebuild(parts, kind) {
     if (parts.length <= 1) return parts[0] || "";
@@ -218,6 +251,7 @@ function connectionEditor({byId, state, request, busy, status}) {
       const node = button(caption(item), () => applyTerm(slot,kind,item));
       node.className = "vocab-term";
       node.title = item.iri;
+      node.append(el("code",short(item.iri)));
       node.draggable = true;
       node.ondragstart = e => e.dataTransfer.setData("application/x-lodeon-term", JSON.stringify({kind,iri:item.iri}));
       fragment.append(node); count++;
@@ -253,13 +287,10 @@ function connectionEditor({byId, state, request, busy, status}) {
   }
   function render() {
     heading();
-    const path = el("div"); path.className = "route-steps";
-    path.append(tile(prop.source ? ids(prop.source).join(" / ") : "Choose starting term","source","Starting term"),el("span","→"));
-    if (prop.path) path.append(drawPath(prop.path, []), el("span","→"));
-    path.append(tile(prop.path ? "+ Add step" : "Choose relationship","append","Next relationship"));
-    if (prop.kind === "literal") path.append(el("span","→ " + (prop.datatype ? short(prop.datatype) : "Text or value")));
-    else path.append(el("span","→"),tile(prop.target ? ids(prop.target)[0] : "Choose destination","target","Destination term"));
-    board.replaceChildren(path);
+    byId("path-diagram").replaceChildren(track(false));
+    const insert = tile("+ Insert step", "append", "Next relationship");
+    insert.classList.add("kg-link");
+    board.replaceChildren(track(true), insert);
     if (slot === "target" && prop.target) board.append(button("Clear destination", () => {
       delete prop.target; mark(); render();
     }));
@@ -270,7 +301,7 @@ function connectionEditor({byId, state, request, busy, status}) {
       board.append(actions);
     }
     byId("vocab-kind").value = slot === "source" || slot === "target" ? "classes" : "properties";
-    byId("route-rdf").textContent = leaves(prop.path).map(expand).join("\n");
+
     renderVocab();
   }
   function candidate() {
@@ -283,8 +314,36 @@ function connectionEditor({byId, state, request, busy, status}) {
     else { entry.id = unique(name,draft.properties); draft.properties.push(entry); }
     return {draft, id:entry.id};
   }
+  function suggested(result, entries){
+    const parts=result.steps.map(id=>entries.find(p=>p.id===id));
+    const termId=(value,role)=>{
+      if(!value || value==="*")return value;
+      const known=source.classes.find(c=>c.id===value || expand(c.iri)===value);
+      if(known)return known.id;
+      const term=ontology.classes.find(c=>c.iri===value);
+      const label=term?.label || short(value), id=unique(label,source.classes);
+      source.classes.push({id,iri:value,label,role});return id;
+    };
+    open(parts.length===1 && source.properties.some(p=>p.id===parts[0].id) ? parts[0].id : "");
+    const fields=parts.map((p,index)=>({...p,source:p.source==="*" ? "*" : [].concat(p.source || []).map(v=>termId(v,index===0 ? "start" : "target")),target:termId(p.target,"target")}));
+    for(let i=1;i<fields.length;i++){
+      if(!fields[i-1].target || fields[i].source!=="*" && !fields[i].source.includes(fields[i-1].target))
+        throw Error("These links do not share a declared intermediate term. Choose a connection or edit the path directly.");
+    }
+    if(!original){
+      const first=fields[0], last=fields.at(-1);
+      prop={label:result.label,source:first.source,path:rebuild(fields.flatMap(p=>period(p.path)==="sequence" ? children(p.path) : [p.path]),"sequence"),kind:last.kind || "iri"};
+      if(last.target)prop.target=last.target;
+      if(last.datatype)prop.datatype=last.datatype;
+      byId("relation-name").value=prop.label;byId("value-kind").value=prop.kind;
+      slot="append";
+    }
+    render();return track(false);
+  }
   async function review() {
     const value = candidate();
+    byId("review-model-check").textContent="";
+    if(question.suggestion?.id===original)addGuidance(value.draft,byId("accepted-guidance").value.trim());
     const result = await request("review", {profile:value.draft});
     const field = value.draft.properties.find(p => p.id === value.id);
     const destination = field.target ? ids(field.target)[0] : field.datatype || (field.kind === "literal" ? "a value" : "a linked record");
@@ -292,10 +351,26 @@ function connectionEditor({byId, state, request, busy, status}) {
       " from " + ids(field.source).join(" / ") + ". Expand each file to inspect the effect of saving.";
     showGraphOutputReview(result);
     picked = value;
-    byId("output-review").scrollIntoView({block:"nearest"});
+    changed = false;
+    navigate("review");
   }
-  choose.onchange = () => selectConnection(choose.value);
-  byId("new-connection").onclick = () => selectConnection("");
+  function addGuidance(draft, wording){
+    if(!wording)return;
+    const assistant=draft.assistant ||= {};
+    const guidance=assistant.guidance ||= [];
+    if(!guidance.includes(wording))guidance.push(wording);
+  }
+  byId("stage-guidance").onclick=busy(async()=>{
+    const wording=byId("model-guidance").value.trim();
+    if(!wording){navigate("review");return;}
+    if(state.readonly)throw Error(state.readonly);
+    const draft=structuredClone(picked?.draft || state.profile);
+    addGuidance(draft,wording);
+    const result=await request("review",{profile:draft});
+    picked={draft,id:picked?.id || original};
+    byId("review-description").textContent=wording;
+    showGraphOutputReview(result);navigate("review");
+  });
   byId("relation-name").oninput = mark;
   byId("value-kind").onchange = () => {
     prop.kind = byId("value-kind").value;
@@ -313,7 +388,9 @@ function connectionEditor({byId, state, request, busy, status}) {
     }
   };
   byId("review-route").onclick = busy(review);
-  byId("save-route").onclick = busy(async () => {
+  byId("apply-connection").onclick = busy(review);
+  byId("view-rdf").onclick = () => preview("RDF terms", edgeText(prop.path) + "\n\n" + leaves(prop.path).map(expand).join("\n"));
+  async function save() {
     if (!picked) throw Error("Review the current connection first.");
     if (!byId("replacement").hidden && !byId("allow-replacement").checked) throw Error("Confirm replacement of the independently edited output to save.");
     const {draft,id} = picked;
@@ -321,16 +398,21 @@ function connectionEditor({byId, state, request, busy, status}) {
       replaceDivergent:!byId("replacement").hidden && byId("allow-replacement").checked});
     state.profile = draft;
     if (result.portfolioRevision && state.portfolio) state.portfolio.revision = result.portfolioRevision;
-    open(id); status("Connection saved in your package.");
-  });
+    picked = null; byId("output-review").hidden = true; open(id);
+  }
   open("");
   if (state.readonly) byId("connection-edit").inert = true;
-  return {dirty:()=>changed, focusQuestion(text) {
-    question = text; heading();
+  async function loadVocabulary() {
     if (state.hasOntologies && !ontologyRequest) {
       ontologyRequest = request("ontology").then(data => {
         ontology = data; predicateMap = null; render();
       }).catch(error => { ontologyRequest = null; status(error.message,true); });
     }
-  }};
+    await ontologyRequest;
+    return ontology;
+  }
+  return {dirty:()=>changed || !!picked, staged:()=>!!picked, selected:()=>original, save,
+    entries:()=> (picked?.draft || state.profile).properties, connectionName, ids, select:selectConnection,
+    vocabulary, loadVocabulary, suggested, review, focusQuestion(value) {question=value; heading();showSuggestion();},
+    rdf:()=> prop.path ? edgeText(prop.path) : ""};
 }

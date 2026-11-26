@@ -1,10 +1,15 @@
 import { bindThemeToggle, initializeTheme, renderThemeToggleButton } from "./ui/theme";
 
-import { CircleHelp, X } from "lucide";
+import { BookOpen, Check, CircleHelp, File, LayoutGrid, Lightbulb, Link, ListTree, Search, X } from "lucide";
 import { renderIcon } from "./ui/icons";
 
 const theme = initializeTheme();
 document.addEventListener("DOMContentLoaded", () => {
+  const icons = {book: BookOpen, check: Check, file: File, grid: LayoutGrid, bulb: Lightbulb, link: Link, route: ListTree, search: Search};
+  for (const mark of document.querySelectorAll<HTMLElement>("[data-kg-icon]")) {
+    const glyph = icons[mark.dataset.kgIcon as keyof typeof icons];
+    if (glyph) mark.innerHTML = renderIcon(glyph);
+  }
   const slot = document.querySelector<HTMLElement>("[data-customizer-theme]");
   if (!slot) return;
   const text = (key: string) =>
@@ -28,6 +33,28 @@ document.addEventListener("DOMContentLoaded", () => {
     sync();
     slot.addEventListener("click", sync);
   }
+
+  const shell = document.querySelector<HTMLElement>(".kg-shell");
+  if (shell && !document.getElementById("graph-canvas")) {
+    const selectSection = () => {
+      const section = location.hash.slice(1).split("/")[0];
+      const guided = ["classes", "class", "new-class", "ontology", "term", "relationship", "search", "sources"].includes(section);
+      const view = location.pathname.includes("/graphs/edit/") ? "access" : section === "search" ? "search" : "vocabulary";
+      for (const menu of shell.querySelectorAll<HTMLElement>("[data-kg-menu]")) {
+        menu.hidden = (menu.dataset.kgMenu === "guided") !== guided;
+        for (const entry of menu.querySelectorAll<HTMLElement>("[data-kg-view]")) {
+          if (entry.dataset.kgView === view) entry.setAttribute("aria-current", "page");
+          else entry.removeAttribute("aria-current");
+        }
+      }
+    };
+    if (!document.getElementById("resource-screen")) {
+      selectSection();
+      window.addEventListener("hashchange", selectSection);
+    }
+  }
+  const instance = shell && document.querySelector<HTMLInputElement>(".instance-url");
+  instance?.addEventListener("input", () => instance.form?.toggleAttribute("data-edited", instance.value !== instance.defaultValue));
 
   const folder = document.querySelector<HTMLInputElement>("#field-folder");
   const folderAction = document.querySelector<HTMLButtonElement>("[data-folder-action]");

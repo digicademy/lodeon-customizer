@@ -16,6 +16,7 @@ import yaml
 from .configuration import (ConfigError, PRIVATE_SETTINGS, config_revision, package_settings, read_manifest,
                             read_model_environment, resource_paths, save_instance, update_settings)
 from . import broker_form, graph_form
+from .graph_layout import graph_layout
 from .graph_views import graph_editor, graph_list
 from .instance_form import render_instance, save_sampling
 from .folders import open_folder, pick_folder
@@ -66,7 +67,7 @@ def icon(paths):
             f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{paths}"/></svg>')
 
 
-def instance_controls(server):
+def instance_controls(server, graph=False):
     private = server.data / PRIVATE_SETTINGS
     revision = config_revision(private, private.read_bytes())
     address = server.models.instance
@@ -74,8 +75,9 @@ def instance_controls(server):
     help_text = field_help("instance", "Instance connection",
                            "Enter the URL from your LODEON tab, including its deployment path. Save it here, then choose Settings → Customize Workbench in that tab.")
     value = escape(address, quote=True) if isinstance(address, str) else ""
+    label = "Instance" if graph else "Instance connection"
     form = (f'<form id="instance-link" class="instance-connection ld-project-switcher" method="post" action="/instance">'
-            f'<div class="instance-label"><label for="field-instance">Instance connection</label>{help_text}</div>'
+            f'<div class="instance-label"><label for="field-instance">{label}</label>{help_text}</div>'
             f'<input class="instance-url" id="field-instance" name="instance" type="url" aria-describedby="help-instance" '
             f'value="{value}" placeholder="https://example.org/lodeon/" required>'
             f'<input type="hidden" name="revision" value="{revision}"></form>')
@@ -90,7 +92,7 @@ def layout(content, *, server=None):
     action = ""
     if server is not None:
         if not server.folder_warning and (server.data / PRIVATE_SETTINGS).is_file():
-            connection, connection_status = instance_controls(server)
+            connection, connection_status = instance_controls(server, graph=content.startswith('<div class="kg-shell"'))
         save = ""
         if connection:
             disk = icon("M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z M7 3v6h9V3 M7 21v-8h10v8")
@@ -153,6 +155,9 @@ def graph_page(handler, *, submitted=None, message="", status=200, key=None):
         message = "Graph saved to the local package."
     content = (f'<a class="back" href="/graphs">← Knowledge Graphs</a><header class="page-title"><h1>{title}</h1></header>'
                + notice_html(message, status) + form)
+    if key and not url.path.startswith("/graphs/remove/"):
+        content = graph_layout(key, profiles[key].get("label", key), '<div class="kg-page"><h1>Connection &amp; access</h1>'
+                               + notice_html(message, status) + form + '</div>', "access")
     return send_editor(handler, content, status)
 
 

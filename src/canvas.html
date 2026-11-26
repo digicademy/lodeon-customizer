@@ -1,88 +1,105 @@
-<a class="back" href="/graphs">← Knowledge Graphs</a>
-<section id="graph-canvas" data-state="$state">
-  <header class="page-title"><h1>$label</h1></header>
-  <form id="connect-graph" class="panel profile-editor guide-form" hidden>
+<div id="graph-canvas" data-state="$state">
+  <form id="connect-graph" class="profile-editor guide-form" hidden>
+    <a class="back" href="/graphs">← Knowledge Graphs</a><h1>Add a knowledge graph</h1>
     <label>Endpoint address<input id="graph-address" type="url" required></label>
     <label>Graph name (optional)<input id="graph-name"></label>
     <p>Save the address to begin. You can add a vocabulary file or describe a connection yourself.</p>
     <footer><button class="ld-button">Create graph</button></footer>
   </form>
   <p id="author-status" role="status" aria-live="polite" hidden></p>
-  <div id="authoring" class="guide-layout" hidden>
-    <nav class="panel guide-nav" aria-label="Graph profile">
-      <button type="button" id="questions-tab">Questions people ask</button>
-      <button type="button" id="connections-tab">Explore connections</button>
-      <a href="/graphs/resources/$key">Instructions and rules</a>
-      <hr><a href="/graphs/edit/$key">Connection &amp; ontologies</a>
-      <a href="/graphs/details/$key">Advanced vocabulary settings</a>
-    </nav>
-    <div class="panel guide-main">
-      <section id="questions-panel">
-        <h2 id="question-heading">What should someone be able to ask?</h2>
-        <p>Choose a question or write one in your own words. Then show the Assistant which relationships it can follow to answer it.</p>
-        <div class="actions"><label for="saved-questions">Questions from this package</label>
-          <select id="saved-questions"></select><button class="ld-button" id="new-question" type="button">New question</button></div>
-        <p id="suggestion-caption" hidden></p>
-        <div id="question-problem"></div>
-        <form id="question-form" class="guide-form">
-          <label>Your question<textarea id="wording" rows="2" required></textarea></label>
-          <fieldset><legend>How should this question be used?</legend>
-            <div class="guide-choices"><div>
-              <label><input type="checkbox" id="suggest">Offer as a suggested question</label>
-              <label><input type="checkbox" id="initial">Eligible for the first suggestions</label></div>
-              <div><label><input type="checkbox" id="benchmark">Run as a benchmark</label>
-              <label><input type="checkbox" id="evaluate">Compare the query with reference SPARQL</label></div></div>
-          </fieldset>
-          <label>What should a good answer establish?<textarea id="guidance" rows="3" aria-describedby="guidance-help"></textarea></label>
-          <p id="guidance-help" class="hint">These notes describe the expected answer for the reviewer.</p>
-          <details id="question-options"><summary>Wording and benchmark expectations</summary>
-            <div class="guide-form">
-              <label>Suggestion label<input id="suggestion-label"></label>
-              <label>Section title<input id="section-title"></label>
-              <label>Question ID<input id="question-id"></label><label>Category<input id="category"></label>
-              <label><input type="checkbox" id="enabled">Enable this question</label>
-              <label>Benchmark type<input id="benchmark-type"></label><div id="expectations" class="guide-form"></div>
-            </div>
-          </details>
-          <details id="reference-options"><summary>Reference SPARQL</summary>
-            <label>Reference query<textarea id="reference" rows="6" spellcheck="false"></textarea></label>
-            <label><input type="checkbox" id="ordered">The order of the results matters</label>
-            <p class="hint" id="reference-hint">The Tracer can compare an executed query with this reference.</p>
-          </details>
-          <footer><button id="save-question" class="ld-button">Save question</button>
-            <button id="use-question" type="button" class="ld-button">Explore connections for this question →</button></footer>
-        </form>
-      </section>
-      <section id="connections-panel" hidden>
-        <h2 id="connection-heading">Explore connections</h2><p id="working-context"></p>
-        <div class="actions"><label for="saved-connections">Connections from this package</label><select id="saved-connections"></select>
-          <button type="button" id="new-connection" class="ld-button">New connection</button></div>
-        <p id="connection-problem"></p>
-        <div id="connection-edit" class="guide-form">
-          <label>Connection name<input id="relation-name" aria-describedby="relation-help"></label>
-          <p id="relation-help" class="hint">Give the connection a name readers will recognise. Choose its starting term, the relationships to follow and the value they reach.</p>
-          <div id="route-board" class="route-board" aria-label="Connection canvas"></div>
-          <div class="guide-choices"><div>
-            <h3>Graph vocabulary</h3><label>Find a term or relationship<input id="vocab-search" type="search"></label>
-            <select id="vocab-kind" aria-label="Vocabulary to show"><option value="classes">Terms</option><option value="properties">Relationships</option></select>
-            <div id="vocab-items" class="vocab-items"></div>
-            <details id="manual-term"><summary>Add a known RDF term</summary>
-              <label>Name<input id="term-label"></label><label>RDF identifier<input id="term-iri" aria-describedby="iri-help"></label>
-              <p id="iri-help" class="hint">Use its full IRI or a prefix already declared in this graph. The name is what readers will see.</p>
-              <button type="button" id="use-term" class="ld-button">Use this term</button>
-            </details>
-          </div><div>
-            <h3>How to connect terms</h3><p>Choose a place on the canvas, then click or drag a vocabulary entry there. The arrows show the direction to follow.</p>
-            <label>What does the connection reach?<select id="value-kind"><option value="iri">A linked record</option><option value="literal">A value such as text or a date</option><option value="blankOrIRI">A named or unnamed record</option></select></label>
-            <details><summary>View RDF terms</summary><pre id="route-rdf"></pre></details>
-          </div></div>
-          <footer><button id="review-route" class="ld-button" type="button">Review changes</button></footer>
-        </div>
-        <section id="output-review" hidden><h3>Changes to this package</h3><p id="review-description"></p><div id="output-files"></div>
-          <label id="replacement" hidden><input type="checkbox" id="allow-replacement">Replace the listed independently edited output from this vocabulary</label>
-          <button id="save-route" class="ld-button" type="button">Save connection</button>
-        </section>
-      </section>
+  <section data-view="overview" hidden><div class="kg-page">
+    <h1>What should the Assistant find in this graph?</h1>
+    <p class="kg-lead">Describe what the terms mean and how they connect. Start with a typical question, or open any part of the profile to edit it directly.</p>
+    <div class="kg-cards">
+      <article><h2><span data-kg-icon="book"></span><span id="ontology-title">Graph ontology</span></h2><code id="ontology-name"></code><strong id="ontology-count"></strong><button class="kg-link" id="browse-ontology">Browse ontology →</button></article>
+      <article><h2><span data-kg-icon="route"></span>Graph profile</h2><code id="profile-source"></code><strong id="profile-count"></strong><a class="kg-link" href="/graphs/details/$key#classes">Open profile →</a></article>
     </div>
-  </div>
-</section>
+    <div class="kg-between"><h2>Browse the entire vocabulary</h2><a class="ld-button" href="#edit/new">+ Add term or path</a></div>
+    <label class="kg-search"><span data-kg-icon="search"></span><input id="browse-search" type="search" aria-label="Search the entire vocabulary" placeholder="Search all profile and ontology terms by name or IRI…"></label>
+    <div class="kg-table-scroll"><table><thead><tr><th>Term</th><th>Meaning in this graph</th><th>Action</th></tr></thead><tbody id="browse-list"></tbody></table></div>
+    <p class="kg-note">All registered files are available here. Search or add terms at any time.</p>
+  </div><footer class="kg-footer"><small>1 of 4</small><a class="ld-button" href="/graphs/edit/$key#sources">Manage sources</a><a class="kg-primary" href="#start">Start with a question</a></footer></section>
+  <section data-view="start" hidden><div class="kg-page">
+    <h1>What question should the Assistant answer?</h1><p class="kg-lead">Write a question in your own words. You can also open the vocabulary or create a path directly.</p>
+    <div class="kg-working-row"><label class="kg-block">Your question<textarea id="working-question" rows="2" placeholder="Enter a research question…"></textarea></label><button id="suggest-path" class="ld-button" hidden>Suggest a connection</button></div>
+    <details id="suggest-with-model" hidden><summary class="kg-link">Choose model and review input →</summary>
+      <label>Target model<select id="suggest-model"></select></label><label><input type="checkbox" id="suggest-ontology">Include relationships declared in the ontology</label><label>Vocabulary sent to the model<textarea id="suggest-input" rows="5" readonly></textarea></label></details>
+    <div id="suggested-route" hidden><h2>Suggested path</h2><div id="suggested-diagram" class="kg-diagram"></div><div class="kg-reasons"><div><h2>Why this path?</h2><p id="suggestion-result" role="status"></p></div><div><h3>Source evidence</h3><p id="suggestion-evidence"></p><button id="inspect-suggestion" class="kg-link">Inspect RDF relationships →</button></div></div></div>
+    <div id="start-options"><div class="kg-between"><h2>Questions from this package</h2><a href="#questions" class="kg-link">Edit questions →</a></div><div id="start-questions"></div>
+    <hr><h2>Vocabulary</h2><p>Start with a term or a relationship you know. You can also add an ontology under Connection &amp; sources.</p>
+    <div class="actions"><a class="ld-button" href="/graphs/details/$key#new-class">Add a term</a><a class="ld-button" href="/graphs/edit/$key">Open connection &amp; sources</a></div></div>
+  </div><footer class="kg-footer"><small>2 of 4</small><button id="edit-suggestion" class="ld-button" hidden>Edit path</button><button id="accept-suggestion" class="kg-primary" hidden>Add this path to draft</button><button id="start-connection" class="kg-primary">Add a connection</button></footer></section>
+  <section data-view="questions" hidden><div class="kg-page">
+    <p class="kg-kicker">Questions people ask</p><h1>Questions from this package</h1>
+    <p class="kg-lead">Choose a question to edit its wording, offer it to readers, or use it to check the Assistant.</p>
+    <div class="kg-between"><label for="question-filter">Find a question</label><button data-new-question class="ld-button">+ New question</button></div>
+    <input id="question-filter" type="search" placeholder="Search questions…"><div id="question-list" class="kg-list"></div>
+  </div></section>
+  <section data-view="question" hidden><div class="kg-page">
+    <p class="kg-kicker"><a href="#questions">Questions people ask</a> &nbsp;/&nbsp; <span id="question-origin"></span></p>
+    <h1 id="question-heading"></h1><p class="kg-lead">Choose what a reader can ask, how to recognize a good answer, and where this question appears.</p>
+    <p id="question-problem" role="alert"></p>
+    <form id="question-form">
+      <div class="kg-between"><h2><label for="wording">What should the Assistant answer?</label></h2><button type="button" class="ld-button" data-new-question>+ New question</button></div>
+      <textarea id="wording" rows="1" required></textarea>
+      <h2>How should this question be used?</h2>
+      <div class="kg-choice-pair"><fieldset><legend>Offer it to readers</legend><label><input type="checkbox" id="suggest">Use as a suggested question</label>
+        <label><input type="checkbox" id="initial">Eligible for the first suggestions</label></fieldset>
+        <fieldset><legend>Use it to check the Assistant</legend><label><input type="checkbox" id="benchmark">Run as a benchmark</label>
+        <label><input type="checkbox" id="evaluate">Compare the query with reference SPARQL</label></fieldset></div>
+      <label class="kg-block">What should a good answer establish?<textarea id="guidance" rows="2"></textarea></label>
+      <details id="question-options"><summary class="kg-link">Edit the suggestion label, reference query and all benchmark expectations →</summary>
+        <div class="guide-form"><label>Suggestion label<input id="suggestion-label"></label><label>Section title<input id="section-title"></label>
+        <label>Question ID<input id="question-id"></label><label>Category<input id="category"></label>
+        <label><input type="checkbox" id="enabled"> Enable this question</label><label>Benchmark type<input id="benchmark-type"></label><div id="expectations" class="guide-form"></div>
+        <label>Reference SPARQL<textarea id="reference" rows="6" spellcheck="false"></textarea></label><label><input type="checkbox" id="ordered"> The order of the results matters</label><p id="reference-hint"></p></div>
+      </details>
+    </form>
+  </div><footer class="kg-footer"><small id="question-file"></small><button class="ld-button" id="view-markdown">View Markdown</button><button form="question-form" id="save-question" class="kg-primary">Save question to draft</button></footer></section>
+  <section data-view="connections" hidden><div class="kg-page"><p class="kg-kicker">Explore connections</p><h1>Choose a connection</h1>
+    <p class="kg-lead" id="choose-context">Open a connection to see how the records connect.</p>
+    <div class="kg-between"><label for="path-filter">Connections from this package</label><button id="new-connection" class="ld-button">+ New connection</button></div>
+    <input id="path-filter" type="search" placeholder="Find a connection…"><div id="path-list" class="kg-list"></div></div></section>
+  <section data-view="connection" hidden><div class="kg-page">
+    <p class="kg-kicker" id="route-origin"></p><h1 id="connection-heading"></h1><p class="kg-lead" id="working-context"></p>
+    <div id="question-context"><h3>Working question <small id="working-origin" class="kg-tag"></small></h3><p id="selected-question"></p></div>
+    <h2 id="selected-path-heading"></h2><div id="path-diagram" class="kg-diagram"></div>
+    <label id="suggested-guidance" class="kg-block" hidden>Suggested guidance for the Assistant<textarea id="accepted-guidance" rows="2"></textarea><small>Apply to draft includes this wording in the graph’s guidance.</small></label>
+    <div class="kg-route-links"><div><h3>Selected property in this profile</h3><strong id="selected-property"></strong></div>
+      <a href="#edit" class="kg-link">Change this connection →</a><a href="#start" class="kg-link">Choose a different question →</a></div>
+  </div><footer class="kg-footer"><small>Question focus is local to this edit.</small><button id="view-rdf" class="ld-button">View RDF terms</button><button id="apply-connection" class="kg-primary">Apply to draft</button></footer></section>
+  <section data-view="edit" hidden><div class="kg-page">
+    <h1 id="edit-heading"></h1><p class="kg-lead">Click or drag a relationship to change how the Assistant reaches the result.</p>
+    <p id="connection-problem"></p><div id="connection-edit" class="kg-direct">
+      <aside><h2>Vocabulary</h2><div class="kg-palette"><label class="kg-search"><span data-kg-icon="search"></span><input id="vocab-search" type="search" aria-label="Find a term or IRI" placeholder="Find a term or IRI…"></label>
+      <select id="vocab-kind" aria-label="Vocabulary to show"><option value="classes">Terms</option><option value="properties">Relationships</option></select><div id="vocab-items"></div>
+      <details id="manual-term"><summary class="kg-link">+ Add your own term or relationship</summary><label>Name<input id="term-label"></label><label>RDF identifier<input id="term-iri"></label><button id="use-term" class="ld-button">Use this term</button></details></div></aside>
+      <div class="kg-direct-work"><div class="kg-between"><h2>How the records connect</h2><small id="path-origin" class="kg-tag"></small></div>
+        <label>Path name<input id="relation-name"></label><div id="route-board" aria-label="Connection canvas"></div>
+        <details><summary class="kg-link">Edit direction and search field →</summary>
+          <label>What does the connection reach?<select id="value-kind"><option value="iri">A linked record</option><option value="literal">A value such as text or a date</option><option value="blankOrIRI">A named or unnamed record</option></select></label>
+          <a class="kg-link" href="/graphs/details/$key#search">Edit search fields →</a></details></div>
+    </div></div><footer class="kg-footer"><small>Direct editing</small><a class="ld-button" href="#start">Back to guided setup</a><button id="review-route" class="kg-primary">Apply to draft</button></footer></section>
+  <section data-view="review" hidden><div class="kg-page"><p class="kg-kicker">Review changes &nbsp;/&nbsp; Local edits</p><h1 id="review-heading">What will be saved in your package?</h1>
+    <p class="kg-lead">Review the change for the Assistant and the visual query builder. The selected local package folder is the destination.</p>
+    <div id="question-review"></div><div id="resource-review"></div><div id="behavior-files" hidden><h2>Files in this draft</h2><ul></ul></div><div id="output-review" hidden><div class="kg-change"><h2>Draft change</h2><p id="review-description"></p></div>
+    <h2>Files in this package</h2><div id="output-files"></div><p id="review-model-check" class="kg-note"></p>
+    <label id="replacement" hidden><input type="checkbox" id="allow-replacement"> Replace the listed independently edited output from this vocabulary</label></div>
+    <p id="empty-review">There are no changes in this draft.</p>
+  </div><footer class="kg-footer"><small id="review-folder"></small><a id="back-to-editing" class="ld-button" href="#questions">Back to editing</a><button class="kg-primary" id="save-draft">Save to local package</button></footer></section>
+  <section data-view="model" hidden><div class="kg-page"><h1>Try a model</h1><p class="kg-lead">Compare two independent query drafts for the same question. Each run uses the same model and vocabulary. Only the guidance changes.</p>
+    <div class="kg-choice-pair"><label>Target model<select id="check-model"></select></label><div><h3>Input visible to the model</h3><p>Question, selected vocabulary and the guidance below.</p></div></div>
+    <label class="kg-block">Test question <small class="kg-tag">Local concept test</small><textarea rows="2" id="test-wording"></textarea></label>
+    <div id="model-results" class="kg-cards" hidden><article><h2>Without additional guidance</h2><div id="baseline-result"></div></article><article><h2>With revised guidance</h2><div id="guided-result"></div></article></div>
+    <label class="kg-block">Revised guidance in brief<textarea id="model-guidance" rows="2"></textarea></label>
+    <details id="model-input"><summary class="kg-link">Open model input and generated SPARQL →</summary><label>Selected vocabulary<textarea id="model-vocabulary" rows="3"></textarea></label>
+      <div id="model-queries" hidden><h3>Without additional guidance</h3><pre id="baseline-draft"></pre><h3>With revised guidance</h3><pre id="guided-draft"></pre></div>
+      <h3>Check results against a reference</h3><p>Supply a few constructed test records to compare both drafts locally. Only the question, vocabulary and guidance go to the selected model.</p>
+      <label>Test records (Turtle)<textarea rows="3" id="model-records"></textarea></label><label>Reference SELECT<textarea rows="3" id="model-reference"></textarea></label>
+    </details><p id="model-note" class="kg-note"></p></div>
+    <footer class="kg-footer"><small>3 of 4</small><button class="ld-button" id="run-model">Compare drafts</button><button id="stage-guidance" class="kg-primary">Review package</button></footer></section>
+  <section data-view="resource" hidden><div id="resource-area"></div></section>
+  <section data-view="files" hidden><div class="kg-page"><p class="kg-kicker">Entire configuration</p><h1>Registered files</h1><div id="registered-files" class="kg-list"></div></div></section>
+  <section data-view="visual" hidden><div class="kg-page"><p class="kg-kicker">Entire configuration</p><h1>Visual tools</h1><p class="kg-lead">Review the vocabulary used by the visual query builder.</p><div id="visual-files"></div><a href="/graphs/details/$key#search" class="kg-link">Edit search fields →</a></div></section>
+  <dialog id="graph-preview" class="ld-modal"><header class="ld-modal-header"><strong id="preview-title"></strong><form method="dialog"><button class="ld-button">Close</button></form></header><pre id="preview-content"></pre></dialog>
+</div>

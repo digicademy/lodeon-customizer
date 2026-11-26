@@ -33,22 +33,354 @@
     });
     return;
   }
-  function show(section) {
-    for (const name of ["questions", "connections"]) {
-      byId(name + "-panel").hidden = name !== section;
-      byId(name + "-tab").setAttribute("aria-current", name === section ? "page" : "false");
-    }
-    status("");
-    if (section === "connections") connections.focusQuestion(byId("wording").value.trim());
+  const node = (tag,text) => Object.assign(document.createElement(tag), {textContent:text});
+  function link(label, href, className="kg-link") {
+    const a = node("a", label); a.href=href; a.className=className; return a;
   }
-  const api = {byId, state, request, busy, status};
-  const questions = questionEditor(api);
-  const connections = connectionEditor(api);
-  byId("questions-tab").onclick = () => show("questions");
-  byId("connections-tab").onclick = byId("use-question").onclick = () => show("connections");
-  window.addEventListener("beforeunload", event => {
-    if (questions.dirty() || connections.dirty()) { event.preventDefault(); event.returnValue = ""; }
+  function preview(title, text) {
+    byId("preview-title").textContent = title; byId("preview-content").textContent = text;
+    byId("graph-preview").showModal();
+  }
+  function navigate(view) { location.hash=view; }
+  const api = {byId,state,request,busy,status,navigate,preview};
+  const questions=questionEditor(api), connections=connectionEditor(api);
+  const detail = "/graphs/details/" + encodeURIComponent(state.key);
+  let working = {}, lastHash="", editingQuestion="", ontology = {classes:[],properties:[]};
+  const resourcePath="/graphs/resources/"+encodeURIComponent(state.key);
+  const resourceDrafts=new Map();
+  let resourceRequest=0, resourceDirty=false;
+  const resourceKey=r=>r.kind+"/"+r.id;
+  function resourceHash(query) {return "resource/"+encodeURIComponent(query);}
+  document.querySelector(".kg-shell").addEventListener("click",e=>{
+    const a=e.target.closest("a");
+    if(!a || e.button!==0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if(a.closest("#resource-area") && a.getAttribute("href")?.startsWith("?")){
+      e.preventDefault();navigate(resourceHash(a.getAttribute("href").slice(1)));return;
+    }
+    if(a.pathname===resourcePath){e.preventDefault();navigate(resourceHash(a.search.slice(1)));}
   });
-  byId("authoring").hidden = false;
-  show("questions");
+  async function openResource(query) {
+    const n=++resourceRequest, target=byId("resource-area");
+    const address=new URL(resourcePath,location.origin);address.search=query;
+    const args=address.searchParams;
+    const draft=resourceDrafts.get(args.get("kind")+"/"+(args.get("draft") || args.get("id")));
+    target.replaceChildren();
+    const response=await fetch(address);
+    if(n!==resourceRequest || !location.hash.startsWith("#resource"))return;
+    const html=new DOMParser().parseFromString(await response.text(),"text/html");
+    if(n!==resourceRequest || !location.hash.startsWith("#resource"))return;
+    const screen=html.getElementById("resource-screen");
+    if(!screen)throw Error("Reopen this graph to read its instructions and rules.");
+    const scenario=screen.querySelector("[data-scenario]");
+    if(draft && scenario){
+      const data=JSON.parse(scenario.dataset.scenario);
+      const steps=await request("scenario-steps",{content:draft.content, scenario:data.scenario});
+      if(n!==resourceRequest || !location.hash.startsWith("#resource"))return;
+      scenario.dataset.scenario=JSON.stringify({...data,...steps});
+    }
+    target.replaceChildren(document.importNode(screen,true));
+    const content=target.firstElementChild;
+    content.addEventListener("input",()=>{resourceDirty=true;});
+    bindGraphResource(content,{request,working,preview,draft,stage:async value=>{
+      try {
+        if(draft)value.revision=draft.revision;
+        const result=await request("resource-review",{resource:value});
+        const nextQuery=new URLSearchParams(query);nextQuery.set("draft",value.id);
+        value.query=nextQuery.toString();value.files=result.files;
+        resourceDrafts.set(resourceKey(value),value);resourceDirty=false;navigate("review");
+      }catch(error){status(error.message,true);}
+    }});
+  }
+  const section = name => document.querySelector('[data-view="'+name+'"]');
+  const profile = state.profile;
+  function setWorking(q) {
+    working = q ? {wording:q.wording, label:q.metadata?.suggestion?.label, title:q.title, reference:q.reference,
+      origin:q.metadata ? (questions.drafts.has(q.metadata.id) ? "Local draft" : "From this package") : "Entered by you"} : {};
+    byId("working-question").value=working.wording || "";
+    connections.focusQuestion(working);
+  }
+  function questionList(target, filter, choose) {
+    const all=questions.entries();
+    const fragment=document.createDocumentFragment();
+    for (const q of all) {
+      if (!(q.wording+" "+q.title).toLowerCase().includes(filter.toLowerCase())) continue;
+      const a=link(q.wording,"#question/"+encodeURIComponent(q.metadata.id),"");
+      if (choose) a.onclick=e=>{e.preventDefault();setWorking(q);byId("working-question").focus();};
+      fragment.append(a);
+    }
+    target.replaceChildren(fragment.childNodes.length ? fragment : node("p",all.length ? "No matching questions." : "No saved questions yet."));
+  }
+  let directPaths=false;
+  function listPaths() {
+    const filter=byId("path-filter").value.toLowerCase(), box=byId("path-list");
+    box.replaceChildren();
+    for (const p of connections.entries()) {
+      const title=connections.ids(p.source).join(" / ")+" → "+connections.connectionName(p);
+      if (title.toLowerCase().includes(filter)) box.append(link(title,(directPaths ? "#edit/" : "#connection/")+encodeURIComponent(p.id),""));
+    }
+    if (!box.childElementCount) box.append(node("p",filter ? "No matching connections." : "No saved connections yet."));
+  }
+  function browse() {
+    const filter=byId("browse-search").value.toLowerCase(), list=byId("browse-list");
+    const rows=document.createDocumentFragment();
+    const items=new Map();
+    for (const [kind, entries] of [["class",profile.classes],["path",connections.entries()],["term",ontology.classes],["relationship",ontology.properties]]) {
+      for (const item of entries) {
+        const name=item.label || item.id || item.iri;
+        const identity=item.iri || kind+"/"+item.id;
+        if (items.has(identity)) continue;
+        items.set(identity,true);
+        if (!(name+" "+(item.iri || "")+" "+(item.description || "")).toLowerCase().includes(filter)) continue;
+        const row=node("tr",""), action=node("td","");
+        const href=kind==="path" ? "#edit/"+encodeURIComponent(item.id) : detail+"#"+kind+"/"+encodeURIComponent(item.id || item.iri);
+        action.append(link(kind==="class" || kind==="path" ? "Edit →" : "Open →",href));
+        row.append(node("td",name),node("td",item.description || item.iri || connections.ids(item.source).join(" / ")),action);rows.append(row);
+      }
+    }
+    list.replaceChildren(rows);
+  }
+  async function loadVocabulary() {
+    ontology=await connections.loadVocabulary();
+    byId("ontology-title").textContent=ontology.titles?.join(" · ") || "Graph ontology";
+    byId("ontology-count").textContent=state.hasOntologies ? ontology.classes.length+" named classes · "+ontology.properties.length+" relationships" : "Add terms directly or register an ontology.";
+    browse();
+  }
+  function showReview() {
+    const box=byId("question-review");box.replaceChildren();
+    const files=new Set();
+    function change(target,title,description,caption,href){
+      const row=node("article","");row.className="kg-behavior-row";
+      row.append(node("h2",title),node("p",description),link(caption,href));target.append(row);
+    }
+    for (const [id,q] of questions.drafts) {
+      files.add(state.portfolio.target);
+      if(state.portfolio.target!==state.registeredFiles.competencyQuestionsFile)files.add("config.yml");
+      const uses=[];
+      if(q.metadata.suggestion.enabled)uses.push("offered to readers");
+      if(q.metadata.benchmark.enabled)uses.push("used as a benchmark");
+      change(box,"Question and evaluation",q.wording+" "+(uses.length ? "This question is "+uses.join(" and ")+". " : "")+
+        (q.reference ? "The reference query stays with the evaluation." : ""),"Review question →","#question/"+encodeURIComponent(id));
+    }
+    const resources=byId("resource-review");resources.replaceChildren();
+    for(const draft of resourceDrafts.values()){
+      for(const path of draft.files)files.add(path);
+      const rule=draft.kind==="rules";
+      change(resources,rule ? "Follow-up behavior" : draft.label,rule ? draft.label :
+        (draft.workflow ? "Adds this instruction in "+draft.workflow.chain+" at position "+(draft.workflow.position+1)+"." : "Updates the wording available to this graph."),
+        rule ? "Review conditions →" : "Review wording →","#"+resourceHash(draft.query));
+    }
+    byId("behavior-files").hidden=!files.size;
+    byId("behavior-files").querySelector("ul").replaceChildren(...[...files].map(path=>node("li",path)));
+    byId("review-heading").textContent=questions.drafts.size===1 ? [...questions.drafts.values()][0].title : "What will be saved in your package?";
+    const empty=!box.childElementCount && !connections.staged() && !resourceDrafts.size;
+    byId("empty-review").hidden=!empty;byId("save-draft").disabled=empty;
+  }
+  function show() {
+    if(resourceDirty && lastHash!==location.hash.slice(1)){
+      if(!window.confirm("Discard the edits you have not added to your draft?")){history.replaceState(null,"","#"+lastHash);return;}
+      resourceDirty=false;
+    }
+    let [view,rawId]=location.hash.slice(1).split("/");
+    let id=rawId ? decodeURIComponent(rawId) : "";
+    if (!view) view=state.hasSource || state.hasOntologies || questions.entries().length ? "overview" : "start";
+    directPaths=view==="paths";
+    if (directPaths) view="connections";
+    if (!section(view)) view="overview";
+    if (view==="question") {
+      if (id && !questions.entries().some(q=>q.metadata.id===id)) view="questions";
+      else if (editingQuestion!==view+"/"+id && !questions.select(id)) {history.replaceState(null,"","#"+lastHash);return;}
+      else {editingQuestion=view+"/"+id;setWorking(questions.current());}
+    }
+    if (view==="connection" || view==="edit") {
+      if (id==="new") id="";
+      else id=id || connections.selected();
+      if(id==="@suggestion" && !suggestion)view="start";
+      else if (id && id!=="@suggestion" && !connections.entries().some(p=>p.id===id)) view="connections";
+      else if (view==="connection" && !id) view="connections";
+      else if (!(view==="edit" && id==="@suggestion") && !connections.select(id)) {history.replaceState(null,"","#"+lastHash);return;}
+    }
+    if (lastHash.split("/")[0]==="question" && ["connections","resource","model","review"].includes(view)) {
+      const value=byId("wording").value.trim();
+      if (value) setWorking(questions.current()?.wording===value ? questions.current() : {wording:value});
+    }
+    if(view==="review" && lastHash && lastHash!=="review"){
+      const back=byId("back-to-editing");
+      back.href="#"+lastHash;
+      back.textContent=lastHash==="model" ? "Revise guidance" : "Back to editing";
+    }
+    lastHash=location.hash.slice(1) || view;
+    const guided=directPaths || ["overview","start","edit"].includes(view) ||
+      (["model","review"].includes(view) && !document.querySelector('[data-kg-menu="guided"]').hidden);
+    for(const menu of document.querySelectorAll("[data-kg-menu]")) menu.hidden=(menu.dataset.kgMenu==="guided")!==guided;
+    if(view==="review"){
+      section("review").querySelector(".kg-kicker").hidden=guided;
+      byId("review-folder").textContent=guided ? "4 of 4" : "Folder · "+state.sourceFile.split("/").slice(0,-1).join("/");
+    }
+    const resourceKind=new URLSearchParams(id).get("kind");
+    const active=directPaths ? "edit" : view==="resource" ? (resourceKind==="rules" ? "rules" : "instructions") : {question:"questions",connection:"connections"}[view] || view;
+    for(const a of document.querySelectorAll("[data-kg-view]")){
+      if (a.dataset.kgView===active) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current");
+    }
+    for(const panel of document.querySelectorAll("[data-view]")) panel.hidden=panel.dataset.view!==view;
+    status("");
+    if(view==="resource")openResource(id).catch(e=>status(e.message,true));
+    if(view==="overview") {browse();loadVocabulary();}
+    if(view==="connections") {listPaths();byId("choose-context").textContent=working.wording || "Open a connection to see how the records connect.";}
+    if(view==="connection" || view==="edit") loadVocabulary();
+    if(view==="start") {
+      clearSuggestion();
+      questionList(byId("start-questions"),"",true);
+      byId("start-connection").textContent=connections.entries().length ? "Choose a connection" : "Add a connection";
+      const offer=Object.keys(state.models).length && (connections.entries().length || state.hasOntologies);
+      byId("suggest-with-model").hidden=byId("suggest-path").hidden=!offer;
+    }
+    if(view==="questions") questionList(byId("question-list"),byId("question-filter").value,false);
+    if(view==="review") showReview();
+    if(view==="model") {
+      if(working.wording && working.wording!==byId("test-wording").dataset.working){
+        byId("test-wording").value=working.wording;
+        byId("test-wording").dataset.working=working.wording;
+        byId("model-reference").value=working.reference || "";
+      }
+      if(!byId("model-vocabulary").value) byId("model-vocabulary").value=connections.rdf();
+    }
+    window.scrollTo(0,0);
+  }
+  byId("ontology-name").textContent=state.ontologies.join(", ") || "No ontology registered";
+  byId("profile-source").textContent=state.hasSource ? state.sourceFile : "No editable vocabulary yet";
+  byId("profile-count").textContent=profile.classes.length+" classes · "+profile.properties.length+" properties and paths · "+(profile.datasources || []).length+" search sources";
+  byId("browse-search").oninput=browse;
+  byId("browse-ontology").onclick=()=>{location.href=detail+"#ontology";};
+  byId("question-filter").oninput=()=>questionList(byId("question-list"),byId("question-filter").value,false);
+  byId("path-filter").oninput=listPaths;
+  byId("start-connection").onclick=()=>{
+    const value=byId("working-question").value.trim();
+    if(value!==working.wording) setWorking({wording:value});
+    navigate(connections.entries().length ? "connections" : "edit/new");
+  };
+  byId("new-connection").onclick=()=>navigate("edit/new");
+  for(const btn of document.querySelectorAll("[data-new-question]")) btn.onclick=()=>{
+    if (location.hash==="#question") {if(questions.select("")) byId("wording").focus();}
+    else navigate("question");
+  };
+  byId("start-questions").className="kg-list kg-scroll-list";
+  byId("save-draft").onclick=busy(async()=>{
+    for(const [key,draft] of resourceDrafts) {
+      const previous=draft.revision;
+      const result=await request("resource-save",{resource:draft, portfolioRevision:state.portfolio?.revision});
+      resourceDrafts.delete(key);
+      if(result.portfolioRevision && state.portfolio)state.portfolio.revision=result.portfolioRevision;
+      for(const remaining of resourceDrafts.values())if(remaining.revision===previous)remaining.revision=result.resourceRevision;
+      showReview();
+    }
+    if(connections.staged()) await connections.save();
+    try {await questions.save();} finally {showReview();}
+    editingQuestion="";status("Saved to your local package.");
+  });
+  byId("review-folder").textContent="Folder · "+state.sourceFile.split("/").slice(0,-1).join("/");
+  for(const [name, paths] of Object.entries(state.registeredFiles)) {
+    for(const path of [].concat(paths || [])) {
+      const row=node("div","");row.append(node("strong",name),node("code",path));byId("registered-files").append(row);
+    }
+  }
+  byId("visual-files").textContent=state.registeredFiles.visualQueryBuilder || "No visual query builder file registered.";
+  const model=byId("check-model");
+  for(const [id,label] of Object.entries(state.models)) model.add(new Option(label,id));
+  if (!model.length) model.add(new Option("No personal model available",""));
+  byId("run-model").disabled=!model.value;
+  byId("model-note").textContent=model.value ? "Compare drafts sends these inputs to the selected model twice. The reference query stays with the reviewer." : "Add a model in Models to compare query drafts.";
+  const suggestModel=byId("suggest-model");
+  for(const [id,label] of Object.entries(state.models))suggestModel.add(new Option(label,id));
+  let suggestion;
+  byId("suggest-ontology").checked=state.hasOntologies && !connections.entries().length;
+  function inputs(){
+    const paths=connections.entries().map(p=>({id:p.id,label:connections.connectionName(p),source:p.source,path:p.path,target:p.target,kind:p.kind,datatype:p.datatype}));
+    if(byId("suggest-ontology").checked){
+      for(const p of ontology.properties.filter(t=>t.domain)){
+        paths.push({id:"ontology/"+p.iri, label:p.label || p.iri,source:p.domain,path:p.iri,kind:p.kind,
+          ...(p.kind==="literal" ? {datatype:p.range} : {target:p.range})});
+      }
+    }
+    return paths;
+  }
+  function clearSuggestion(){
+    suggestion=null;delete working.suggestion;connections.focusQuestion(working);
+    byId("suggested-route").hidden=byId("edit-suggestion").hidden=byId("accept-suggestion").hidden=true;
+    byId("start-options").hidden=byId("start-connection").hidden=false;
+    byId("suggestion-result").textContent="";
+  }
+  async function updateInput(){
+    if(byId("suggest-ontology").checked)await loadVocabulary();
+    byId("suggest-input").value=JSON.stringify(inputs(),null,2);
+  }
+  byId("suggest-with-model").ontoggle=()=>{
+    if(byId("suggest-with-model").open)updateInput().catch(e=>status(e.message,true));
+  };
+  byId("suggest-ontology").onchange=()=>{clearSuggestion();updateInput().catch(e=>status(e.message,true));};
+  byId("working-question").addEventListener("input",clearSuggestion);
+  suggestModel.onchange=()=>{clearSuggestion();byId("suggest-path").textContent="Suggest with "+suggestModel.selectedOptions[0].text;};
+  if(suggestModel.length)suggestModel.onchange();
+  byId("suggest-path").onclick=busy(async()=>{
+    clearSuggestion();
+    const question=byId("working-question").value.trim();
+    if(!question)throw Error("Enter the working question.");
+    await updateInput();
+    if(!inputs().length)throw Error("Add a term and a relationship before requesting a suggested path.");
+    const result=await request("suggest-path",{model:suggestModel.value,question,vocabulary:byId("suggest-input").value});
+    if(state.hasOntologies)await loadVocabulary();
+    if(working.wording!==question)setWorking({wording:question});
+    const entries=inputs(), diagram=connections.suggested(result,entries);
+    working.suggestion={id:connections.selected(),explanation:result.explanation,model:suggestModel.selectedOptions[0].text};
+    connections.focusQuestion(working);
+    suggestion=result;
+    byId("suggested-diagram").replaceChildren(diagram);
+    byId("suggestion-result").textContent=result.explanation;
+    byId("suggestion-evidence").textContent=result.steps.map(id=>entries.find(p=>p.id===id).label).join(" → ");
+    byId("suggest-with-model").open=false;
+    byId("suggested-route").hidden=byId("edit-suggestion").hidden=byId("accept-suggestion").hidden=false;
+    byId("start-options").hidden=byId("start-connection").hidden=true;
+  });
+  byId("edit-suggestion").onclick=()=>navigate("edit/@suggestion");
+  byId("accept-suggestion").onclick=busy(()=>connections.review());
+  byId("inspect-suggestion").onclick=()=>preview("Source evidence",suggestion.steps.map(id=>JSON.stringify(inputs().find(p=>p.id===id),null,2)).join("\n\n"));
+  byId("run-model").onclick=busy(async()=>{
+    const question=byId("test-wording").value.trim(), guidance=byId("model-guidance").value.trim(), vocabulary=byId("model-vocabulary").value;
+    if(!question || !guidance) throw Error("Enter the test question and the revised guidance.");
+    byId("model-results").hidden=true;
+    const records=byId("model-records").value.trim(), reference=byId("model-reference").value.trim();
+    if(records && !reference)throw Error("Add a reference SELECT to check the supplied test records.");
+    const result=await request("model-check",{model:model.value,question,guidance,vocabulary,records,reference});
+    byId("baseline-draft").textContent=result.baseline;byId("guided-draft").textContent=result.guided;
+    for(const key of ["baseline","guided"]){
+      const summary=byId(key+"-result"), outcome=result.evaluation?.[key];
+      summary.replaceChildren();
+      if(!outcome)summary.append(node("p","Draft returned. Add constructed records and a reference to compare results."));
+      else if(outcome.problem)summary.append(node("p",outcome.problem));
+      else{
+        summary.append(node("strong",outcome.matched+" of "+outcome.expected+" expected rows"));
+        for(const [title,rows] of [["Missing",outcome.missing],["Unexpected",outcome.extra]]){
+          if(!rows.length)continue;
+          const details=node("details","");details.append(node("summary",title+" rows"));
+          for(const row of rows)details.append(node("p",Object.entries(row.values).map(([v,t])=>v+" = "+t).join(" · ")+(row.count>1 ? " × "+row.count : "")));
+          summary.append(details);
+        }
+      }
+      summary.parentElement.dataset.outcome=!outcome ? "draft" : !outcome.problem && !outcome.missing.length && !outcome.extra.length ? "match" : "partial";
+    }
+    const outcome=result.evaluation?.guided;
+    byId("review-model-check").textContent=outcome ? outcome.problem || "Model check · "+outcome.matched+" of "+outcome.expected+
+      " expected rows. "+(outcome.missing.length || outcome.extra.length ? "Review the differences before accepting the guidance." : "The results match the reference.") : "";
+    byId("model-queries").hidden=false;byId("run-model").textContent="Run again";
+    byId("model-results").hidden=false;
+  });
+  for(const id of ["test-wording","model-vocabulary","model-records","model-reference","model-guidance","check-model"]){
+    byId(id).addEventListener("input",()=>{
+      byId("model-results").hidden=true;byId("model-queries").hidden=true;byId("review-model-check").textContent="";byId("run-model").textContent="Compare drafts";
+    });
+  }
+  window.addEventListener("hashchange",show);
+  window.addEventListener("beforeunload",e=>{
+    if(resourceDirty || resourceDrafts.size || questions.dirty() || connections.dirty()) {e.preventDefault();e.returnValue="";}
+  });
+  show();
 })();

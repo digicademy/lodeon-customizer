@@ -214,23 +214,29 @@ class GraphResources:
     def can_customize(self, kind, item):
         if kind == "queries" or item.text is None or item.problem:
             return False
-        setting, runtime, graph_registry, _, valid = self.registries[kind]
-        return valid and (item.registry != graph_registry or item.origin == CORE
-                          or self.shared_registry(setting, graph_registry, runtime))
+        return self.registries[kind][-1]
 
-    def save(self, kind, key, revision, content, identity):
+    def save(self, kind, key, revision, content, identity, *, create=False, workflow=None, preview=False):
         if revision != self.digest.hexdigest():
             raise ConfigError("config_changed")
-        item = self.items[kind][key]
-        if not self.can_customize(kind, item) or not content.strip():
-            raise FormError("Choose a readable inherited resource and supply its text.")
-        setting, runtime, graph_registry, effective, _ = self.registries[kind]
+        if kind not in ("prompts", "rules") or not ID.fullmatch(key) or not content.strip():
+            raise FormError("Choose an instruction or rule ID and enter its text.")
+        setting, runtime, graph_registry, effective, valid = self.registries[kind]
+        item = self.items[kind].get(key)
+        if not valid or (create and item is not None) or (not create and (item is None or not self.can_customize(kind, item))):
+            raise FormError("Choose a unique ID for a new resource or edit the registered resource.")
+        entry = dict(item.entry) if item else {}
         if kind == "prompts":
-            unknown = set(PROMPT_VARIABLE_PATTERN.findall(content)) - set(item.entry["variables"])
-            if unknown:
-                raise FormError("Use registered prompt variables only. Unknown: " + ", ".join(sorted(unknown)))
+            variables = set(PROMPT_VARIABLE_PATTERN.findall(content))
+            if create:
+                entry["variables"] = sorted(variables)
+            elif variables - set(entry["variables"]):
+                raise FormError("Use registered prompt variables only.")
         else:
-            rule_actions(content, item.path)
+            actions = rule_actions(content, item.path if item else key)
+            for action in actions:
+                if action.type in ("continueModelLoopWithPrompt", "retryModelWithPrompt") and action.value not in self.items["prompts"]:
+                    raise FormError("Choose a registered instruction for this action.")
 
         # Keep relative file and query references valid when forking a shared registry.
         if graph_registry:
@@ -258,15 +264,50 @@ class GraphResources:
         else:
             registry = {"schemaVersion": 1, "rules": {}, "chain": effective["chain"], "limits": effective["limits"]}
         relative = f"overrides/{self.key}/{key}{REGISTRIES[setting][1]}"
+        shared_file = False
+        if item and item.origin == PACKAGE and item.registry == name:
+            shared_file = any(resource.key != key and resource.path == item.path for resource in self.items[kind].values())
+            for other, graph in self.profiles.items():
+                if other == self.key or not graph.get(setting) or shared_file:
+                    continue
+                if PurePosixPath(item.path).is_relative_to(PurePosixPath(graph[setting]).parent):
+                    sibling = GraphResources(self.root, other)
+                    shared_file = bool(sibling.issues) or any(resource.path == item.path for resource in sibling.items[kind].values())
+            if not shared_file and not name.startswith("runtime/"):
+                relative = item.entry["file"]
         path = str(target.parent / resource_name(relative, (REGISTRIES[setting][1],)))
-        if any(data is not None for data in self.layers(path)):
+        bundled_file, old_file = self.layers(path)
+        if (bundled_file is not None or old_file is not None) and not (
+                item and item.path == path and item.registry == name and item.origin == PACKAGE and not shared_file):
             raise FormError(f"A file already exists at {path}. Your change has not been saved.")
-        registry.setdefault(kind, {})[key] = {**item.entry, "file": relative}
+        registry.setdefault(kind, {})[key] = {**entry, "file": relative}
+        if create and kind == "rules":
+            registry["chain"] = [*self.chain, key]
+        if workflow is not None:
+            chain, role, condition = (workflow.get(k) for k in ("chain", "role", "when"))
+            sequence = list(self.chains.get(chain, []))
+            position = workflow.get("position")
+            if kind != "prompts" or not create or chain not in self.chains or type(position) is not int or not 0 <= position <= len(sequence):
+                raise FormError("Choose a workflow and a position within it.")
+            step = {"prompt": key, "role": role}
+            if condition:
+                step["when"] = condition
+            sequence.insert(position, step)
+            registry.setdefault("chains", {})[chain] = sequence
+        try:
+            if kind == "prompts":
+                validate_prompt_registry(registry, inherited_prompt_ids=frozenset(self.items[kind]))
+            else:
+                validate_followup_registry(registry, inherited_rule_ids=frozenset(self.items[kind]))
+        except ConfigResolverError as error:
+            raise FormError(f"Check the {kind} registration ({error.variables.get('path')}).") from None
         buffer = StringIO()
         yaml.dump(registry, buffer)
 
         def register(doc):
             doc["knowledgeGraph"]["profiles"][self.key][setting] = name
 
-        files = {path: (None, content.encode("utf-8")), name: (old, buffer.getvalue().encode("utf-8"))}
+        files = {path: (old_file, content.encode("utf-8")), name: (old, buffer.getvalue().encode("utf-8"))}
+        if preview:
+            return [*files, *(["config.yml"] if self.graph.get(setting) != name else [])]
         save_files(self.root / "config.yml", self.config_revision, files, register, identity)

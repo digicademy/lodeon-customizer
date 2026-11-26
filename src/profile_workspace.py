@@ -75,7 +75,8 @@ def snapshot(root, key):
            for other in set(doc.get("knowledgeGraph", {}).get("profiles", {})) - {key}):
         readonly = "Another graph shares these generated files. Edit the shared package source directly."
     return dict(profile=source, graph=graph, revision=revision.hexdigest(), config_revision=config_revision(config, raw),
-                original=content, paths=paths, readonly=readonly, visual=bool(ttl_ref) or not schema_ref)
+                original=content, paths=paths, readonly=readonly, visual=bool(ttl_ref) or not schema_ref,
+                registered=(schema_ref, ttl_ref))
 
 
 def merge_edit(original, edited):
@@ -171,7 +172,9 @@ def preview_outputs(root, state, source):
         files.append(dict(path=path.relative_to(root).as_posix(), change=change, divergent=i in divergence,
                           existingDiff=diff(baseline, old) if i in divergence else "",
                           diff=diff(baseline if i in divergence else old, value) if change != "Keep" else ""))
-    return dict(files=files, visual=state["visual"])
+    schema, visual = state["registered"]
+    registration_changed = schema != files[1]["path"] or (state["visual"] and visual != files[2]["path"])
+    return dict(files=files, visual=state["visual"], registrationChanged=registration_changed)
 
 
 def save(root, key, revision, source, *, replace_divergent=False):
