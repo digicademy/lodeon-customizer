@@ -74,13 +74,14 @@ def package_path(root, name, extensions):
     return dest
 
 
+def graph_key(label):
+    ascii_label = unicodedata.normalize("NFKD", label).encode("ascii", "ignore").decode()
+    key = re.sub(r"[^a-z0-9]+", "-", ascii_label.lower()).strip("-") or "graph"
+    return key if key[0].isalpha() else "graph-" + key
+
+
 def save_graph(config, fields, uploads):
-    key = fields["id"].strip()
-    if not key:
-        ascii_label = unicodedata.normalize("NFKD", fields["label"]).encode("ascii", "ignore").decode()
-        key = re.sub(r"[^a-z0-9]+", "-", ascii_label.lower()).strip("-") or "graph"
-        if not key[0].isalpha():
-            key = "graph-" + key
+    key = fields["id"].strip() or graph_key(fields["label"])
     original = fields["original"]
     created = []
     imports = {}

@@ -1,10 +1,14 @@
-<a class="back" href="/graphs/design/$key">← Graph canvas</a>
+<a class="back" href="/graphs/design/$key">← Questions and connections</a>
 <header class="page-title"><h1>$label</h1><p>Graph profile</p></header>
 <div id="designer" data-state="$state">
   <div class="panel profile-command">
     <div><strong id="profile-count"></strong><p class="hint" id="save-state"></p></div>
     <button class="ld-button" id="save-profile">Save profile</button>
   </div>
+  <section id="output-review" class="panel panel-body" hidden>
+    <h2>Review independently edited files</h2><div id="output-files"></div>
+    <label id="replacement"><input type="checkbox" id="allow-replacement">Replace the listed independently edited output from this vocabulary</label>
+  </section>
   <p id="profile-status" role="status" aria-live="polite"></p>
   <div class="designer-grid">
     <section class="panel"><div class="panel-head"><h2>Classes</h2><button class="ld-button" id="new-class">Add class</button></div>
@@ -14,8 +18,7 @@
       <div id="class-detail" class="panel-body designer-stack"></div>
     </section>
     <section class="panel"><div class="panel-head"><h2>Discover</h2></div>
-      <div class="panel-body designer-stack"><div class="actions"><button id="ontology" class="ld-button">Read ontologies</button>
-        <button id="sample" class="ld-button">Sample endpoint</button></div>
+      <div class="panel-body designer-stack"><div class="actions"><button id="ontology" class="ld-button">Read ontologies</button></div>
         <label>Find a class or property<input class="ld-metadata-input" type="search" id="find-term"></label>
         <select class="ld-metadata-input" id="term-kind" aria-label="Term type"><option value="classes">Classes</option><option value="properties">Properties</option></select>
         <p class="hint" id="term-source">Choose a source to see suggestions.</p><div id="term-list" class="designer-stack"></div>

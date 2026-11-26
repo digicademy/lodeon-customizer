@@ -2,14 +2,17 @@
 
 import json
 import os
+from difflib import unified_diff
 from hashlib import sha256
 from io import StringIO
+from itertools import islice
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import yaml
 from rdflib import Graph
 from rdflib.compare import isomorphic
+from rdflib.exceptions import ParserError
 from ruamel.yaml import YAML
 
 from .configuration import ConfigError, config_revision, load_configuration, update_settings
@@ -36,15 +39,11 @@ def profile_files(root, key, refs):
                  ("profile.yml", "generated/assistant-schema.json", "generated/sparnatural.ttl"))
 
 
-def snapshot(root, key, *, new_graph=None):
+def snapshot(root, key):
     config = root / "config.yml"
     raw = config.read_bytes()
     doc = yaml.safe_load(raw) or {}
     graph = doc.get("knowledgeGraph", {}).get("profiles", {}).get(key)
-    if new_graph is not None:
-        if graph is not None:
-            raise ConfigError("config_changed")
-        graph = new_graph
     if graph is None:
         raise FormError("This graph is no longer in the selected package.")
     schema_ref = graph.get("contextFiles", {}).get("assistantSchema")
@@ -58,11 +57,12 @@ def snapshot(root, key, *, new_graph=None):
     source = yaml.safe_load(content[0]) if content[0] is not None else new_source(key, graph)
     # Older package generators selected shape coverage in code. Carry the published
     # convention into the editable source once, so subsequent rebuilds need only YAML.
-    if new_graph is not None and any(data is not None for data in content):
-        raise FormError("This graph folder already contains profile files. Choose a different graph name.")
     if content[0] and content[1] and "shapeScope" not in source.get("defaults", {}):
-        published = json.loads(content[1])
-        if published.get("format") == "lodeon-assistant-graph-schema" and "datasources" not in published:
+        try:
+            published = json.loads(content[1])
+        except (ValueError, UnicodeError):
+            published = {}
+        if isinstance(published, dict) and published.get("format") == "lodeon-assistant-graph-schema" and "datasources" not in published:
             source.setdefault("defaults", {})["shapeScope"] = "all"
     readonly = ""
     if content[0] is None and (any(data is not None for data in content[1:]) or (paths[0].parent / "model.json").exists()):
@@ -112,16 +112,23 @@ def replace_bytes(path, content):
         temp.unlink(missing_ok=True)
 
 
-def save(root, key, revision, source, *, new_graph=None):
-    state = snapshot(root, key, new_graph=new_graph)
-    if state["revision"] != revision:
-        raise ConfigError("config_changed")
+def equivalent_output(index, a, b):
+    if a == b:
+        return True
+    if index == 1 or a is None or b is None:
+        return False
+    try:
+        return isomorphic(Graph().parse(data=a, format="turtle"), Graph().parse(data=b, format="turtle"))
+    except (ValueError, SyntaxError, ParserError):
+        return False
+
+
+def prepare_outputs(state, source):
     if state["readonly"]:
         raise FormError(state["readonly"])
     if not source.get("classes"):
         raise FormError("Add at least one class before saving a curated profile.")
     old_source, old_schema, old_ttl = state["original"]
-    style = json.loads(old_schema) if old_schema else {}
     schema, ttl = compile_profile(source)
     writer = YAML()
     writer.preserve_quotes = True
@@ -131,24 +138,52 @@ def save(root, key, revision, source, *, new_graph=None):
     values = [stream.getvalue().encode(), (json.dumps(schema, indent=2, ensure_ascii=False) + "\n").encode(), ttl.encode()]
     if old_source and source == yaml.safe_load(old_source):
         values[0] = old_source
-    if old_schema and schema == style:
-        values[1] = old_schema
-    if old_ttl:
+    baseline = compile_profile(state["profile"]) if old_source else (None, None)
+    divergence = {}
+    for index, (old, generated, previous) in enumerate(zip((old_schema, old_ttl), (schema, ttl), baseline), 1):
+        if old is None:
+            continue
         try:
-            original_graph = Graph().parse(data=old_ttl, format="turtle")
-        except (SyntaxError, ValueError):
-            original_graph = None
-        if original_graph is not None and isomorphic(original_graph, Graph().parse(data=ttl, format="turtle")):
-            values[2] = old_ttl
+            existing = json.loads(old) if index == 1 else old.decode()
+        except (ValueError, UnicodeError):
+            existing = None
+        if equivalent_output(index, existing, generated) or equivalent_output(index, previous, generated):
+            values[index] = old
+        elif old_source and not equivalent_output(index, existing, previous):
+            divergence[index] = (json.dumps(previous, indent=2, ensure_ascii=False) + "\n" if index == 1 else previous).encode()
+    return values, divergence
+
+
+def preview_outputs(root, state, source):
+    values, divergence = prepare_outputs(state, source)
+    def diff(before, after):
+        lines = unified_diff((before or b"").decode(errors="replace").splitlines(),
+                             after.decode(errors="replace").splitlines(), n=1, lineterm="")
+        excerpt = list(islice(lines, 121))
+        if len(excerpt) > 120:
+            excerpt[120] = "… preview limited to 120 lines"
+        return "\n".join(excerpt)
+
+    files = []
+    for i, (path, old, value) in enumerate(zip(state["paths"], state["original"], values)):
+        change = "Create" if old is None else "Keep" if old == value else "Update"
+        baseline = divergence.get(i)
+        files.append(dict(path=path.relative_to(root).as_posix(), change=change, divergent=i in divergence,
+                          existingDiff=diff(baseline, old) if i in divergence else "",
+                          diff=diff(baseline if i in divergence else old, value) if change != "Keep" else ""))
+    return dict(files=files, visual=state["visual"])
+
+
+def save(root, key, revision, source, *, replace_divergent=False):
+    state = snapshot(root, key)
+    if state["revision"] != revision:
+        raise ConfigError("config_changed")
+    values, divergence = prepare_outputs(state, source)
+    if divergence and not replace_divergent:
+        raise FormError("Review the independently edited output before replacing it from the connection editor.")
     changed = []
     paths = state["paths"]
     def edit(doc):
-        if new_graph is not None:
-            section = doc.setdefault("knowledgeGraph", {})
-            profiles = section.setdefault("profiles", {})
-            if not profiles and not section.get("defaultProfile"):
-                section["defaultProfile"] = key
-            profiles[key] = new_graph
         graph = doc["knowledgeGraph"]["profiles"][key]
         graph.setdefault("contextFiles", {})["assistantSchema"] = paths[1].relative_to(root).as_posix()
         if state["visual"]:

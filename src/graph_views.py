@@ -14,7 +14,7 @@ def graph_list(contents):
         meta = escape(key) + (" · Package default" if graph.get("defaultProfile") == key else "")
         target = quote(key, safe="")
         cards.append(f'<div class="model model-entry"><div><div class="model-title">{label}</div><small>{meta}</small></div>'
-                     f'<div class="actions"><a class="ld-button" href="/graphs/design/{target}">Open canvas</a><a class="ld-button" href="/graphs/resources/{target}">Instructions and rules</a><a class="ld-button" href="/graphs/edit/{target}" aria-label="Edit {label}">Edit</a>'
+                     f'<div class="actions"><a class="ld-button" href="/graphs/design/{target}">Questions and connections</a><a class="ld-button" href="/graphs/resources/{target}">Instructions and rules</a><a class="ld-button" href="/graphs/edit/{target}" aria-label="Edit {label}">Edit</a>'
                      f'<a class="ld-button danger" href="/graphs/remove/{target}" aria-label="Remove {label}">Remove</a></div></div>')
     return "".join(cards) or '<p class="panel-body">No personal knowledge graphs in this package.</p>'
 
@@ -65,5 +65,5 @@ def graph_editor(profiles, default_id, key, revision, *, removing=False, submitt
         if key:
             form += (f'<section class="panel profile-editor"><h2>Graph profile</h2>'
                      '<p>Describe classes and connect their fields, or explore the endpoint directly.</p>'
-                     f'<a class="ld-button" href="/graphs/design/{quote(key, safe="")}">Open canvas</a></section>')
+                     f'<a class="ld-button" href="/graphs/design/{quote(key, safe="")}">Questions and connections</a></section>')
     return title, form

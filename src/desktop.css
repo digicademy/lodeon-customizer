@@ -134,55 +134,37 @@ body { @apply bg-lodeon-surface; }
 
 @layer components {
   #graph-canvas [hidden] { display: none !important; }
-  .canvas-connect { @apply max-w-3xl space-y-3 p-5; }
-  .canvas-connect label { @apply block font-semibold; }
-  .canvas-connect input { @apply min-w-48 flex-1; }
-  .canvas-primary { @apply border-lodeon-accent bg-lodeon-accent text-white; }
-  #canvas-status { @apply my-3; }
-  .canvas-toolbar, .canvas-footer, .canvas-viewbar { @apply flex flex-wrap items-center justify-between gap-2; }
-  .canvas-toolbar { @apply mb-3; }
-  .canvas-help { @apply relative; }
-  .canvas-help summary { @apply flex size-5 cursor-pointer list-none items-center justify-center rounded-full border border-lodeon-muted text-xs font-bold text-lodeon-muted; }
-  .canvas-help > div { @apply absolute left-0 z-20 mt-2 w-64 border border-lodeon-border bg-lodeon-panel p-3 text-sm shadow-lg; }
-  .canvas-workspace { @apply grid border border-lodeon-border bg-lodeon-panel md:grid-cols-[12rem_minmax(0,1fr)]; }
-  .canvas-tray { @apply min-w-0 border-b border-lodeon-border p-3 md:border-r md:border-b-0; }
-  .canvas-tray p, .canvas-tray input { @apply my-2; }
-  .canvas-tray input { @apply w-full; }
-  #card-list { @apply flex max-h-32 flex-wrap gap-1 overflow-auto md:max-h-[60vh] md:flex-col; }
-  .tray-card { @apply cursor-grab border-l-2 border-lodeon-border px-2 py-1 text-left text-sm hover:border-lodeon-accent; }
-  .canvas-board { @apply min-w-0; }
-  .canvas-viewbar { @apply border-b border-lodeon-border px-3 py-1.5 text-sm text-lodeon-muted; }
-  .canvas-viewbar .ld-button { @apply min-h-7 px-2; }
-  .canvas-viewport { @apply relative overflow-auto bg-lodeon-surface; height:clamp(22rem,63vh,50rem);
-    background-image:radial-gradient(var(--lodeon-border) 1px,transparent 1px);background-size:16px 16px; }
-  #extent { position:relative;overflow:hidden; }
-  #paper { position:absolute;top:0;left:0;transform-origin:0 0; }
-  #wires { width:100%;height:100%;position:absolute;inset:0;pointer-events:none; }
-  .graph-wire { fill:none;stroke:var(--lodeon-muted);stroke-width:1.5;opacity:.55; }
-  .graph-wire.focus { stroke:var(--lodeon-accent);stroke-width:2.5;opacity:1; }
-  .graph-card { @apply absolute border border-lodeon-border bg-lodeon-panel shadow-sm; width:236px; }
-  .graph-card.selected { @apply border-lodeon-accent; }
-  .graph-card-head { @apply flex items-center gap-1 border-b border-lodeon-border bg-lodeon-control px-2; }
-  .graph-card-head::before { content:""; @apply absolute -left-1 size-2 border border-lodeon-muted bg-lodeon-panel; top:16px; }
-  .card-handle { @apply min-w-0 flex-1 cursor-grab py-2 pl-1 text-left text-sm font-bold wrap-anywhere; touch-action:none; }
-  .card-handle:active { cursor:grabbing; }
-  .card-remove, .more-fields { @apply px-2 py-1 text-xs font-semibold text-lodeon-muted hover:text-lodeon-accent; }
-  .graph-field { @apply relative flex items-center justify-between border-b border-lodeon-border px-3 py-1.5; }
-  .graph-field-text { @apply min-w-0 text-sm; }
-  .graph-field-text span,.graph-field-text small { @apply block truncate; }
-  .graph-field-text small { @apply text-xs text-lodeon-muted; }
-  .link-port { @apply absolute -right-2.5 flex size-5 cursor-crosshair items-center justify-center; touch-action:none; }
-  .link-port::after { content:""; @apply size-2.5 rounded-full border-2 border-lodeon-accent bg-lodeon-panel; }
-  .canvas-footer { @apply mt-2 text-sm; }
-  .canvas-footer summary { @apply cursor-pointer; }
-  .canvas-footer a { @apply ml-3 underline; }
-}
-
-@layer components {
-  #field-tray { @apply mt-4 border-t border-lodeon-border pt-3 text-sm; }
-  #field-tray summary { @apply cursor-pointer font-semibold; }
-  #field-list { @apply flex max-h-44 flex-col overflow-auto; }
-  #ontology-cards { @apply mt-3; }
+  .guide-layout { @apply grid items-start gap-4 md:grid-cols-[13rem_minmax(0,1fr)]; }
+  .guide-nav { @apply grid p-2; }
+  .guide-nav :is(a,button) { @apply border-l-2 border-transparent px-3 py-2 text-left text-sm hover:bg-lodeon-surface; }
+  .guide-nav [aria-current=page] { @apply border-lodeon-accent bg-lodeon-surface font-semibold text-lodeon-accent; }
+  .guide-nav hr { @apply my-2 border-lodeon-border; }
+  .guide-main { @apply p-4 sm:p-6; }
+  .guide-main section, .guide-form, #output-files { @apply grid min-w-0 gap-4; }
+  .guide-main h2 { @apply text-xl leading-tight wrap-anywhere; }
+  .guide-main p { @apply text-sm leading-relaxed; }
+  .guide-form label, #output-review label { @apply block text-sm font-semibold; }
+  #graph-canvas :is(input:not([type=checkbox]),select,textarea) { @apply min-h-9 max-w-full min-w-0 border border-lodeon-border bg-lodeon-control px-2 py-1.5 text-sm text-lodeon-text; }
+  .guide-form label :is(input:not([type=checkbox]),select,textarea) { @apply mt-1 block w-full; }
+  .guide-form legend { @apply mb-2; }
+  .guide-form input[type=checkbox], #output-review input { @apply mr-2 align-middle accent-[var(--lodeon-accent)]; }
+  .guide-choices { @apply grid items-start gap-4 sm:grid-cols-2; }
+  .guide-choices > div { @apply grid min-w-0 gap-2; }
+  .guide-main details { @apply min-w-0 border-t border-lodeon-border pt-2; }
+  .guide-main summary { @apply cursor-pointer text-sm font-semibold; }
+  .guide-main details[open] > :not(summary) { @apply mt-2; }
+  .guide-form footer, .route-steps, .route-group { @apply flex flex-wrap items-center gap-2; }
+  .route-board { @apply grid min-w-0 gap-3 border border-lodeon-border bg-lodeon-surface p-4; }
+  .route-group { @apply border-l border-lodeon-border pl-2; }
+  .route-tile, .vocab-term { @apply max-w-full border border-lodeon-border bg-lodeon-panel px-2.5 py-1.5 text-left text-sm font-semibold wrap-anywhere hover:border-lodeon-accent; }
+  .route-tile small { @apply block text-xs font-normal text-lodeon-muted; }
+  .route-tile[aria-pressed=true] { @apply border-lodeon-accent text-lodeon-accent; }
+  .vocab-items { @apply flex max-h-60 flex-wrap content-start gap-1.5 overflow-auto; }
+  .vocab-term { @apply cursor-grab; }
+  .guide-main pre { @apply max-h-72 overflow-auto bg-lodeon-surface p-3 text-xs; }
+  .guide-main code { @apply block text-xs wrap-anywhere; }
+  #output-review { @apply border-t border-lodeon-border pt-4; }
+  #output-review > button { @apply justify-self-start; }
 }
 
 @layer components {

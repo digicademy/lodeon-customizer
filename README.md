@@ -42,11 +42,11 @@ On first launch the app uses the following default folder.
 
 ## Author a knowledge graph package
 
-Open **Knowledge Graphs → Add graph**, paste a SPARQL endpoint such as `https://sparql.dnb.de/api/gnd` and choose **Create graph**. The desktop app checks the endpoint by reading a small sample, generates a connected graph and saves the package. The canvas shows examples from that sample. If a service is unavailable or the sample has no typed records, **Save just the connection** keeps its address.
+Open **Knowledge Graphs → Add graph**, enter its SPARQL endpoint and choose **Create graph**. This first save works offline. Use **Connection & ontologies** to test the endpoint explicitly or add an optional local ontology.
 
-Open a saved canvas to move cards, drag a field from the tray onto a card or drag a field's dot onto its destination. **Find cards** samples the endpoint again. Drag a new card from the tray to include the fields discovered for it. **Save changes** updates the package. Card positions are local browser preferences. Examples are transient.
+**Questions and connections** opens the graph's competency questions. Save a question to its registered Markdown portfolio, with independent controls for suggestions, benchmarks and reference SPARQL. The first question registers its portfolio in `config.yml`. Use **Explore connections for this question** to keep the wording visible while you choose the route that helps answer it.
 
-The editable source is `profiles/<folder>/profile.yml`. The Customizer generates `generated/assistant-schema.json` and `generated/sparnatural.ttl` and registers the files in `config.yml`. Existing packages keep their published conventions. **More options** provides connection settings, ontology uploads and detailed profile editing. For an installation, distribute the package and ensure the instance can reach its endpoint.
+Choose a connection from the package or start a new one. Click a place on the canvas and pick a term or drag a vocabulary entry onto it. The vocabulary comes from the open package and its registered ontologies. **Review changes** shows the editable `profile.yml`, the Assistant's `generated/assistant-schema.json` and the visual builder's `generated/sparnatural.ttl`. A separately modified output requires review before replacement. Saving a question leaves all three files untouched. **Advanced vocabulary settings** exposes the remaining class, property and visual-builder options.
 
 ## Instance settings and connections
 

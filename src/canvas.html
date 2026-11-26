@@ -1,44 +1,88 @@
-<a class="back" href="/graphs">← Knowledge graphs</a>
+<a class="back" href="/graphs">← Knowledge Graphs</a>
 <section id="graph-canvas" data-state="$state">
-  <header class="page-title"><h1 id="graph-title">$label</h1></header>
-  <form id="connect-graph" class="panel canvas-connect">
-    <label for="graph-address">Endpoint address</label>
-    <div class="actions"><input id="graph-address" class="ld-metadata-input" type="url" required placeholder="https://sparql.dnb.de/api/gnd" aria-describedby="address-hint">
-      <button class="ld-button canvas-primary" id="create-graph">Create graph</button></div>
-    <p class="hint" id="address-hint">Paste the query service URL. The Customizer reads a small sample, connects the cards and saves your graph locally.</p>
+  <header class="page-title"><h1>$label</h1></header>
+  <form id="connect-graph" class="panel profile-editor guide-form" hidden>
+    <label>Endpoint address<input id="graph-address" type="url" required></label>
+    <label>Graph name (optional)<input id="graph-name"></label>
+    <p>Save the address to begin. You can add a vocabulary file or describe a connection yourself.</p>
+    <footer><button class="ld-button">Create graph</button></footer>
   </form>
-  <p id="canvas-status" role="status" aria-live="polite" hidden></p>
-  <button type="button" id="address-only" class="ld-button" hidden>Save just the connection</button>
-  <div id="workbench" hidden>
-    <div class="canvas-toolbar">
-      <div class="actions"><h2>Graph canvas</h2><details class="canvas-help"><summary aria-label="How to use the canvas">i</summary>
-        <div>Each card groups similar records. Values beneath the field names are examples. A line shows how two groups connect.
-        Drag a card by its heading to move it. Drag a field’s dot onto a card to link them, or click the dot and then the destination.
-        Move a card back to the tray to leave it out of the saved profile.</div></details></div>
-      <div class="actions"><button class="ld-button" type="button" id="build-canvas" hidden>Build canvas from endpoint</button>
-        <button class="ld-button canvas-primary" type="button" id="save-canvas" disabled>Save changes</button></div>
-    </div>
-    <div class="canvas-workspace">
-      <aside class="canvas-tray" id="card-tray"><h3>Cards</h3><p class="hint">Drag onto the canvas or click to select.</p>
-        <input class="ld-metadata-input" type="search" id="card-filter" aria-label="Find a card" placeholder="Find a card">
-        <div id="card-list"></div>
-        <details id="field-tray"><summary>Available fields</summary>
-          <p class="hint">Drag a field onto a card, or select the card and click a field.</p>
-          <input class="ld-metadata-input" type="search" id="field-filter" aria-label="Find a field" placeholder="Find a field">
-          <div id="field-list"></div></details>
-        <button class="ld-button" type="button" id="ontology-cards" hidden>Read vocabulary file</button>
-      </aside>
-      <div class="canvas-board"><div class="canvas-viewbar"><span id="card-count"></span><div class="actions">
-        <button class="ld-button" type="button" id="zoom-out" aria-label="Zoom out">−</button>
-        <button class="ld-button" type="button" id="zoom-fit">Fit</button>
-        <button class="ld-button" type="button" id="zoom-in" aria-label="Zoom in">+</button></div></div>
-        <div class="canvas-viewport" id="viewport" tabindex="0" aria-label="Graph canvas workspace">
-          <div id="extent"><div id="paper"><svg id="wires" aria-hidden="true"></svg><div id="cards"></div></div></div>
+  <p id="author-status" role="status" aria-live="polite" hidden></p>
+  <div id="authoring" class="guide-layout" hidden>
+    <nav class="panel guide-nav" aria-label="Graph profile">
+      <button type="button" id="questions-tab">Questions people ask</button>
+      <button type="button" id="connections-tab">Explore connections</button>
+      <a href="/graphs/resources/$key">Instructions and rules</a>
+      <hr><a href="/graphs/edit/$key">Connection &amp; ontologies</a>
+      <a href="/graphs/details/$key">Advanced vocabulary settings</a>
+    </nav>
+    <div class="panel guide-main">
+      <section id="questions-panel">
+        <h2 id="question-heading">What should someone be able to ask?</h2>
+        <p>Choose a question or write one in your own words. Then show the Assistant which relationships it can follow to answer it.</p>
+        <div class="actions"><label for="saved-questions">Questions from this package</label>
+          <select id="saved-questions"></select><button class="ld-button" id="new-question" type="button">New question</button></div>
+        <p id="suggestion-caption" hidden></p>
+        <div id="question-problem"></div>
+        <form id="question-form" class="guide-form">
+          <label>Your question<textarea id="wording" rows="2" required></textarea></label>
+          <fieldset><legend>How should this question be used?</legend>
+            <div class="guide-choices"><div>
+              <label><input type="checkbox" id="suggest">Offer as a suggested question</label>
+              <label><input type="checkbox" id="initial">Eligible for the first suggestions</label></div>
+              <div><label><input type="checkbox" id="benchmark">Run as a benchmark</label>
+              <label><input type="checkbox" id="evaluate">Compare the query with reference SPARQL</label></div></div>
+          </fieldset>
+          <label>What should a good answer establish?<textarea id="guidance" rows="3" aria-describedby="guidance-help"></textarea></label>
+          <p id="guidance-help" class="hint">These notes describe the expected answer for the reviewer.</p>
+          <details id="question-options"><summary>Wording and benchmark expectations</summary>
+            <div class="guide-form">
+              <label>Suggestion label<input id="suggestion-label"></label>
+              <label>Section title<input id="section-title"></label>
+              <label>Question ID<input id="question-id"></label><label>Category<input id="category"></label>
+              <label><input type="checkbox" id="enabled">Enable this question</label>
+              <label>Benchmark type<input id="benchmark-type"></label><div id="expectations" class="guide-form"></div>
+            </div>
+          </details>
+          <details id="reference-options"><summary>Reference SPARQL</summary>
+            <label>Reference query<textarea id="reference" rows="6" spellcheck="false"></textarea></label>
+            <label><input type="checkbox" id="ordered">The order of the results matters</label>
+            <p class="hint" id="reference-hint">The Tracer can compare an executed query with this reference.</p>
+          </details>
+          <footer><button id="save-question" class="ld-button">Save question</button>
+            <button id="use-question" type="button" class="ld-button">Explore connections for this question →</button></footer>
+        </form>
+      </section>
+      <section id="connections-panel" hidden>
+        <h2 id="connection-heading">Explore connections</h2><p id="working-context"></p>
+        <div class="actions"><label for="saved-connections">Connections from this package</label><select id="saved-connections"></select>
+          <button type="button" id="new-connection" class="ld-button">New connection</button></div>
+        <p id="connection-problem"></p>
+        <div id="connection-edit" class="guide-form">
+          <label>Connection name<input id="relation-name" aria-describedby="relation-help"></label>
+          <p id="relation-help" class="hint">Give the connection a name readers will recognise. Choose its starting term, the relationships to follow and the value they reach.</p>
+          <div id="route-board" class="route-board" aria-label="Connection canvas"></div>
+          <div class="guide-choices"><div>
+            <h3>Graph vocabulary</h3><label>Find a term or relationship<input id="vocab-search" type="search"></label>
+            <select id="vocab-kind" aria-label="Vocabulary to show"><option value="classes">Terms</option><option value="properties">Relationships</option></select>
+            <div id="vocab-items" class="vocab-items"></div>
+            <details id="manual-term"><summary>Add a known RDF term</summary>
+              <label>Name<input id="term-label"></label><label>RDF identifier<input id="term-iri" aria-describedby="iri-help"></label>
+              <p id="iri-help" class="hint">Use its full IRI or a prefix already declared in this graph. The name is what readers will see.</p>
+              <button type="button" id="use-term" class="ld-button">Use this term</button>
+            </details>
+          </div><div>
+            <h3>How to connect terms</h3><p>Choose a place on the canvas, then click or drag a vocabulary entry there. The arrows show the direction to follow.</p>
+            <label>What does the connection reach?<select id="value-kind"><option value="iri">A linked record</option><option value="literal">A value such as text or a date</option><option value="blankOrIRI">A named or unnamed record</option></select></label>
+            <details><summary>View RDF terms</summary><pre id="route-rdf"></pre></details>
+          </div></div>
+          <footer><button id="review-route" class="ld-button" type="button">Review changes</button></footer>
         </div>
-      </div>
+        <section id="output-review" hidden><h3>Changes to this package</h3><p id="review-description"></p><div id="output-files"></div>
+          <label id="replacement" hidden><input type="checkbox" id="allow-replacement">Replace the listed independently edited output from this vocabulary</label>
+          <button id="save-route" class="ld-button" type="button">Save connection</button>
+        </section>
+      </section>
     </div>
-    <div class="canvas-footer"><div><p class="hint">Drag a heading to move a card. Drag a dot to another card to connect them.</p><span id="save-note" class="hint"></span></div>
-      <details id="graph-options"><summary>More options</summary><a id="connection-settings">Connection settings</a>
-      <a id="expert-settings">Advanced profile settings</a></details></div>
   </div>
 </section>

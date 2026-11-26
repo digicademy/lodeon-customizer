@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import patch
 
 import yaml
 from rdflib import Graph
@@ -13,8 +12,8 @@ from lodeon_customizer.configuration import ConfigError, config_revision, initia
 from lodeon_customizer.graph_form import save_graph
 from lodeon_customizer.model_form import FormError
 from lodeon_customizer.profile_discovery import ontology_terms
-from lodeon_customizer.profile_workspace import save, snapshot
-from lodeon_customizer.graph_sample import sample_profile
+from lodeon_customizer.profile_workspace import preview_outputs, save, snapshot
+from lodeon_customizer.question_portfolio import portfolio, save_question
 
 
 class ProfileDesignerTest(TestCase):
@@ -52,34 +51,56 @@ class ProfileDesignerTest(TestCase):
             with self.assertRaises(FormError):
                 save(root, key, revision, source)
             self.assertEqual([p.read_bytes() for p in artifacts], original)
+            source = reopened["profile"]
+            source["properties"][0]["label"] = "Revised"
+            artifacts[2].write_bytes(original[2] + b"\n<urn:manual> <urn:holds> <urn:value> .\n")
+            state = snapshot(root, key)
+            review = preview_outputs(root, state, source)
+            self.assertEqual([f["divergent"] for f in review["files"]], [False, False, True])
+            with self.assertRaises(FormError):
+                save(root, key, state["revision"], source)
+            self.assertIn(b"<urn:manual>", artifacts[2].read_bytes())
+            save(root, key, state["revision"], source, replace_divergent=True)
+            self.assertNotIn(b"<urn:manual>", artifacts[2].read_bytes())
             artifacts[0].unlink()
             self.assertTrue(snapshot(root, key)["readonly"])
 
-    def test_automatic_sample_creates_a_connected_package_in_one_save(self):
-        url = lambda text: {"type": "uri", "value": text}
-        literal = lambda text: {"type": "literal", "value": text}
-        graph = {"label": "Library", "sparql": {"endpoint": "https://example.org/sparql", "method": "POST"}}
-        results = [
-            {"rows": [{"type": url("urn:Book"), "example": url("urn:book:1")}]},
-            {"rows": [{"type": url("urn:Book"), "p": url("urn:author"), "display": url("urn:person:1"),
-                       "objectKind": literal("iri")}]},
-            {"rows": [{"term": url("urn:person:1"), "target": url("urn:Person")}]},
-            {"rows": []},
-        ]
-        with patch("lodeon_customizer.graph_sample.read_result", side_effect=results):
-            draft = sample_profile("library", graph)
-        source = draft["profile"]
-        self.assertEqual(source["properties"][0]["target"], "person")
+    def test_questions_round_trip_without_generating_or_replacing_graph_outputs(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
-            initialize(root)
-            state = snapshot(root, "library", new_graph=graph)
-            self.assertFalse(any(p.exists() for p in state["paths"]))
-            save(root, "library", state["revision"], source, new_graph=graph)
-            reopened = snapshot(root, "library")
-            self.assertEqual(reopened["profile"], source)
-            self.assertTrue(all(p.is_file() for p in reopened["paths"]))
-            self.assertEqual(reopened["graph"]["sparql"], graph["sparql"])
+            identity = initialize(root)
+            config = root / "config.yml"
+            key = save_graph(config, dict(id="", label="Records", original="", endpoint="https://example.org/sparql",
+                             method="GET", description="", schema="", ontologies="", default="on",
+                             revision=config_revision(config, config.read_bytes())), {"ontologyFiles": [], "schemaFile": []})
+            entry = dict(title="Stored title", wording="Which records have a title?", guidance="Check the titles.",
+                         reference="SELECT * WHERE { ?s ?p ?o }", metadata=dict(id="titles", category="records", enabled=True,
+                         suggestion=dict(enabled=True, initial=True, label="Find titles"), benchmark=dict(enabled=False),
+                         evaluation=dict(textToSparql=dict(enabled=True, orderMatters=False))))
+            book = save_question(root, key, portfolio(root, key)["revision"], "", entry, identity)
+            path = root / book["path"]
+            original = path.read_bytes().replace(b"\n", b"\r\n")
+            tail = original[original.index(b"## Stored title"):].replace(b"id: titles", b"id: other")
+            path.write_bytes(b"\xef\xbb\xbf" + original + b"\r\n" + tail)
+            revision = portfolio(root, key)["revision"]
+            entry["metadata"]["benchmark"] = dict(enabled=True, type="evidence", expectedMention=["title"])
+            entry["guidance"] = "A revised note."
+            saved = save_question(root, key, revision, "titles", entry, identity)
+            self.assertEqual(saved["questions"][0], entry)
+            self.assertTrue(path.read_bytes().endswith(tail))
+            self.assertTrue(path.read_bytes().startswith(b"\xef\xbb\xbf"))
+            self.assertFalse(any(p.exists() for p in snapshot(root, key)["paths"]))
+            with self.assertRaises(ConfigError):
+                save_question(root, key, revision, "titles", entry, identity)
+            # A graph sharing the portfolio receives its own registration on first edit.
+            doc = yaml.safe_load(config.read_bytes())
+            extra = dict(doc["knowledgeGraph"]["profiles"][key], label="Other")
+            doc["knowledgeGraph"]["profiles"]["other"] = extra
+            config.write_text(yaml.safe_dump(doc), encoding="utf-8")
+            before = path.read_bytes()
+            fork = save_question(root, "other", portfolio(root,"other")["revision"], "titles", entry, identity)
+            self.assertNotEqual(fork["path"], book["path"])
+            self.assertEqual(before, path.read_bytes())
 
     def test_ontology_declarations_remain_suggestions(self):
         with TemporaryDirectory() as folder:

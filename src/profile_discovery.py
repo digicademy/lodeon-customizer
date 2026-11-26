@@ -1,4 +1,4 @@
-"""Explicit local suggestions from RDF declarations and bounded endpoint samples."""
+"""Read vocabulary declarations and run explicitly requested endpoint queries."""
 
 from rdflib import Graph, OWL, RDF, RDFS, URIRef
 from rdflib.plugins.sparql.parser import parseQuery
@@ -21,9 +21,21 @@ def ontology_terms(root, graph):
             raise FormError(f"Could not read the ontology in {name}.") from None
     def collect(types):
         ids = {item for t in types for item in model.subjects(RDF.type, t) if isinstance(item, URIRef)}
-        return [dict(iri=str(item), label=str(model.value(item, RDFS.label) or item),
-                     kind="literal" if (item, RDF.type, OWL.DatatypeProperty) in model else "iri")
-                for item in sorted(ids)]
+        entries = []
+        for item in sorted(ids):
+            labels = sorted(model.objects(item, RDFS.label), key=lambda l: (
+                0 if (getattr(l, "language", "") or "").lower().split("-")[0] == "en" else
+                1 if not getattr(l, "language", None) else 2, str(l)))
+            entry = dict(iri=str(item), label=str(labels[0]) if labels else "",
+                         kind="literal" if (item, RDF.type, OWL.DatatypeProperty) in model else "iri")
+            for name, predicate in (("domain", RDFS.domain), ("range", RDFS.range)):
+                declarations = set(model.objects(item, predicate))
+                if len(declarations) == 1:
+                    value = declarations.pop()
+                    if isinstance(value, URIRef):
+                        entry[name] = str(value)
+            entries.append(entry)
+        return entries
     return {"classes": collect((OWL.Class, RDFS.Class)), "properties": collect((RDF.Property, OWL.ObjectProperty, OWL.DatatypeProperty))}
 
 
@@ -42,13 +54,7 @@ def query_endpoint(graph, query):
 
 def explore(graph, fields):
     mode = fields["action"]
-    if mode == "sample":
-        if fields.get("classIri"):
-            cls = iri(fields["classIri"], fields.get("prefixes", {}))
-            query = f"SELECT DISTINCT ?property (isLiteral(?value) AS ?literal) WHERE {{ {{ SELECT ?s WHERE {{ ?s a <{cls}> }} LIMIT 12 }} ?s ?property ?value }} LIMIT 50"
-        else:
-            query = "SELECT DISTINCT ?class WHERE { { SELECT ?class WHERE { ?s a ?class FILTER(isIRI(?class)) } LIMIT 200 } } LIMIT 50"
-    elif mode == "preview":
+    if mode == "preview":
         prefixes = fields.get("prefixes", {})
         cls = iri(fields["classIri"], prefixes)
         path = path_values(fields["path"], prefixes)[3]

@@ -25,6 +25,8 @@
   }
   function changed() {
     dirty = true;
+    $("output-review").hidden=true;
+    $("allow-replacement").checked=false;
     $("save-state").textContent = "Unsaved changes";
     $("save-profile").disabled = Boolean(state.readonly);
   }
@@ -342,7 +344,7 @@
       fields.append(row);
       if (p.id===fieldId) fields.append(renderField(p));
     });
-    box.append(fields, group(button("Sample this class", () => discover("sample",true)), button("Remove class", () => {
+    box.append(fields, group(button("Remove class", () => {
       if(properties().some(p => p.target === c.id || (p.source !== "*" && sourceIds(p).includes(c.id)))) {
         notice("Remove or reassign the fields that use this class first.", true); return;
       }
@@ -379,21 +381,14 @@
     });
     if(matches.length>100) box.append(el("p","Filter to see more matches.","hint"));
   }
-  async function discover(action, selected=false) {
+  async function discover() {
     const serial=++discoveryRequest;
     try {
-      const result=await request(action,selected?{classIri:current().iri,prefixes:profile.prefixes}:{});
+      const result=await request("ontology",{});
       if(serial!==discoveryRequest) return;
-      if(action==="ontology") terms=result;
-      else {
-        const unique=new Map();
-        result.rows.forEach(row=>{const binding=selected?row.property:row.class;
-          if(binding?.type==="uri") unique.set(binding.value,{iri:binding.value,label:"",kind:row.literal?.value==="true"?"literal":"iri"});});
-        terms={classes:selected?[]:[...unique.values()],properties:selected?[...unique.values()]:[]};
-      }
-      $("term-kind").value=selected || !terms.classes.length ? "properties":"classes";
-      $("term-source").textContent=(action==="ontology"?"Ontology declarations":"Endpoint sample")+
-        " · "+terms.classes.length+" classes · "+terms.properties.length+" properties. Click or drag to add.";
+      terms=result;
+      $("term-kind").value=terms.classes.length ? "classes":"properties";
+      $("term-source").textContent="Ontology declarations · "+terms.classes.length+" classes · "+terms.properties.length+" properties. Click or drag to add.";
       renderTerms();
     } catch(e) { if (serial===discoveryRequest) notice(e.message,true); }
   }
@@ -403,8 +398,7 @@
   }
   drop($("class-list"), item=>{if(item.type==="suggested-class") addClass(item.value);});
   $("new-class").onclick=()=>addClass();
-  $("ontology").onclick=()=>discover("ontology");
-  $("sample").onclick=()=>discover("sample");
+  $("ontology").onclick=discover;
   $("find-term").oninput=renderTerms; $("term-kind").onchange=renderTerms;
   $("run-query").onclick=()=>run("query",{query:$("query").value});
   $("advanced").append(control("Profile title",profile.title,v=>{profile.title=v;}),
@@ -420,7 +414,17 @@
     if(invalid) {invalid.reportValidity();return;}
     $("designer").inert=true;
     try {
-      const result=await request("save",{profile});
+      const replaceDivergent = !$("output-review").hidden && $("allow-replacement").checked;
+      if (!replaceDivergent) {
+        const review=await request("review",{profile});
+        if (review.files.some(file=>file.divergent)) {
+          showGraphOutputReview(review);
+          notice("Review the files and confirm replacement before saving.");
+          return;
+        }
+      }
+      const result=await request("save",{profile,replaceDivergent});
+      $("output-review").hidden=true;
       state.revision=result.revision;dirty=false; $("save-profile").disabled=true;
       $("save-state").textContent="Saved in the local package"; notice("Saved profile.yml, assistant-schema.json and sparnatural.ttl.");
     } catch(e) {notice(e.message,true);} finally {$("designer").inert=false;}

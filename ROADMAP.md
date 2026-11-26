@@ -4,7 +4,7 @@
 
 ## Current work package — edit one package and import configurations
 
-**Implementation in progress. Steps 1 and 2 are accepted. Step 3 is ready for review.** The desktop app opens one package for offline editing and imports selected graph, model and broker configurations into it. Authors can read the instructions and rules a graph inherits and save an override for that graph.
+**Implementation in progress. Steps 1–3 are accepted. Step 4 is ready for review.** The desktop app opens one package for offline editing and imports selected graph, model and broker configurations into it. Authors can read inherited graph instructions, save graph-specific overrides and use competency questions to edit and review connections.
 
 | User action | What opens | Where changes go |
 | --- | --- | --- |
@@ -40,6 +40,8 @@ The [authoring design and configuration inventory](GRAPH-PROFILE-AUTHORING.md) d
 **Step 2 verification.** The local desktop checks import a graph from a folder into a model package, then a worker and routed broker from a ZIP into that mixed package. After the sources are removed, the graph files and broker prompt remain usable. The checks cover cancellation, changed source content after preview, a conflicting file, a missing query template, rollback on failed configuration validation and local-only management access. The destination manifest and defaults survive. Neither a source key file nor an inline provider key is copied. Additional offline imports exercised the Culture Portal, RISM, GeMeA, FactGrid and LODEON broker packages in temporary destinations. The native macOS arm64 build passed all 18 checks and its extracted archive passed first launch, local setup, restart and provider invocation.
 
 **Step 3 verification.** An offline desktop check follows a package rule to its inherited Core prompt, edits it, reopens the saved registration and confirms that a second graph keeps the original. A shared rule registry can be customized for one graph while retaining its relative references, chain and limits. The checks distinguish a file-only override from its Core registration and identify missing dependencies. Core assembled a temporary two-graph package with both a prompt and a rule override and loaded the saved rule through its normal follow-up loader. The offline reader also resolved the Culture Portal, RISM and NFDI4Culture Datastories packages, including the latter’s 13 referenced query templates. All 20 desktop checks passed. The extracted macOS arm64 app read its bundled instructions and rules on restart in an isolated user folder and completed its provider check.
+
+**Step 4 verification.** The desktop app saves an endpoint offline. Authors can keep a working question on screen, save it to the graph’s Markdown portfolio and independently review the effects of a connection on its source, Assistant schema and visual query builder. The Core parser read back edited suggestion, benchmark and reference settings. Checks covered a shared portfolio, stale edits, preservation of unrelated sections and explicit replacement of an independently edited Turtle file. All 20 desktop checks passed. Chromium exercised drag-and-drop, keyboard selection, a narrow viewport, save and reopen. Temporary package copies offered all 51 questions and 70 connections from NFDI4Culture Data Stories and all 9 questions and 30 connections from RISM. Both produced a review from an edited connection without querying an endpoint. The macOS arm64 archive passed its native launch and restart checks. The two-minute first-use target remains for human review.
 
 ## Personal model delegation — release scope and delivery record
 
@@ -633,7 +635,7 @@ The desktop already creates, edits and removes graphs in the local package, sele
 
 #### Curated profile authoring
 
-The existing local designer edits the curated profile source and generates its derived files. The graph connection can be saved alone. A separately saved curated profile supports hand entry, ontology declarations, bounded endpoint samples, path previews and read-only queries. Its class and field controls cover translated labels, multiple source classes, recursive paths, search datasources and widget/constraint settings. Saving a new curated graph registers both outputs. A stale tab must reopen before saving.
+The existing local designer edits the curated profile source and generates its derived files. The graph connection can be saved alone. A separately saved curated profile supports hand entry, ontology declarations, path previews and read-only queries. Its class and field controls cover translated labels, multiple source classes, recursive paths, search datasources and widget/constraint settings. Saving a new curated graph registers both outputs. A stale tab must reopen before saving.
 
 The inventory covered 11 profile sources with 183 class entries and 466 property entries, 11 Assistant schemas and 10 existing Sparnatural files. It included AGATE, Culture Portal, DBM, GeMeA, KVKG, Mendelssohn, MIMO, N4O, R2DDR2, RISM and NFDI4Culture Data Stories. The MIMO graph ID differs from its folder name. Culture Portal originally supplied only an Assistant schema. Its new Turtle stays available in the package without enabling the visual builder. FactGrid uses its own `model.json` generator for additional artifacts and remains independently maintained.
 
@@ -641,9 +643,9 @@ Comparing generated artifacts with the shipped files reproduces the Assistant da
 
 Verification on disposable package copies covered opening, editing, saving and reopening all 11 YAML sources. Compiling each saved YAML on its own reproduced its Assistant JSON and an isomorphic RDF graph. The ordinary Core registry assembler accepted both an endpoint-only package and its curated counterpart. The 14 desktop checks passed. Chromium exercised ontology drag-and-drop, an explicit target-class connection, a live preview against a local test endpoint, save and reload, and a narrow viewport. The macOS arm64 test build also passed the designer workflow from the extracted app.
 
-#### Automatic graph canvas
+#### Earlier automatic graph canvas (superseded by Step 4)
 
-The local entry point is an endpoint address and **Create graph**. The app samples up to 400 type statements, inspects up to eight example records and looks up labels and target types for a bounded list of IRIs. Only observed relationships are proposed. New graph registration and both derived artifacts are saved together. Existing curated vocabularies open on the same canvas. Additional discoveries enter the tray for explicit inclusion. The detail editor remains available under **More options**. The local HTTPS client verifies certificates using its default trust roots plus the packaged CA bundle.
+The earlier canvas generated cards from a bounded endpoint sample. Step 4 replaces that entry point with offline graph creation and author-selected questions and connections. Explicit endpoint tests still use the HTTPS client’s default trust roots and packaged CA bundle.
 
 The GND endpoint reproduced a certificate-chain failure with the previous desktop Python transport. Chromium on the updated local service verified creating and saving this graph from its URL, moving cards, connecting a field by dragging, saving and reopening, tray drag and a narrow viewport. The regular Core assembler accepted the resulting package.
 
