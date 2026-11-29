@@ -1,6 +1,6 @@
 # Describing a graph for the Assistant
 
-**Approved graph interaction design.** A researcher should be able to choose a real question and describe one useful connection within two minutes. This editor works in the package already open in LODEON Customizer. The [package roadmap](ROADMAP.md#implementation-and-review) specifies the implementation order for models, brokers and graphs.
+**Earlier authoring design and resource inventory.** This document records the graph data, workflows and Core contracts reviewed during design. Its screen names and prompt-registry examples reflect that earlier checkout. Use the [accepted interactive reference](ROADMAP.md#binding-design-reference) for the final UI and the [current implementation sequence](ROADMAP.md#implementation-and-review) for delivery against the current Core. The first-use goal is to describe one useful connection within two minutes in the open package.
 
 ## Open one package
 
