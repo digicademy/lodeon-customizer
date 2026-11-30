@@ -1,98 +1,118 @@
-"""Local-only source selection, review and confirmation for package imports."""
+"""Local-only three-step import from a read-only folder or ZIP into the open package."""
 
 from html import escape
+from pathlib import Path
 from urllib.parse import parse_qs
 
 import yaml
 from resolver.errors import ConfigResolverError
 from ruamel.yaml.error import YAMLError
 
-from .configuration import ConfigError, config_revision, package_settings, read_manifest, resource_paths
-from .desktop import layout, notice_html, page, send_html
+from .configuration import ConfigError, config_revision, package_settings, resource_paths
+from .desktop import layout, notice_html, page, redirect, send_html
 from .folders import pick_folder
-from .form_fields import form_field
+from .form_fields import workspace_field
 from .import_source import local_path, open_source, resource_name
 from .model_form import FormError
 from .package_import import REGISTRIES, choices, make_plan
+from .workspace_ui import AREAS, area_icon, lead, workspace_footer
+
+
+STEPS = ("Choose source", "Select definitions", "Review import")
 
 
 def hidden(name, value):
     return f'<input type="hidden" name="{name}" value="{escape(value, quote=True)}">'
 
 
-def source_form():
-    field = form_field("source", "Package folder or ZIP path", "Choose a source below or enter its absolute path.")
-    return (f'{field}<footer><button class="ld-button" name="action" value="folder">Choose folder…</button>'
-            '<button class="ld-button" name="action" value="zip">Choose ZIP…</button>'
-            '<button class="ld-button" name="action" value="open">Open source</button></footer>')
+def path_bar(source, entries, root):
+    def item(caption, label, detail=""):
+        return (f'<div><small>{caption}</small><b title="{escape(detail or label, quote=True)}">'
+                f'{escape(label)}</b></div>')
+
+    parts = [item("Read from", Path(source).name or source, source) if source else item("Read from", "Choose a ZIP or folder"),
+             item("Copy", ", ".join(entries) or "Choose definitions"), item("Save in", root.name or str(root), str(root))]
+    return '<div class="import-path">' + '<span aria-hidden="true">→</span>'.join(parts) + '</div>'
 
 
-def selection_form(source, area, options, selected, include_runtime):
+def steps_bar(current):
+    steps = [f'<b aria-current="step">{n} {title}</b>' if n == current else f'<span>{n} {title}</span>'
+             for n, title in enumerate(STEPS, 1)]
+    return '<div class="import-steps" aria-label="Import progress">' + '<i aria-hidden="true">›</i>'.join(steps) + '</div>'
+
+
+def choose_source(source, kind):
+    tiles = []
+    for action, name, icon, description in (("zip", "ZIP archive", "files", "Choose a packaged, published copy."),
+                                            ("folder", "Source folder", "folder", "Read a package that is already unpacked.")):
+        selected = action == kind
+        mark = '<span aria-hidden="true">✓</span>' if selected else ""
+        tiles.append(f'<button type="submit" class="ui-tile home-tile" name="action" value="{action}" '
+                     f'form="browse-source" aria-pressed="{str(selected).lower()}">'
+                     f'<span class="tile-top">{area_icon(icon)}{mark}</span><span class="tile-heading">{name}</span>'
+                     f'<span class="tile-description">{description}</span></button>')
+    return ('<h2 class="import-section">Read from</h2><p class="small">Choose a source or enter its path below.</p>'
+            '<div class="home-tiles import-source-tiles" role="group" aria-label="Import source">' + "".join(tiles) + '</div>'
+            + workspace_field("source", "Package path", source, "Enter the full path to a local package folder or ZIP.", required=True))
+
+
+def select_definitions(source, area, options, selected, include_runtime):
+    result = [f'<h2 class="import-section">Available in {escape(source.manifest.package_id)}</h2>']
+    for token, label in options.items():
+        checked = " checked" if token in selected else ""
+        result.append(f'<label class="checkline"><input type="checkbox" name="entry" value="{escape(token)}"{checked}>'
+                      f'{escape(label)}</label>')
     if not options:
-        raise FormError(f"This source has no {('knowledge graphs' if area == 'graphs' else 'models or brokers')} to import.")
-    fields = "".join(f'<label class="check"><input type="checkbox" name="entry" value="{escape(token)}"'
-                     f'{" checked" if token in selected else ""}>{escape(label)}</label>' for token, label in options.items())
-    scope = ""
-    if area == "graphs":
+        result.append('<p>This package contains no knowledge graphs.</p>' if area == "graphs"
+                      else '<p>This package contains no model or broker definitions.</p>')
+    if options and area == "graphs":
         defaults = package_settings(resource_paths()[0])["assistant"]
-        if any(source.contains(resource_name(source.config.get("assistant", {}).get(key, defaults[key]), (".yml", ".yaml"))) for key in REGISTRIES):
-            scope = form_field("runtime", "Include source package-wide prompts and rules",
-                "These registries also apply to other graphs in the destination. Leave clear to use its current defaults.",
-                kind="checkbox", attrs="checked" if include_runtime else "")
-    return (f'<fieldset><legend>Select configurations</legend>{fields}</fieldset>{scope}'
-            '<footer><button class="ld-button" name="action" value="review">Review import</button></footer>')
+        if any(source.contains(resource_name(source.config.get("assistant", {}).get(key, defaults[key]),
+                                             (".yml", ".yaml"))) for key in REGISTRIES):
+            result.append('<label class="checkline"><input type="checkbox" name="runtime"'
+                          + (" checked" if include_runtime else "")
+                          + '>Include source package-wide prompt and rule registries, if supplied</label>'
+                            '<p class="small">Shared registry edits can affect other graphs. Their scope appears in the review.</p>')
+    return "".join(result)
 
 
-def review_form(plan, selected, include_runtime):
-    def listing(title, items, *, fold=False):
-        items = list(items)
-        if not items:
-            return ""
-        rows = "".join(f'<li class="model-title">{escape(item)}</li>' for item in items)
-        if fold:
-            return f'<details class="disclosure"><summary>{title} ({len(items)})</summary><ul>{rows}</ul></details>'
-        return f'<section><h2>{title}</h2><ul>{rows}</ul></section>'
+def review(plan):
+    files = []
+    for path, (old, new) in sorted(plan.files.items()):
+        status = "" if old is None else "Already in this package" if old == new else "Shared registration will change"
+        files.append(f'<div><code>{escape(path)}</code> <small>{status}</small></div>')
+    existing = sum(old is not None for old, _ in plan.files.values())
+    definitions = "".join(f'<div class="snug"><code>{escape(".".join(path))}</code></div>' for path in plan.entries)
+    notes = "".join(f'<p class="small snug">{escape(note)}</p>' for note in plan.notes)
+    scope = ('<label class="checkline"><input type="checkbox" name="approveScope" required>'
+             'I have reviewed the changes to shared package resources.</label>' if plan.shared_scope else "")
+    return (f'{hidden("stamp", plan.stamp())}<p>{len(files)} associated files · {existing} paths already in this package</p>'
+            f'<div class="import-definitions"><b>Definitions in config.yml</b>{definitions}</div>'
+            f'<details class="import-files"><summary>Associated files ({len(files)})</summary>'
+            f'<div>{"".join(files) or "<p class=small>No additional files.</p>"}</div></details>{notes}{scope}')
 
-    fields = hidden("stamp", plan.stamp()) + "".join(hidden("entry", token) for token in selected)
-    if include_runtime:
-        fields += hidden("runtime", "on")
-    names = {"modelProfiles": "Model", "modelBrokers": "Broker", "knowledgeGraph": "Knowledge graph",
-             "sparql": "Visual query builder", "graphExplorer": "Graph Explorer settings"}
-    definitions = []
-    for path, entry in plan.entries.items():
-        kind = names[path[0] if path[0] == "knowledgeGraph" else path[1]]
-        label = entry.get("label")
-        definitions.append(f"{kind} · {label} ({path[-1]})" if label else f"{kind} · {path[-1]}")
-    content = listing("Definitions to add", definitions)
-    for title, predicate in (("Files to add", lambda old, new: old is None),
-                             ("Files to reuse", lambda old, new: old == new),
-                             ("Registries to update", lambda old, new: old is not None and old != new)):
-        content += listing(title, (name for name, change in sorted(plan.files.items()) if predicate(*change)), fold=True)
-    content += listing("Dependencies and settings", plan.notes)
-    if plan.shared_scope:
-        content += form_field("approveScope", "Allow the listed changes to shared package resources",
-                              "Other configurations using these files or registrations will see the changes too.", kind="checkbox", attrs="required")
-    return (fields + '<div class="model-sections">' + content + '</div><footer><button class="ld-button" name="action" value="apply">Import into this package</button>'
-            '<button class="ld-button" name="action" value="select" formnovalidate>Change selection</button></footer>')
+
+def read_fields(handler):
+    if handler.command != "POST":
+        return {}
+    if handler.headers.get_all("Origin") != ["http://" + handler.headers["Host"]]:
+        raise ValueError("denied")
+    sizes = handler.headers.get_all("Content-Length", [])
+    if ("Transfer-Encoding" in handler.headers or len(sizes) != 1 or not sizes[0].isdecimal()
+            or not 0 < int(sizes[0]) <= 65536 or handler.headers.get_content_type() != "application/x-www-form-urlencoded"):
+        raise ValueError("invalid_request")
+    fields = parse_qs(handler.rfile.read(int(sizes[0])).decode(), keep_blank_values=True, strict_parsing=True)
+    if (set(fields) - {"source", "action", "revision", "entry", "runtime", "approveScope", "stamp"}
+            or any(len(values) != 1 for key, values in fields.items() if key != "entry")):
+        raise ValueError("invalid_request")
+    return fields
 
 
 def handle_import(handler):
     server = handler.server
     area = handler.path.rsplit("/", 1)[1]
-    back = "/" + area
-    title = "Import graph" if area == "graphs" else "Import model configuration"
-    fields = {}
-    if handler.command == "POST":
-        if handler.headers.get_all("Origin") != ["http://" + handler.headers["Host"]]:
-            raise ValueError("denied")
-        sizes = handler.headers.get_all("Content-Length", [])
-        if ("Transfer-Encoding" in handler.headers or len(sizes) != 1 or not sizes[0].isdecimal()
-                or not 0 < int(sizes[0]) <= 65536 or handler.headers.get_content_type() != "application/x-www-form-urlencoded"):
-            raise ValueError("invalid_request")
-        fields = parse_qs(handler.rfile.read(int(sizes[0])).decode(), keep_blank_values=True, strict_parsing=True)
-        if (set(fields) - {"source", "action", "revision", "entry", "runtime", "approveScope", "stamp"}
-                or any(len(values) != 1 for key, values in fields.items() if key != "entry")):
-            raise ValueError("invalid_request")
+    title = "Import a knowledge graph" if area == "graphs" else "Import models and brokers"
+    fields = read_fields(handler)
 
     def value(name):
         return fields.get(name, [""])[0]
@@ -101,61 +121,96 @@ def handle_import(handler):
         if server.folder_warning:
             return page(handler, status=409)
         root, identity = server.data, server.identity
+        instance_models = server.grants.visible_models()
 
-    body, notice, code = source_form(), "", 200
-    source_label, revision, destination = "", "", str(root)
+    step, code = 1, 200
+    source_path, action = value("source"), value("action")
+    selected = sorted(set(fields.get("entry", [])))
+    include_runtime = value("runtime") == "on"
+    labels, body, notice, revision, kind = [], "", "", "", ""
+    can_continue = True
     try:
         config = local_path(root, "config.yml")
         revision = config_revision(config, config.read_bytes())
-        manifest = read_manifest(local_path(root, "lodeon.package.yml"))
-        destination = f"{manifest.package_id} · {root}"
-        if handler.command == "POST":
-            if value("revision") != revision:
-                raise ConfigError("config_changed")
-            action = value("action")
-            if action not in {"open", "folder", "zip", "select", "review", "apply"}:
-                raise FormError("Choose an import action.")
-            source_path = pick_folder(archive=action == "zip") if action in {"folder", "zip"} else value("source")
-            if source_path or action not in {"folder", "zip"}:
-                with open_source(source_path, root) as source:
-                    source_label = f"{source.manifest.package_id} · {source.path}"
-                    keep = hidden("source", str(source.path))
-                    selected = sorted(set(fields.get("entry", [])))
-                    options = choices(source.config, area)
-                    if not selected and len(options) == 1 and action in {"open", "folder", "zip"}:
-                        selected = list(options)
-                        action = "review"
-                    include_runtime = value("runtime") == "on"
-                    body = keep + selection_form(source, area, options, selected, include_runtime)
-                    if action in {"review", "apply"}:
-                        plan = make_plan(source, root, area, selected, include_runtime=include_runtime)
-                        if action == "apply":
-                            with server.settings_lock:
-                                if server.data != root or plan.stamp() != value("stamp"):
-                                    raise ConfigError("config_changed")
-                                if plan.shared_scope and value("approveScope") != "on":
-                                    raise FormError("Confirm the shared resource changes before importing.")
-                                models = plan.apply(identity)
-                                if area == "models" or plan.shared_scope:
-                                    server.set_models(models)
-                                return page(handler, f"Imported into {manifest.package_id}.", area=area)
-                        body = keep + review_form(plan, selected, include_runtime)
+        if handler.command == "POST" and value("revision") != revision:
+            raise ConfigError("config_changed")
+        if action in {"zip", "folder"}:
+            picked = pick_folder(archive=action == "zip")
+            source_path = picked or source_path
+            if picked:
+                kind = action
+        elif action in {"open", "select", "review", "apply"}:
+            with open_source(source_path, root) as source:
+                source_path = str(source.path)
+                options = choices(source.config, area)
+                labels = [options[key].split(" · ", 1)[-1] for key in selected if key in options]
+                step = 2
+                body = select_definitions(source, area, options, selected, include_runtime)
+                can_continue = bool(options)
+                if action in {"review", "apply"} and selected:
+                    step = 3
+                    body = '<h2 class="import-section">Review before copying</h2>'
+                    can_continue = False
+                    plan = make_plan(source, root, area, selected, include_runtime=include_runtime,
+                                     instance_models=instance_models)
+                    if action == "apply":
+                        with server.settings_lock:
+                            if server.data != root or plan.stamp() != value("stamp"):
+                                raise ConfigError("config_changed")
+                            body += review(plan)
+                            can_continue = True
+                            if plan.shared_scope and value("approveScope") != "on":
+                                raise FormError("Confirm the shared resource changes before importing.")
+                            models = plan.apply(identity)
+                            if area != "graphs" or plan.shared_scope:
+                                server.set_models(models)
+                            return redirect(handler, f"/{area}?imported")
+                    body += review(plan)
+                    can_continue = True
+                elif action in {"review", "apply"}:
+                    raise FormError("Choose at least one of the listed definitions.")
+        elif handler.command == "POST" and action != "source":
+            raise FormError("Choose an import action.")
     except FormError as error:
         notice, code = str(error), 400
     except ConfigError as error:
-        stale = str(error) == "config_changed"
-        notice = ("The package or selected source has changed. Review the import again." if stale else
-                  "Check the package configuration and its local settings.")
-        code = 409 if stale else 400
+        if str(error) == "config_changed":
+            notice, code = "The package or selected source has changed. Review the import again.", 409
+        elif str(error) == "folder_picker_unavailable":
+            notice, code = "Enter the full path to the source in Package path.", 400
+        else:
+            notice, code = "Check the package configuration and its local settings.", 400
     except (ConfigResolverError, OSError, KeyError, TypeError, ValueError, AttributeError, RecursionError, yaml.YAMLError, YAMLError):
         notice, code = "Cannot import this package. Check its manifest, selected definitions and referenced files.", 400
+
+    carry = hidden("revision", revision)
+    footer = f'<a class="ld-button" href="/{area}">Cancel</a>'
+    if step == 1:
+        if source_path and not kind:
+            kind = "zip" if source_path.lower().endswith(".zip") else "folder"
+        body = choose_source(source_path, kind)
+        browse_form = f'<form id="browse-source" method="post" hidden>{carry}{hidden("source", source_path)}</form>'
+    else:
+        browse_form = ""
+        carry += hidden("source", source_path)
+        if step == 3:
+            carry += "".join(hidden("entry", key) for key in selected)
+            if include_runtime:
+                carry += hidden("runtime", "on")
+        back_action = "source" if step == 2 else "select"
+        footer += (f'<button class="ld-button" form="package-import" name="action" value="{back_action}" '
+                   'formnovalidate>Back</button>')
+    next_label = ("Select definitions", "Review import", f"Import into {root.name or str(root)}")[step - 1]
+    next_action = ("open", "review", "apply")[step - 1]
+    footer += (f'<button class="kg-primary" form="package-import" name="action" value="{next_action}"'
+               f'{"" if can_continue else " disabled"}>{escape(next_label)}</button>')
     with server.settings_lock:
         if server.data != root:
             return page(handler, "The active package changed. Start the import again.", 409)
-        source_info = f'<p>Source <strong>{escape(source_label)}</strong></p>' if source_label else ""
-        content = (f'<header class="page-title"><h1>{title}</h1><p>Destination <strong>{escape(destination)}</strong></p>'
-                   f'{source_info}</header>{notice_html(notice, code)}'
-                   f'<form class="panel profile-editor" method="post">{hidden("revision", revision)}{body}'
-                   f'<footer><a href="{back}">Cancel</a></footer></form>')
-        return send_html(handler, layout(content, server=server, area=area, title=title,
-                                         crumbs=(("Knowledge Graphs" if area == "graphs" else "Models", back),)), code)
+        content = (lead(title, "Copy selected definitions into your open package. The source stays in its original folder.")
+                   + path_bar(source_path, labels, root) + steps_bar(step) + browse_form
+                   + f'<form class="package-import" id="package-import" method="post">{carry}{body}{notice_html(notice, code)}</form>')
+        label, back = AREAS[area]
+        folder = " / ".join(part for part in (root.parent.name, root.name) if part) or root.anchor
+        return send_html(handler, layout(content, server=server, area=area, title=title, crumbs=((label, back),),
+                                         footer=workspace_footer(f"Destination · {folder}", footer)), code)

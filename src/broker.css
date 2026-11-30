@@ -1,0 +1,71 @@
+/* Broker authoring: choose members once and place them in visible roles. */
+.broker-identity .fieldline {margin:.25rem 0 .75rem}
+.broker-identity textarea {min-height:3.25rem;height:3.25rem}
+.broker-step {margin-top:1.05rem;border:1px solid var(--lodeon-border);background:var(--lodeon-panel)}
+.broker-step-title {
+  display:flex;align-items:center;justify-content:space-between;gap:.65rem;
+  padding:.65rem 1rem;border-bottom:1px solid var(--lodeon-border);
+  background:var(--lodeon-surface);
+}
+.kg-page .broker-step-title h3 {font-size:1.08rem;margin:0}
+.broker-step-title .stephead span {border-color:var(--lodeon-accent);font-variant-numeric:tabular-nums}
+.broker-guidance {margin:.75rem 1rem;font-size:.9rem;color:var(--lodeon-muted)}
+.broker-guidance strong {color:var(--lodeon-text)}
+.broker-member-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem;margin:.75rem 1rem 1rem}
+.member-card {padding:.75rem .85rem;border:1px solid var(--lodeon-border);background:var(--lodeon-panel);min-width:0}
+.member-card[data-selected=true] {background:var(--ui-box-body)}
+.kg-page .member-choice {display:inline-flex;align-items:center;gap:.5rem;cursor:pointer;line-height:1.35}
+.kg-page .member-choice > input[type=checkbox] {display:block;flex:0 0 1rem;width:1rem;height:1rem;min-height:0;margin:0}
+.member-card > small {display:block;margin:.1rem 0 .55rem 1.5rem;font-size:.77rem;color:var(--lodeon-muted)}
+.member-hint .fieldline,.broker-instruction .fieldline {margin:0}
+.member-hint .fl label {font-weight:500}
+.broker-pool {display:flex;align-items:center;flex-wrap:wrap;gap:.55rem 1rem;border:1px solid var(--lodeon-border);background:var(--ui-box-body);padding:.65rem 1rem}
+.pool-caption,.pool-chips,.placed-list,.placed-chip {display:flex;align-items:center;gap:.45rem}
+.pool-caption {font-size:.9rem}
+.kg-page .pool-tip {margin-inline-start:auto;font-size:.8rem;color:var(--lodeon-muted)}
+.pool-chips,.placed-list {flex-wrap:wrap}
+.pool-chips .token {background:transparent;padding:.35rem .6rem}
+.broker-slot {scroll-margin-block:9rem 6rem;min-width:0;padding:.45rem .7rem .55rem;border:1px dashed var(--ui-control-edge);background:var(--ui-box-body)}
+.broker-slot.over,.broker-pool.over {border-color:var(--lodeon-accent);outline:2px solid var(--lodeon-focus);background:var(--lodeon-surface)}
+.broker-slot:has(.placed-list) {border-style:solid}
+.broker-step > .broker-slot {margin:.5rem 1rem .9rem}
+.broker-slot .slot-target {display:flex;align-items:flex-start;flex-direction:column;gap:.15rem;text-align:start;width:100%;font-size:.85rem}
+.broker-slot .slot-target span {font-size:.8rem;color:var(--lodeon-muted)}
+.placed-list {margin-top:.35rem}
+.placed-chip {max-width:100%;gap:0;border:1px solid var(--lodeon-border);background:transparent;font-size:.81rem}
+.placed-name {min-width:0;cursor:grab;padding:.22rem .45rem;overflow-wrap:anywhere;text-align:left}
+.placed-name::before {content:'⠿';margin-right:.3rem;color:var(--lodeon-muted)}
+.placed-name.chosen,.pool-chips .chosen {outline:1px solid var(--lodeon-accent);color:var(--ui-accent-text)}
+
+.placed-remove:hover,.broker-slot .slot-target:hover strong {color:var(--ui-accent-text)}
+.fallback-number {font-variant-numeric:tabular-nums;margin-right:.3rem}
+.broker-instruction {margin:.75rem 1rem 1rem}
+.broker-instruction textarea {min-height:4rem;height:4rem}
+.broker-instruction p {margin-top:.3rem}
+.broker-task-group {margin:.95rem 1rem 1rem}
+.kg-page .broker-task-group > h3 {margin:0 0 .5rem;font-size:.93rem;font-weight:700}
+.broker-task-grid {display:grid;gap:.65rem}
+.broker-task {
+  display:grid;grid-template-columns:minmax(12rem,.84fr) minmax(0,2fr);
+  align-items:stretch;gap:1rem;border:1px solid var(--lodeon-border);background:var(--ui-box-body);padding:.75rem;
+  scroll-margin-top:9rem;
+}
+.task-heading {display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:.45rem;min-width:0}
+.broker-task .task-heading h4 {margin:0;font-size:1rem;font-weight:700}
+.kg-page .task-heading p {margin:0;font-size:.8rem;color:var(--lodeon-muted)}
+.broker-strategies {display:inline-flex}
+.broker-strategies button {padding:.18rem .65rem;font-size:.8rem;line-height:1.5}
+.broker-strategies button[aria-pressed=true] {font-weight:700}
+.task-slots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+@media(min-width:48.01rem){.broker-pool {position:sticky;top:4.125rem;z-index:2}}
+@media(max-width:60rem){.broker-task {grid-template-columns:minmax(0,1fr);gap:.65rem}.task-heading {flex-direction:row;align-items:center}}
+@media(max-width:37rem){.task-slots {grid-template-columns:minmax(0,1fr)}.broker-pool,.broker-step-title {padding:.65rem .75rem}.broker-task-group,.broker-member-grid,.broker-guidance,.broker-instruction,.broker-step > .broker-slot {margin-inline:.75rem}}
+.broker-step-title .stephead {display:flex;align-items:center;gap:.55rem;font-weight:700}
+.broker-step-title .stephead span {display:inline-grid;place-items:center;border:1px solid var(--lodeon-accent);border-radius:50%;font-size:.75rem;min-width:1.4rem;height:1.4rem;background:var(--lodeon-panel)}
+.broker-default {display:flex;align-items:center;gap:.5rem;font-size:.86rem}
+.member-card .member-hint {margin:0}
+.pool-chips .token {display:inline-flex;align-items:center;gap:.55rem;cursor:grab;border:1px solid var(--lodeon-border);font-size:.83rem}
+.pool-chips .token::before {content:"⠿";color:var(--lodeon-muted)}
+.pool-chips .token:hover {border-color:var(--lodeon-accent)}
+.broker-slot .placed-chip {padding-inline-end:.12rem;column-gap:.25rem}
+.broker-instruction .fieldline + .fieldline {margin-top:.65rem}

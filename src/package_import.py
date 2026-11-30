@@ -238,7 +238,7 @@ def add_prompt_registrations(plan, name, entries):
     plan.notes.append("The destination prompt registry uses " + ", ".join(sorted(entries)) + ".")
 
 
-def make_plan(source, root, area, selected, *, include_runtime=False):
+def make_plan(source, root, area, selected, *, include_runtime=False, instance_models=()):
     available = choices(source.config, area)
     if not selected or set(selected) - available.keys():
         raise FormError("Choose at least one of the listed definitions.")
@@ -281,6 +281,8 @@ def make_plan(source, root, area, selected, *, include_runtime=False):
                     usage = "already in the destination"
                 elif f"model/{member}" in selected:
                     usage = "included in this import"
+                elif member in instance_models:
+                    usage = "available from the connected instance"
                 elif member in models:
                     usage = "available in the source; select this model too or supply it through the instance"
                 else:

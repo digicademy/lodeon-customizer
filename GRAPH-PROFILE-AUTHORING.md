@@ -4,7 +4,7 @@
 
 ## Open one package
 
-The start page owns **Local package → Choose folder…**. Selecting a package opens its manifest, root `config.yml` and all its package files, including files without a dedicated form. **Models** displays the model profiles and brokers it defines. **Knowledge Graphs** displays its graph profiles. Both areas work against the same root. Package authors can inspect additional resources and preserve settings belonging to other package features. A partial package may reference a model, tool or resource supplied by another package during assembly. Show that dependency where it is used.
+The start page owns **Home → Choose folder…**. Selecting a package opens its manifest, root `config.yml` and all its package files, including files without a dedicated form. **Models**, **Brokers** and **Knowledge Graphs** each display their definitions from the same package. Package authors can inspect additional resources and preserve settings belonging to other package features. A partial package may reference a model, tool or resource supplied by another package during assembly. Show that dependency where it is used.
 
 **Reload configuration** rereads the active folder. Choosing another package on the start page changes the root for the entire app. The existing first-launch empty-folder workflow creates a package there. A connected instance can supply its authorized catalog and existing model operations. Hosted graph discovery identifies usable graphs. The sources available for local KG editing come from files the user has opened or explicitly imported. A matching graph ID conveys no instance permission or deployment action.
 
@@ -16,12 +16,11 @@ If the app goes offline, show **Waiting for Customizer**. After the app or brows
 
 ## Import into the open package
 
-In **Knowledge Graphs**, choose **Import graph…**. In **Models**, choose **Import model configuration…**. Both use ordinary LODEON package contents and the same four interactions:
+Choose **Knowledge Graphs → Import graph…**, **Models → Import model configuration…** or **Brokers → Import broker…**. Each entry opens the same three-step import.
 
-1. Choose a local ZIP or source folder. Read it as an import source. The current package path stays visible as the destination.
-2. Select the graph, model or broker to copy. Select the sole suitable entry automatically. Show its associated files and any dependencies on other definitions.
-3. Review the entries and files that would be added to the destination. Keep its manifest, defaults and unrelated configuration. Identify ID and file collisions before writing, including existing files shared with other entries. A conflicting or incomplete import can be cancelled without changing the destination.
-4. **Import into this package** writes the selected configuration in Core YAML and copies the associated files into the open package in one consistent operation. Resolve references relative to their new location. Further edits and reloads use this copy, even after the source disappears. Opening the same folder on the start page would instead select it as the working package.
+1. **Choose source.** Open a local ZIP or source folder. The current package remains visible as the destination.
+2. **Select definitions.** Choose the graphs, models or brokers to copy. A broker’s workers can travel with it. For a graph, decide whether to include any package-wide prompt or rule registrations supplied by the source.
+3. **Review import.** Inspect the definitions, files and dependencies. Shared registrations require confirmation. A conflicting or incomplete selection can be changed or cancelled. Confirm the destination to copy all selected resources together. Further edits use that copy, even after the source moves.
 
 | Selected configuration | What accompanies it |
 | --- | --- |

@@ -45,7 +45,7 @@ body { @apply bg-lodeon-surface; }
   .profile-editor + .profile-editor { @apply mt-4; }
   .profile-editor fieldset { @apply min-w-0; }
   .profile-editor legend { @apply mb-3; }
-  .profile-editor > .task-routing, .profile-editor > details, .profile-editor footer { @apply mt-5 border-t border-lodeon-border pt-4; }
+  .profile-editor > details, .profile-editor footer { @apply mt-5 border-t border-lodeon-border pt-4; }
   .profile-editor footer { @apply gap-4; }
   .profile-editor > fieldset + fieldset { @apply mt-6; }
   .profile-editor details fieldset { @apply mt-4; }
@@ -55,7 +55,7 @@ body { @apply bg-lodeon-surface; }
   .fields + .field, .disclosure[open] > .field, .hint + .fields, .key-entry footer { @apply mt-3; }
   .field-caption { @apply mb-1 flow-root; }
   .field-caption > :is(label,strong) { @apply float-left mr-1.5; }
-  .field-caption label, .field-caption strong, [data-manual] { @apply text-xs leading-6 font-semibold wrap-anywhere; }
+  .field-caption label, .field-caption strong { @apply text-xs leading-6 font-semibold wrap-anywhere; }
   .field-help summary { @apply flex size-6 cursor-pointer list-none items-center justify-center text-lodeon-muted; }
   .field-help summary::-webkit-details-marker { display: none; }
   .field-help[open] summary, .field-help summary:hover { @apply text-lodeon-text; }
@@ -69,27 +69,6 @@ body { @apply bg-lodeon-surface; }
   .feedback.error { @apply border-[var(--lodeon-danger)]; }
   .notice-page { @apply mx-auto mt-12 max-w-2xl p-6; }
   .model-meta { @apply mb-4 text-sm text-lodeon-muted; }
-  .member-row { @apply border border-lodeon-border bg-lodeon-surface px-3 py-2; }
-  .member-row + .member-row { @apply border-t-0; }
-  .member-row .field-caption { @apply mb-0; }
-  .member-hint { @apply my-1 ml-6; }
-  .member-row:has(input[type=checkbox]:not(:checked)) .member-hint { @apply hidden; }
-  .broker-members > .disclosure { @apply mt-3; }
-  .member-palette { @apply sticky top-16 z-10 mt-3 border border-lodeon-border bg-lodeon-panel px-4 py-3; }
-  .route-chips { @apply mt-2 flex flex-wrap items-center gap-1.5 text-xs wrap-anywhere text-lodeon-muted; }
-  .pool-chip, .route-chip { @apply max-w-full cursor-grab wrap-anywhere; }
-  .pool-chip[aria-pressed=true] { @apply border-lodeon-accent text-lodeon-accent; }
-  .profile-editor .task-row { @apply mt-4 border border-lodeon-border px-4 pt-3 pb-4; }
-  .task-row legend { @apply mb-0 px-1.5; }
-  .strategy { @apply max-w-96; }
-  .strategy select { @apply w-auto; }
-  .task-zones { @apply mt-3 grid gap-3 sm:grid-cols-2; }
-  .route-zone { @apply min-h-20 min-w-0 border border-dashed border-lodeon-border bg-lodeon-surface p-2.5; }
-  .zone-heading { @apply flex flex-wrap items-start justify-between gap-1; }
-  .zone-heading > .field-caption { @apply flex-[1_1_7rem]; }
-  .zone-heading button, .pool-chip { @apply min-h-7 px-2 py-1 text-xs; }
-  .route-chip { @apply inline-flex items-center gap-1 border border-lodeon-border bg-lodeon-control py-0.5 pr-1 pl-2 text-lodeon-text; }
-  .route-chip button { @apply min-h-6 min-w-6 justify-center p-0; }
   .drag-over { @apply outline-2 outline-lodeon-accent; }
   [id$="-heading"] { @apply scroll-mt-20; }
   @media (width < 48rem) {
@@ -98,7 +77,6 @@ body { @apply bg-lodeon-surface; }
     .customizer-topbar .ld-utility-actions { @apply col-start-2 row-start-1 justify-self-end; }
     .customizer-topbar .instance-connection { @apply col-start-1 row-start-2; }
     .customizer-topbar .ld-project-actions { @apply col-start-2 row-start-2 justify-self-end; }
-    .member-palette { @apply static; }
     [id$="-heading"] { @apply scroll-mt-2; }
   }
   @media (width < 32rem) {

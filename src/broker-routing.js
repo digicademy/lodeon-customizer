@@ -1,198 +1,212 @@
-// The form inputs remain the source of the worker, candidate and fallback order.
+// The form values are the ordered policy saved to the package.
 (() => {
-  const form = document.querySelector('form[action="/broker"]');
+  const form = document.querySelector("#broker-editor");
+  if (!form) return;
   const pool = form.querySelector("[data-pool]");
-  const memberFields = form.querySelector(".broker-members");
-  const zones = [...form.querySelectorAll(".route-zone")];
+  const zones = [...form.querySelectorAll("[data-zone]")];
+  const checks = [...form.querySelectorAll("[data-model-name]")];
   const status = form.querySelector("[data-routing-status]");
-  let members = new Map();
-  let selected = "";
-  let drag = null;
+  const close = form.querySelector("#broker-remove-icon");
+  const members = new Map();
+  let selected = null;
+  let dragged = null;
 
-  function input(zone) { return zone.querySelector("[data-manual] input"); }
-  function ids(zone) { return input(zone).value.split(",").map(id => id.trim()).filter(Boolean); }
-  function fixed(zone) {
-    return zone.dataset.role === "workers" && zone.closest("[data-task]").querySelector("select").value === "fixed";
+  const zoneOf = el => el.closest("[data-zone]");
+  const values = zone => zone.querySelector("input").value.split(",").map(id => id.trim()).filter(Boolean);
+  const workerSlot = zone => zone.dataset.role === "workers";
+  const fixed = zone => workerSlot(zone) && zone.closest("[data-task]").querySelector('[name$="-strategy"]').value === "fixed";
+  const describe = zone => zone.dataset.zone.replace("-", " ");
+  function notify(text) {
+    status.textContent = text;
+    form.dispatchEvent(new Event("input", {bubbles: true}));
   }
-  function title(zone) {
-    return zone.dataset.role === "fallbacks" ? "Fallbacks" : fixed(zone) ? "Worker" : "Candidates";
+  function chip(id, zone) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = zone ? "placed-name" : "token";
+    button.textContent = members.get(id) || id;
+    button.title = id;
+    button.draggable = true;
+    button.dataset.model = id;
+    button.setAttribute("aria-pressed", "false");
+    return button;
   }
-  function context(zone) { return zone.closest("[data-task]").dataset.task + " " + title(zone).toLowerCase(); }
-  function button(text, label, action) {
-    const element = document.createElement("button");
-    element.type = "button";
-    element.className = "ld-button";
-    element.textContent = text;
-    element.setAttribute("aria-label", label);
-    element.title = label;
-    element.addEventListener("click", action);
-    return element;
-  }
-
-  function renderZone(zone) {
-    const label = title(zone);
-    zone.querySelector("strong").textContent = label;
-    const assign = zone.querySelector("[data-assign]");
-    assign.hidden = false;
-    assign.disabled = !members.has(selected);
-    assign.setAttribute("aria-label", "Assign selected model to " + context(zone));
+  function render(zone, ids) {
+    const placeholder = zone.querySelector(".slot-target span");
+    if (workerSlot(zone)) {
+      zone.querySelector("strong").textContent = fixed(zone) ? "Worker" : "Candidates";
+      placeholder.textContent = fixed(zone) ? "Drop one model" : "Drop candidate models";
+    }
+    placeholder.hidden = ids.length > 0;
     const list = zone.querySelector("[data-assignments]");
     list.replaceChildren();
-    const ordered = ids(zone);
-    for (const [index, id] of ordered.entries()) {
-      const chip = document.createElement("span");
-      chip.className = "route-chip";
-      chip.draggable = true;
-      chip.dataset.model = id;
-      const name = document.createElement("span");
-      name.textContent = members.get(id) || id;
-      name.title = id;
-      chip.append(name);
-      if (index > 0) {
-        chip.append(button("←", "Move " + id + " earlier in " + context(zone), () => {
-          place(id, zone, zone, ordered[index - 1], false);
-          focusAssignment(zone, id);
-        }));
+    list.classList.toggle("placed-list", ids.length > 0);
+    ids.forEach((id, index) => {
+      const holder = document.createElement("span");
+      holder.className = "placed-chip chip";
+      holder.dataset.before = id;
+      const move = chip(id, zone);
+      if (zone.dataset.role === "fallbacks") {
+        const number = document.createElement("span");
+        number.className = "fallback-number";
+        number.textContent = String(index + 1);
+        move.prepend(number);
       }
-      chip.append(button("×", "Remove " + id + " from " + context(zone), () => {
-        remove(zone, id);
-        focusAssignment(zone, ids(zone)[Math.min(index, ids(zone).length - 1)]);
-      }));
-      list.append(chip);
-    }
-    if (!ordered.length) list.textContent = label === "Fallbacks" ? "Drop fallbacks here (optional)" :
-      fixed(zone) ? "Drop one worker here" : "Drop candidates here in order";
-  }
-
-  function focusAssignment(zone, id) {
-    const next = [...zone.querySelectorAll("[data-model]")].find(chip => chip.dataset.model === id);
-    (next?.querySelector("button") || zone).focus();
-  }
-  function update(zone, values) {
-    input(zone).value = values.join(", ");
-    renderZone(zone);
-  }
-  function remove(zone, id) {
-    update(zone, ids(zone).filter(value => value !== id));
-    status.textContent = "Removed " + id + " from " + context(zone) + ".";
-  }
-  function place(id, source, zone, neighbour, after) {
-    if (!members.has(id) || (source === zone && id === neighbour)) return;
-    const ordered = ids(zone).filter(value => value !== id);
-    const index = ordered.indexOf(neighbour);
-    ordered.splice(index < 0 ? ordered.length : index + Number(after), 0, id);
-    if (source && source !== zone) remove(source, id);
-    update(zone, fixed(zone) ? [id] : ordered);
-    status.textContent = "Assigned " + id + " to " + context(zone) + ".";
-  }
-
-  function refreshMembers() {
-    const next = new Map();
-    for (const checkbox of memberFields.querySelectorAll("[data-model-name]")) {
-      const id = checkbox.name.slice("member.".length);
-      const row = checkbox.closest("label");
-      row.draggable = checkbox.checked;
-      if (checkbox.checked) {
-        next.set(id, checkbox.dataset.modelName);
-        row.dataset.model = id;
-      } else {
-        delete row.dataset.model;
-      }
-    }
-    for (const line of form.elements.members.value.split(/\r?\n/)) {
-      const id = line.split("|", 1)[0].trim();
-      if (/^[A-Za-z][A-Za-z0-9_-]*$/.test(id) && !next.has(id)) next.set(id, id);
-    }
-    const router = form.elements.router;
-    if (members.has(router.value) && !next.has(router.value)) router.value = "";
-    members = next;
-    if (!members.has(selected)) selected = "";
-    const palette = pool.querySelector("[data-palette]");
-    palette.replaceChildren();
-    for (const [id, label] of members) {
-      const chip = button(label, label + " (" + id + ")", () => {
-        selected = selected === id ? "" : id;
-        for (const item of palette.children) item.setAttribute("aria-pressed", String(item.dataset.model === selected));
-        zones.forEach(renderZone);
-      });
-      chip.classList.add("pool-chip");
-      chip.draggable = true;
-      chip.dataset.model = id;
-      chip.setAttribute("aria-pressed", String(selected === id));
-      palette.append(chip);
-    }
-    if (!members.size) palette.textContent = "Select broker members above.";
-    for (const zone of zones) {
-      update(zone, ids(zone).filter(id => members.has(id)));
-    }
-  }
-
-  for (const zone of zones) {
-    zone.tabIndex = -1;
-    zone.querySelector("[data-manual]").hidden = true;
-    zone.querySelector("[data-assign]").addEventListener("click", () => place(selected, null, zone));
-  }
-  memberFields.addEventListener("change", refreshMembers);
-  for (const task of form.querySelectorAll("[data-task]")) {
-    const zone = task.querySelector('[data-role="workers"]');
-    task.querySelector("select").addEventListener("change", () => {
-      const assigned = ids(zone);
-      // A fixed task with several previous candidates needs an explicit choice.
-      update(zone, fixed(zone) && assigned.length > 1 ? [] : assigned);
+      move.setAttribute("aria-label", "Move " + (members.get(id) || id));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "placed-remove ld-icon-button ui-close-control";
+      remove.dataset.remove = id;
+      remove.title = "Remove " + (members.get(id) || id) + " from " + describe(zone);
+      remove.setAttribute("aria-label", remove.title);
+      remove.append(close.content.cloneNode(true));
+      holder.append(move, remove);
+      list.append(holder);
     });
   }
+  function update(zone, ids) {
+    zone.querySelector("input").value = ids.join(", ");
+    render(zone, ids);
+  }
+  function select(model) {
+    selected = model;
+    for (const button of form.querySelectorAll("[data-model]")) {
+      const picked = !!model && button.dataset.model === model.id && zoneOf(button) === model.source;
+      button.setAttribute("aria-pressed", String(picked));
+      button.classList.toggle("chosen", picked);
+    }
+  }
+  function place(model, zone, before) {
+    if (!model || !members.has(model.id)) return;
+    const {id, source} = model;
+    if (!zone && !source) return;
+    if (zone && source === zone && before === id) return;
+    if (zone) {
+      const current = values(zone);
+      if (current.includes(id) && source !== zone) {
+        status.textContent = "This model is already in that slot.";
+        return;
+      }
+      const list = current.filter(value => value !== id);
+      const at = list.indexOf(before);
+      list.splice(at < 0 ? list.length : at, 0, id);
+      update(zone, zone.dataset.role === "router" || fixed(zone) ? [id] : list);
+    }
+    if (source && source !== zone) update(source, values(source).filter(value => value !== id));
+    select(null);
+    notify(zone ? "Assigned " + members.get(id) + " to " + describe(zone) + "." : "Removed " + members.get(id) + " from " + describe(source) + ".");
+  }
+  function refreshMembers() {
+    members.clear();
+    const palette = pool.querySelector("[data-palette]");
+    palette.replaceChildren();
+    for (const input of checks) {
+      const key = input.name.slice("member.".length);
+      const card = input.closest(".member-card");
+      card.dataset.selected = String(input.checked);
+      card.querySelector(".member-hint").hidden = !input.checked;
+      if (input.checked) {
+        members.set(key, input.dataset.modelName);
+        palette.append(chip(key, null));
+      }
+    }
+    if (!members.size) {
+      const empty = document.createElement("span");
+      empty.className = "small";
+      empty.textContent = "Select a member above to make it available here.";
+      palette.append(empty);
+    }
+    pool.querySelector(".pool-tip").hidden = !members.size;
+    zones.forEach(zone => update(zone, values(zone).filter(id => members.has(id))));
+    select(null);
+  }
 
-  form.addEventListener("dragstart", event => {
-    const chip = event.target.closest("[data-model]");
-    if (!chip || !members.has(chip.dataset.model)) return;
-    drag = {id: chip.dataset.model, source: chip.closest(".route-zone")};
-    event.dataTransfer.effectAllowed = drag.source ? "move" : "copy";
-    event.dataTransfer.setData("text/plain", drag.id);
+  form.addEventListener("change", event => {
+    if (event.target.matches("[data-model-name]")) {
+      if (!event.target.checked) event.target.closest(".member-card").querySelector(".member-hint input").value = "";
+      refreshMembers();
+    }
   });
+  form.addEventListener("click", event => {
+    const target = event.target.closest("button");
+    if (!target) return;
+    const zone = zoneOf(target);
+    if (target.matches("[data-model]")) {
+      const id = target.dataset.model;
+      if (selected && zone && selected.source === zone && selected.id !== id) {
+        place(selected, zone, id);
+        zone.querySelector(".slot-target").focus({preventScroll: true});
+      } else select(selected?.id === id && selected.source === zone ? null : {id, source: zone});
+    } else if (target.matches("[data-remove]")) {
+      place({id: target.dataset.remove, source: zone}, null);
+      zone.querySelector(".slot-target").focus({preventScroll: true});
+    } else if (target.matches(".slot-target")) {
+      if (!selected) status.textContent = "Select a model first.";
+      else place(selected, zone);
+    } else if (target.matches("[data-strategy]")) {
+      const task = target.closest("[data-task]");
+      const input = task.querySelector('[name$="-strategy"]');
+      if (input.value === target.dataset.strategy) return;
+      input.value = target.dataset.strategy;
+      for (const option of task.querySelectorAll("[data-strategy]")) option.setAttribute("aria-pressed", String(option === target));
+      const workers = task.querySelector('[data-role="workers"]');
+      const ids = values(workers);
+      update(workers, fixed(workers) && ids.length > 1 ? [] : ids);
+      select(null);
+      notify(task.dataset.task + " now uses the " + input.value + " strategy.");
+    }
+  });
+  form.addEventListener("keydown", event => {
+    const button = event.target.closest(".placed-name");
+    if (!button || !["ArrowLeft", "ArrowRight", "Delete"].includes(event.key)) return;
+    const zone = zoneOf(button);
+    const id = button.dataset.model;
+    event.preventDefault();
+    if (event.key === "Delete") {
+      place({id, source: zone}, null);
+      zone.querySelector(".slot-target").focus({preventScroll: true});
+      return;
+    }
+    const ids = values(zone);
+    const old = ids.indexOf(id);
+    const next = old + (event.key === "ArrowLeft" ? -1 : 1);
+    if (next < 0 || next >= ids.length) return;
+    [ids[old], ids[next]] = [ids[next], ids[old]];
+    update(zone, ids);
+    select(null);
+    zone.querySelector('[data-model="' + CSS.escape(id) + '"]').focus({preventScroll: true});
+    notify(members.get(id) + " is now number " + (next + 1) + " in " + describe(zone) + ".");
+  });
+  form.addEventListener("dragstart", event => {
+    const button = event.target.closest("[data-model]");
+    if (!button) return;
+    dragged = {id: button.dataset.model, source: zoneOf(button)};
+    event.dataTransfer.effectAllowed = dragged.source ? "move" : "copy";
+    event.dataTransfer.setData("text/plain", dragged.id);
+  });
+  function clearHighlight() { form.querySelector(".over")?.classList.remove("over"); }
   function dropTarget(event) {
-    return drag && event.target.closest(".route-zone, [data-pool], .broker-members");
+    return dragged && (zoneOf(event.target) || (dragged.source && event.target.closest("[data-pool]")));
   }
-  function clearHighlight() {
-    form.querySelector(".drag-over")?.classList.remove("drag-over");
-  }
-  function acceptDrop(event) {
+  form.addEventListener("dragover", event => {
     const target = dropTarget(event);
     clearHighlight();
-    if (!target || (!drag.source && !target.matches(".route-zone"))) return;
+    if (!target) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = drag.source ? "move" : "copy";
-    target.classList.add("drag-over");
-  }
-  form.addEventListener("dragenter", acceptDrop);
-  form.addEventListener("dragover", acceptDrop);
+    event.dataTransfer.dropEffect = dragged.source ? "move" : "copy";
+    target.classList.add("over");
+  });
   form.addEventListener("dragleave", event => {
-    if (!event.target.closest(".drag-over")?.contains(event.relatedTarget)) clearHighlight();
+    if (!event.target.closest(".over")?.contains(event.relatedTarget)) clearHighlight();
   });
   form.addEventListener("drop", event => {
     const target = dropTarget(event);
     if (!target) return;
     event.preventDefault();
     clearHighlight();
-    const {id, source} = drag;
-    drag = null;
-    if (!target.matches(".route-zone")) {
-      if (source) remove(source, id);
-      return;
-    }
-    const chip = event.target.closest("[data-model]");
-    const box = chip?.getBoundingClientRect();
-    place(id, source, target, chip?.dataset.model, box && event.clientX >= box.left + box.width / 2);
+    place(dragged, target === pool ? null : target, event.target.closest("[data-before]")?.dataset.before);
+    dragged = null;
   });
-  form.addEventListener("dragend", () => { drag = null; clearHighlight(); });
-  form.addEventListener("submit", event => {
-    if (!members.size) return; // The server reports missing broker members.
-    const empty = zones.find(zone => zone.dataset.role === "workers" && !ids(zone).length);
-    if (empty) {
-      event.preventDefault();
-      empty.querySelector("[data-assignments]").textContent = "Assign a model before saving.";
-      empty.focus();
-    }
-  });
-  pool.hidden = false;
+  form.addEventListener("dragend", () => { clearHighlight(); dragged = null; });
   refreshMembers();
 })();

@@ -1,8 +1,4 @@
-<a class="back" href="/models">← Models</a>
-<header class="page-title"><h1>$title</h1></header>
-$notice
-$key_form
-<form class="panel profile-editor" method="post" action="/model">
+<form class="panel profile-editor" id="personal-model" data-workspace-save="Save model" method="post" action="/model">
   <input type="hidden" name="revision" value="$revision">
   <input type="hidden" name="original" value="$original">
   <fieldset><legend>Model connection</legend>
@@ -15,5 +11,4 @@ $key_form
     <fieldset><legend>Cost per million tokens</legend><div class="fields">$pricing</div></fieldset>
     <fieldset><legend>Identifiers and environment</legend><div class="fields">$identifiers</div></fieldset>
   </details>
-  <footer><button class="ld-button">Save model</button><a href="/models">Back to models</a></footer>
 </form>

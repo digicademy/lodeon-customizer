@@ -82,11 +82,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const label = form.dataset.workspaceSave;
     const save = document.querySelector<HTMLButtonElement>('button[form="instance-link"]');
     const address = document.querySelector<HTMLInputElement>("#field-instance");
-    if (label && form.id && save && address) {
+    const formId = form.getAttribute("id");
+    if (label && formId && save && address) {
       const instanceLabel = save.title;
       const update = () => {
         const instanceChanged = address.value !== address.defaultValue;
-        save.setAttribute("form", instanceChanged ? "instance-link" : form.id);
+        save.setAttribute("form", instanceChanged ? "instance-link" : formId);
         save.title = instanceChanged ? instanceLabel : label;
         save.setAttribute("aria-label", save.title);
       };
@@ -126,7 +127,27 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const statuses = document.querySelectorAll<HTMLElement>("[data-connection-status]");
   if (!statuses.length) return;
+  const instanceGroup = document.querySelector<HTMLElement>(".model-overview .instance-group");
+  async function refreshInstanceModels() {
+    if (!instanceGroup) return;
+    const reply = await fetch("/models", { mode: "same-origin", cache: "no-store" });
+    if (!reply.ok) return;
+    const page = new DOMParser().parseFromString(await reply.text(), "text/html");
+    const updated = page.querySelector(".model-overview .instance-group");
+    if (!updated || instanceGroup.isEqualNode(updated)) return;
+    // Keep the help opener mounted, including when its dialog is already open.
+    const rows = instanceGroup.querySelector(".overview-grid, .overview-empty")!;
+    const focused = document.activeElement;
+    const href = focused instanceof HTMLAnchorElement && rows.contains(focused) ? focused.getAttribute("href") : null;
+    instanceGroup.querySelector("h2")!.replaceChildren(...updated.querySelector("h2")!.childNodes);
+    rows.replaceWith(updated.querySelector(".overview-grid, .overview-empty")!);
+    if (href) {
+      const links = instanceGroup.querySelectorAll<HTMLAnchorElement>("a");
+      (Array.from(links).find(link => link.getAttribute("href") === href) || instanceGroup.querySelector("button"))?.focus();
+    }
+  }
   let pending = false;
+  let refreshRoster = false;
   async function refresh() {
     if (document.hidden || pending) return;
     pending = true;
@@ -137,16 +158,33 @@ document.addEventListener("DOMContentLoaded", () => {
       current = await reply.json();
     } catch {
       current = undefined;
-    } finally {
-      pending = false;
     }
     for (const status of statuses) {
       const connected = current?.connected && current.instance === status.dataset.instance;
       const label = current ? (connected ? "Connected" : "Disconnected") : "Unavailable";
       status.dataset.state = connected ? "ready" : "checking";
-      if (status.textContent !== label) status.textContent = label;
+      if (status.textContent !== label) {
+        status.textContent = label;
+        refreshRoster = true;
+      }
+    }
+    if (instanceGroup && refreshRoster && current) {
+      try {
+        await refreshInstanceModels();
+        refreshRoster = false;
+      } catch {
+        // Retry when the local app is reachable again.
+      }
+    }
+    pending = false;
+  }
+  function resume() {
+    if (!document.hidden) {
+      refreshRoster = true;
+      void refresh();
     }
   }
-  document.addEventListener("visibilitychange", refresh);
+  document.addEventListener("visibilitychange", resume);
+  if (instanceGroup) window.addEventListener("focus", resume);
   window.setInterval(refresh, 3000);
 });

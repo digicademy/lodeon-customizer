@@ -113,7 +113,8 @@ class TransportTest(unittest.TestCase):
         form["revision"] = config_revision(private, private.read_bytes())
         self.assertEqual(request("POST", "/instance-model", origin=local, form=form)[0], 303)
         broker = broker_form.values_for("", {}, None)
-        broker.update(label="Catalog broker", members="worker | Hosted model", objective="Choose a worker",
+        broker.update(label="Catalog broker", members="worker | Hosted model", router="worker", objective="Choose a worker",
+                      content="Choose one of {{candidates}}.", promptRevision="",
                       revision=revision(), **{"query-strategy": "routed"})
         for task in broker_form.TASKS:
             broker[f"{task}-workers"] = "worker"
@@ -131,18 +132,18 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(share(token)[0], 403)
         prompt_page = request("GET", "/brokers/edit/catalog-broker")
         self.assertEqual(prompt_page[0], 200, prompt_page[1][:200])
-        self.assertIn('action="/broker-prompt"', prompt_page[1])
-        *_, stamp = broker_form.prompt_files(config, "catalog-broker-routing")
-        prompt = {"profile": "catalog-broker", "revision": revision(), "promptRevision": stamp,
-                  "content": "Choose one of {{candidates}}."}
-        self.assertEqual(request("POST", "/broker-prompt", origin=local, form=prompt)[0], 303)
-        self.assertEqual(server.models.selected_broker(server.models.target("catalog-broker"), {"catalog-broker"})["routingPrompt"], prompt["content"])
+        self.assertIn('action="/broker"', prompt_page[1])
+        self.assertIn("Choose one of {{candidates}}.", prompt_page[1])
+        target = server.models.target("catalog-broker")
+        self.assertEqual(server.models.selected_broker(target, {"catalog-broker"})["routingPrompt"], broker["content"])
         registry_file = data / "runtime/prompts/registry.yml"
         registry = yaml.safe_load(registry_file.read_bytes())
         self.assertEqual(registry["prompts"]["catalog-broker-routing"]["variables"], ["candidates"])
-        *_, prompt["promptRevision"] = broker_form.prompt_files(config, "catalog-broker-routing")
-        prompt.update(content="Choose a worker for {{task}}.", revision=revision())
-        self.assertEqual(request("POST", "/broker-prompt", origin=local, form=prompt)[0], 303)
+        *_, stamp = broker_form.prompt_files(config, "catalog-broker-routing")
+        edit_broker = dict(broker, original="catalog-broker", id="catalog-broker", prompt="catalog-broker-routing",
+                           revision=revision(), promptRevision=stamp, content="Choose a worker for {{task}}.")
+        self.assertEqual(request("POST", "/broker", origin=local, form=edit_broker)[0], 303)
+        self.assertEqual(server.models.selected_broker(target, {"catalog-broker"})["routingPrompt"], edit_broker["content"])
         registry = yaml.safe_load(registry_file.read_bytes())
         self.assertEqual(registry["prompts"]["catalog-broker-routing"]["variables"], ["task"])
         other = data / "other folder"
@@ -163,7 +164,7 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(server.models.instance_settings["worker"], {"temperature": 0})
 
         # Removal changes only the named private definition. Instance-only IDs cannot be removed.
-        self.assertEqual(request("GET", "/models/remove/worker")[0], 404)
+        self.assertEqual(request("GET", "/models/edit/worker")[0], 404)
         self.assertEqual(request("POST", "/models/remove", origin=local,
                                  form={"profile": "worker", "revision": revision()})[0], 409)
         doc = yaml.safe_load(config.read_bytes())
@@ -190,14 +191,14 @@ class TransportTest(unittest.TestCase):
         self.assertIn("Configuration reloaded from disk.", switch(data)[1])
         self.assertNotIn("instanceModelSettings", yaml.safe_load(config.read_bytes()))
         before = revision()
-        self.assertIn('/brokers/edit/catalog-broker', request("GET", "/models/remove/worker")[1])
+        self.assertIn('/brokers/edit/catalog-broker', request("GET", "/models/edit/worker")[1])
         def remove(group, key, stamp):
             return request("POST", f"/{group}/remove", origin=local, form={"profile": key, "revision": stamp})[0]
         self.assertEqual(remove("models", "worker", before), 400)
         self.assertEqual(revision(), before)
         self.assertEqual(remove("brokers", "catalog-broker", before), 303)
         self.assertEqual(remove("models", "worker", before), 409)
-        self.assertIn("clears your personal default", request("GET", "/models/remove/worker")[1])
+        self.assertIn("clears your personal default", request("GET", "/models/edit/worker")[1])
         self.assertEqual(remove("models", "worker", revision()), 303)
         self.assertFalse(server.models.profile_ids)
         self.assertFalse(server.models.default_model)

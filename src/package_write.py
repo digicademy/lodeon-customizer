@@ -7,6 +7,10 @@ from .profiles import LocalModels
 
 
 def save_files(config, revision, files, edit, identity):
+    return publish_files(config, revision, files, edit, lambda candidate: LocalModels.load(candidate, identity))
+
+
+def publish_files(config, revision, files, edit, check):
     created_dirs = []
     written = []
 
@@ -31,7 +35,7 @@ def save_files(config, revision, files, edit, identity):
             else:
                 replace_bytes(path, new)
             written.append((path, old, new))
-        return LocalModels.load(candidate, identity)
+        return check(candidate)
 
     try:
         return update_settings(config, revision, publish, edit)

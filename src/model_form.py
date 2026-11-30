@@ -243,7 +243,7 @@ def save_key(config, fields):
 def render_fields(values):
     """Render the same editable values for a fresh profile, a saved profile or a rejected edit."""
     def field(name, label, help_text, **options):
-        return form_field(name, label, help_text, value=values.get(name, ""), **options)
+        return form_field(name, label, help_text, value=values.get(name, ""), workspace=True, **options)
 
     def choices(items):
         return {x: x for x in items}

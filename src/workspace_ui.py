@@ -4,6 +4,7 @@ import json
 from functools import cache
 from html import escape
 from pathlib import Path
+from string import Template
 
 from .configuration import ConfigError, read_manifest, resource_paths
 
@@ -25,6 +26,11 @@ _PATHS = {
 CLOSE_ICON = ('<svg class="ui-close-mark" width="12" height="12" viewBox="0 0 16 16" fill="none" '
               'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">'
               '<path d="m3 3 10 10m0-10L3 13"/></svg>')
+
+
+@cache
+def template(name):
+    return Template(Path(__file__).with_name(name).read_text(encoding="utf-8"))
 
 
 @cache

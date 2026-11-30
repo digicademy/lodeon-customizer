@@ -4,14 +4,14 @@
 
 ## Current work package — deliver the approved Customizer
 
-**The complete interactive mockup was accepted on 29 November 2026. Step 1 is accepted. Step 2 is implemented and ready for desktop review. Step 3 covers Models, Brokers and the three import entry points.**
+**The complete interactive mockup was accepted on 29 November 2026. Steps 1 and 2 are accepted. Step 3 delivers Models, Brokers and the three import entry points for desktop review. Step 4 covers Knowledge Graphs, Connection, Ontologies and External Tools.**
 
 | Area | Position at handover |
 | --- | --- |
 | Interaction and visual design | Final English reference for every view, its controls and its behavior. |
-| Desktop views delivered for review | Shared app shell, Home, Files and interactive GUI library. The sidebar also opens the existing Models, Brokers and Knowledge Graphs editors. |
+| Desktop views delivered for review | Shared shell, Home, Files and GUI library accepted. Models, Brokers and the graph, model and broker imports are ready for review. The existing Knowledge Graphs editor remains available. |
 | Package foundation | The first three earlier steps were accepted for opening one package, importing into it and resolving inherited resources. Reuse the manifest, inventory, import, file-writing and conflict checks. |
-| Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. The existing screens are the starting point for the approved visual changes. |
+| Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. Step 3 connects model and broker cards, both model forms and the seven-task broker editor to the open package. Graph editing continues in Step 4. |
 | Connected Editor | Personal model delegation works through the existing link. Remembering that link across sessions, refreshing all relevant catalogs after saves and actually using a locally configured graph in the Editor remain open. |
 | Delivery | The local build and native release workflows exist. Desktop visual approval, real operations and native release evidence for this implementation are still due. |
 
@@ -72,6 +72,16 @@ All 26 desktop checks passed. Both shipped authoring prompts were present in the
 **Review the GUI library (`/gui-library`).** Switch Day/Night, edit the example titles, try help, toggle the filters and drag a model onto the Worker slot or assign it with the keyboard. The examples are local to this page. Its navigation tiles and links use the open package.
 
 All 27 desktop checks passed. A Chromium comparison against the archived design covered Home, the Files category list, file detail and the GUI library in both themes at 1440 × 900. At 390 px all three entry pages fit the viewport. The browser exercised a real manifest edit, a file save from the header and a switch to an empty second package. The existing connection check ran against an isolated local listener. The built wheel contains the compiled desktop assets and authoring prompts. The user’s running desktop was left available on its own port. Native archive and cross-platform release acceptance are due in Step 13.
+
+### Step 3 verification — 30 November 2026
+
+**Review Models (`/models`).** Open a personal model or choose **Add model**. Save its provider settings and package default, reopen it and, for a keyed provider, save its key. **Remove model** shows which brokers still use it. On an authorized instance model, change Temperature or Top P, check the **Customized** marker in the list, then choose **Reset settings** to restore inheritance. Personal definitions use `config.yml`; the key and the instance-specific settings live in the package’s private files.
+
+**Review Brokers (`/brokers`).** Choose personal and instance members. The router and task slots start empty for a new broker. Set up the router, then assign a worker or candidates and optional ordered fallbacks to each of the seven tasks. Drag a chip, or select a model with the keyboard and activate its destination. On a placed chip, Left and Right reorder it and Delete removes the assignment. Save and reopen. The broker policy, local routing Markdown and prompt registration are validated and saved together. The form retains the package default control with the broker identity and Core’s required routing objective beside the router instructions. Those two existing settings were absent from the visual reference.
+
+**Review imports (`/import/models`, `/import/brokers`, `/import/graphs`).** Choose a source folder or ZIP, select the definitions, then review and confirm the copy into the open package. The selector stays available even for a single graph so the author can decide about shared registries. A broker and its workers can be selected together. Shared resources require acknowledgement; conflicting imports can be cancelled from the review.
+
+All 27 desktop checks passed. In Chromium, the instance model list refreshed on connection changes while the overview stayed open. Saving a personal model from the header and saving a key to the private environment file were verified. A mixed broker used a local worker and an instance router, all seven task policies were assigned, candidates and fallbacks were reordered, and reopening returned the registered routing Markdown. Separate checks covered stale edits, shared prompt ownership and rollback. An imported graph and a broker imported with its worker still resolved after their sources moved. The model, broker and import screens were compared with the reference in Day and Night at 1440 × 900 and checked at 390 px. The connection check used an isolated listener. Core catalog synchronization and cross-platform release acceptance have their own later steps.
 
 ## Earlier package-editor work and evidence
 

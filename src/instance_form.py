@@ -31,24 +31,22 @@ def read_catalog(body):
     return models
 
 
-def render_instance(model, overrides, revision):
+def render_instance(model, overrides, revision, *, submitted=None):
     key = escape(model["id"], quote=True)
+    values = overrides if submitted is None else submitted
     fields = []
     for name, label, minimum, maximum, help_text in (("temperature", "Temperature", "0", "2", TEMPERATURE_HELP),
                                                      ("topP", "Top P", "0.000001", "1", TOP_P_HELP)):
         inherited = model["sampling"].get(name, "Provider default")
-        fields.append(form_field(name, label, help_text, kind="number", value=overrides.get(name, ""),
+        fields.append(form_field(name, label, help_text, kind="number", value=values.get(name, ""), workspace=True,
                                  attrs=f'step="any" min="{minimum}" max="{maximum}" placeholder="{inherited}"',
                                  note=f"Instance setting: {inherited}"))
-    return f'''<form class="panel profile-editor" action="/instance-model" method="post">
+    return f'''<form class="panel profile-editor" id="instance-sampling" data-workspace-save="Save settings" action="/instance-model" method="post">
 <input type="hidden" name="profile" value="{key}"><input type="hidden" name="revision" value="{revision}">
 <p class="model-meta">{escape(PROVIDERS[model["provider"]])} · {key}</p>
 <fieldset><legend>Personal sampling settings</legend>
 <p class="hint">Leave either field empty to use the instance setting. The instance manages the provider connection, reasoning settings and limits.</p>
-<div class="fields">{"".join(fields)}</div></fieldset>
-<footer><button class="ld-button">Save settings</button>
-<button class="ld-button" type="submit" name="reset" value="1" formnovalidate>Reset settings</button>
-<a href="/models">Back to models</a></footer></form>'''
+<div class="fields">{"".join(fields)}</div></fieldset></form>'''
 
 
 def save_sampling(config, form, models, check):

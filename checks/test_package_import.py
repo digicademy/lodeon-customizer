@@ -91,29 +91,36 @@ class PackageImportTest(TestCase):
             def field(name, response):
                 self.assertEqual(response.status_code, 200)
                 return re.findall(f'name="{name}" value="([^"]+)"', response.text.split("<main", 1)[1])[-1]
-            for area, origin in (("graphs", self.source), ("models", archive)):
+            for area, origin in (("graphs", self.source), ("models", archive), ("brokers", archive)):
                 route = "/import/" + area
                 data = {"source": str(origin), "action": "open", "revision": field("revision", client.get(route))}
                 def post():
                     return client.post(route, headers={"Origin": address}, data=data)
                 page = post()
                 self.assertEqual(page.status_code, 200, re.findall(r'role="alert">([^<]+)', page.text))
-                if area == "models":
+                self.assertIn('aria-current="step">2 Select definitions', page.text)
+                if area != "graphs":
                     self.assertIn("Broker · Mixed", page.text)
                     data.update(action="review", entry=["broker/mixed", "model/worker"])
                     page = post()
                     self.assertIn("requires an authorized instance model", page.text)
                     self.assertNotIn("secret-inline", page.text)
+                    if area == "models":
+                        self.assertIn('href="/models">Cancel', page.text)
+                        self.assertNotIn("modelBrokers", yaml.safe_load(self.config.read_bytes())["assistant"])
+                        continue
                     data["approveScope"] = "on"
                 else:
-                    data["entry"] = "graph/book"
+                    self.assertIn('name="runtime"', page.text)
+                    data.update(action="review", entry="graph/book")
+                    page = post()
                     self.assertIn("rules/queries/find.sparql", page.text)
                     self.assertFalse((self.dest / "terms.ttl").exists())
                     self.assertEqual(client.get("/graphs").status_code, 200)  # Cancel before confirming.
                     self.assertNotIn("knowledgeGraph", yaml.safe_load(self.config.read_bytes()))
                 data.update(action="apply", stamp=field("stamp", page))
                 self.assertEqual(client.post(route, headers={"Origin": "https://example.org"}, data=data).status_code, 403)
-                if area == "models":
+                if area == "brokers":
                     del data["approveScope"]
                     self.assertEqual(post().status_code, 400)
                     data["approveScope"] = "on"
@@ -122,7 +129,15 @@ class PackageImportTest(TestCase):
                     self.assertEqual(post().status_code, 409)
                     self.assertFalse((self.dest / "terms.ttl").exists())
                     self.fixture("questions.md", "# questions")
-                self.assertEqual(post().status_code, 200)
+                done = post()
+                self.assertEqual(done.status_code, 303)
+                self.assertEqual(done.headers["location"], f"/{area}?imported")
+                self.assertEqual(client.get(done.headers["location"]).status_code, 200)
+                conflict = client.post(route, headers={"Origin": address}, data={
+                    "action": "review", "source": str(origin), "entry": data["entry"],
+                    "revision": field("revision", client.get(route))})
+                self.assertEqual(conflict.status_code, 400)
+                self.assertIn('value="apply" disabled', conflict.text)
         self.source.rename(self.root / "source moved")
         archive.unlink()
         _, models = load_folder(self.dest, reload=True)
@@ -187,13 +202,15 @@ class PackageImportTest(TestCase):
             make_plan(source, self.dest, "models", ["broker/mixed", "model/worker"]).apply(self.identity)
         assistant = yaml.safe_load(self.config.read_bytes())["assistant"]
         form = broker_form.values_for("mixed", assistant["modelBrokers"]["mixed"], assistant["defaultModel"])
-        form.update(label="Renamed", revision=config_revision(self.config, self.config.read_bytes()))
-        broker_form.save_broker(self.config, form, load_configuration)
         _, _, _, content, stamp = broker_form.prompt_files(self.config, "choose")
         self.assertEqual(content, words)
         before = registry.read_bytes()
-        broker_form.save_prompt(self.config, "choose", content, stamp)
+        form.update(label="Renamed", revision=config_revision(self.config, self.config.read_bytes()),
+                    content=content, promptRevision=stamp)
+        broker_form.save_broker(self.config, form, load_configuration)
+        form.update(content="Different wording.", revision=config_revision(self.config, self.config.read_bytes()))
+        form["promptRevision"] = broker_form.prompt_files(self.config, "choose")[-1]
         with self.assertRaisesRegex(ValueError, "separate routing prompt"):
-            broker_form.save_prompt(self.config, "choose", "Different wording.", stamp)
+            broker_form.save_broker(self.config, form, load_configuration)
         self.assertEqual(registry.read_bytes(), before)
         self.assertEqual((registry.parent / "router.md").read_text(), words)

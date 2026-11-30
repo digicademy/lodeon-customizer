@@ -6,32 +6,26 @@ from functools import cache
 from hashlib import sha256
 from html import escape
 from pathlib import Path
-from string import Template
 from threading import Thread
 from urllib.parse import parse_qs, quote, urlsplit
 
 import yaml
 
 from .configuration import (ConfigError, PRIVATE_SETTINGS, config_revision, package_settings, read_manifest,
-                            read_model_environment, resource_paths, save_instance, update_settings)
+                            resource_paths, save_instance, update_settings)
 from . import broker_form, graph_form
-from .workspace_ui import AREAS, CLOSE_ICON, area_icon, build_information, help_button, workspace_dialog, workspace_frame
+from .broker_views import broker_editor, brokers_view
+from .model_views import instance_editor, model_editor, model_overview
+from .workspace_ui import AREAS, CLOSE_ICON, area_icon, build_information, help_button, template, workspace_dialog, workspace_frame
 from .graph_layout import graph_layout
 from .home_view import home_view
 from .graph_views import graph_editor, graph_list
-from .instance_form import render_instance, save_sampling
+from .instance_form import save_sampling
 from .folders import open_folder, pick_folder
-from .form_fields import form_field
-from .model_form import (FIELDS, FormError, PROVIDERS, dependent_brokers, key_revision,
-                         remove_profile, render_fields, save_key, save_model, values_for)
+from .model_form import FIELDS, FormError, remove_profile, save_key, save_model, values_for
 from .profiles import LocalModels
 
 PERSONAL_SECTIONS = {"models": ("modelProfiles", "model"), "brokers": ("modelBrokers", "broker")}
-
-
-@cache
-def template(name):
-    return Template(Path(__file__).with_name(name).read_text(encoding="utf-8"))
 
 
 @cache
@@ -105,22 +99,6 @@ def message_page(title, explanation):
     return layout(f'<section class="panel notice-page"><h1>{escape(title)}</h1><p>{escape(explanation)}</p></section>')
 
 
-def model_list(contents, area):
-    assistant = contents.get("assistant", {})
-    section, noun = PERSONAL_SECTIONS[area]
-    cards = []
-    for key, item in assistant.get(section, {}).items():
-        label = escape(str(item.get("label") or key))
-        kind = "Broker" if area == "brokers" else PROVIDERS.get(item.get("provider"), "")
-        meta = kind + (" · Default" if assistant.get("defaultModel") == key else "")
-        target = quote(key, safe="")
-        edit = f'<a class="ld-button" href="/{area}/edit/{target}" aria-label="Edit {label}">Edit</a>'
-        remove = f'<a class="ld-button danger" href="/{area}/remove/{target}" aria-label="Remove {label}">Remove</a>'
-        cards.append(f'<div class="model model-entry"><div><div class="model-title">{label}</div>'
-                     f'<small>{escape(meta)}</small></div><div class="actions">{edit}{remove}</div></div>')
-    return "".join(cards) or f'<div class="panel-body"><p>No local {noun}s configured.</p></div>'
-
-
 def notice_html(message, status):
     if not message:
         return ""
@@ -177,62 +155,24 @@ def test_graph_endpoint(handler, fields):
 def model_page(handler, key="", *, message="", status=200, submitted=None):
     config = handler.server.data / "config.yml"
     raw = config.read_bytes()
-    revision = config_revision(config, raw)
-    try:
-        settings = yaml.safe_load(raw) or {}
-        assistant = settings.get("assistant", {})
-        profiles = assistant.get("modelProfiles", {})
-        if not isinstance(profiles, dict) or not all(isinstance(p, dict) for p in profiles.values()):
-            raise ConfigError("invalid_config")
-        profile = profiles.get(key, {})
-        values = submitted if submitted is not None else values_for(key, profile, assistant.get("defaultModel"))
-        if submitted is None and not key and not profiles and not assistant.get("modelBrokers"):
-            values["default"] = "on"
-    except (AttributeError, TypeError, ValueError, yaml.YAMLError):
-        return page(handler, "Check the model profile settings in the local config.yml file.", 400)
+    assistant = (yaml.safe_load(raw) or {}).get("assistant", {})
+    profiles = assistant.get("modelProfiles", {})
     if key and key not in profiles:
-        return page(handler, "This model no longer exists.", 404)
-    key_form = ""
-    variable = profile.get("apiKeyEnv")
-    if variable:
-        path = config.parent / ".env"
-        key_version = key_revision(path)
-        try:
-            configured = bool(read_model_environment(path).get(variable))
-            key_hint = "A key is stored. Enter a new value to replace it." if configured else "Enter the provider key for this model."
-            if not configured and status == 200 and message.startswith("Model saved."):
-                message = "Model saved. Enter your provider API key, then reconnect your LODEON tab."
-        except ConfigError:
-            key_hint = "Check the syntax of your local .env file before saving."
-        references = sum(other.get("apiKeyEnv") == variable for other in profiles.values())
-        if references > 1:
-            key_hint += f" This variable is shared by {references} profiles."
-        secret = form_field("secret", "Provider API key", "Stored in the local .env file. A saved key can be replaced here.", kind="password", attrs='autocomplete="new-password" required')
-        key_form = f"""<form class="panel profile-editor key-entry" method="post" action="/model-key">
-<input type="hidden" name="revision" value="{revision}">
-<input type="hidden" name="keyRevision" value="{key_version}">
-<input type="hidden" name="profile" value="{escape(key, quote=True)}">
-{secret}
-<p class="hint">{escape(key_hint)}</p><footer><button class="ld-button">Save API key</button></footer></form>"""
-    content = template("edit_model.html").substitute(
-        title="Edit model" if key else "Add model", notice=notice_html(message, status),
-        revision=revision, original=escape(key, quote=True), key_form=key_form,
-        advanced_open="open" if submitted is not None else "", **render_fields(values),
-    )
-    return send_editor(handler, content, status, area="models", title="Edit model" if key else "Add model")
+        return page(handler, "This model no longer exists in the open package.", 404, area="models")
+    values = submitted if submitted is not None else values_for(key, profiles.get(key, {}), assistant.get("defaultModel"))
+    if submitted is None and not key and not profiles and not assistant.get("modelBrokers"):
+        values["default"] = "on"
+    content, footer, title = model_editor(config, assistant, key, values, config_revision(config, raw),
+                                          submitted=submitted is not None, message=message if status < 400 else "")
+    return send_editor(handler, content, status, title=title, area="models", footer=footer, error=message)
 
 
-def editor_page(handler, title, form, message="", status=200, *, area="models", routing=False):
-    content = (f'<a class="back" href="/{area}">← {area.title()}</a><header class="page-title"><h1>{escape(title)}</h1></header>'
-               + notice_html(message, status) + form)
-    return send_editor(handler, content, status, title=title, area=area, routing=routing)
-
-
-def send_editor(handler, content, status, *, title, area, routing=False):
-    scripts = ("broker-routing.js", "instance-form.js") if routing else ("instance-form.js",)
-    script, digest = script_bundle(*scripts)
+def send_editor(handler, content, status, *, title, area, footer="", error="", scripts=()):
+    script, digest = script_bundle(*scripts, "instance-form.js")
+    if status >= 400:
+        content = notice_html(error, status) + content
     html = layout(content + f'<script>{script}</script>', server=handler.server, area=area, title=title,
-                  crumbs=(AREAS[area],) if area else ())
+                  footer=footer, crumbs=(AREAS[area],) if area else ())
     return send_html(handler, html, status, script_hash=digest)
 
 
@@ -244,83 +184,31 @@ def script_bundle(*filenames):
 
 
 def broker_page(handler, key="", *, message="", status=200, submitted=None):
-    server = handler.server
-    config = server.data / "config.yml"
-    raw = config.read_bytes()
-    revision = config_revision(config, raw)
-    settings = yaml.safe_load(raw) or {}
-    assistant = settings.get("assistant", {})
-    broker = assistant.get("modelBrokers", {}).get(key, {})
-    if key and key not in assistant.get("modelBrokers", {}):
-        return page(handler, "This broker no longer exists.", 404)
-    fields = submitted or broker_form.values_for(key, broker, assistant.get("defaultModel"))
-    if submitted is None and not key and not assistant.get("modelProfiles") and not assistant.get("modelBrokers"):
-        fields["default"] = "on"
-    choices = {k: m["label"] for k, m in server.grants.visible_models().items()}
-    choices.update({k: m.get("label", k) for k, m in assistant.get("modelProfiles", {}).items()})
-    form = broker_form.render_broker(fields, choices, revision)
-    if key and broker.get("router", {}).get("prompt") and any(task.get("strategy") == "routed" for task in broker.get("tasks", {}).values()):
-        try:
-            prompt = broker["router"]["prompt"]
-            _, _, _, content, stamp = broker_form.prompt_files(config, prompt)
-            if not content.strip() and status == 200:
-                message = "Save a routing prompt below before using this broker."
-            variables = ", ".join("{{" + v + "}}" for v in sorted(broker_form.BROKER_ROUTING_VARIABLES))
-            prompt_field = form_field("content", prompt, "Markdown template sent to this broker’s router when it chooses a worker. Use the available variables below.", kind="textarea", attrs='required rows="8"', value=content)
-            form += f'''<form class="panel profile-editor" method="post" action="/broker-prompt">
-<h2>Routing prompt</h2>{prompt_field}
-<p class="hint">Available variables: {escape(variables)}</p>
-<input type="hidden" name="profile" value="{escape(key, quote=True)}"><input type="hidden" name="revision" value="{revision}">
-<input type="hidden" name="promptRevision" value="{stamp}"><footer><button class="ld-button">Save prompt</button></footer></form>'''
-        except (ValueError, OSError) as error:
-            message = str(error) if isinstance(error, FormError) else "Check the local routing prompt files."
-            status = 400
-    return editor_page(handler, "Edit broker" if key else "Add broker", form, message, status, area="brokers", routing=True)
+    try:
+        title, content, footer = broker_editor(handler.server, key, submitted=submitted,
+                                               message=message if status < 400 else "")
+    except FormError as error:
+        return page(handler, str(error), 404, area="brokers")
+    return send_editor(handler, content, status, title=title, area="brokers", footer=footer,
+                       error=message, scripts=("broker-routing.js",))
 
 
-def instance_page(handler, key, message="", status=200):
+def instance_page(handler, key, message="", status=200, *, submitted=None):
     server = handler.server
     model = server.grants.visible_models().get(key)
     if not model:
-        return page(handler, "Reconnect your LODEON tab to load its available models.", 409)
+        return page(handler, "Reconnect your LODEON tab to load its available models.", 409, area="models")
     private = server.data / PRIVATE_SETTINGS
-    revision = config_revision(private, private.read_bytes())
-    form = render_instance(model, server.models.instance_settings.get(key, {}), revision)
-    return editor_page(handler, model["label"], form, message, status)
-
-
-def removal_page(handler, group, key):
-    section, noun = PERSONAL_SECTIONS[group]
-    config = handler.server.data / "config.yml"
-    raw = config.read_bytes()
-    settings = yaml.safe_load(raw) or {}
-    assistant = settings.get("assistant", {})
-    revision = config_revision(config, raw)
-    item = assistant.get(section, {}).get(key)
-    if item is None:
-        return page(handler, f"This personal {noun} no longer exists.", 404, area=group)
-    label = item.get("label") or key
-    dependencies = dependent_brokers(assistant, key) if group == "models" else []
-    if dependencies:
-        links = "".join(f'<li><a href="/brokers/edit/{quote(name, safe="")}">{escape(broker.get("label") or name)}</a></li>'
-                        for name, broker in assistant["modelBrokers"].items() if name in dependencies)
-        content = f'<div class="panel profile-editor"><p>Remove this model from the following brokers first.</p><ul>{links}</ul><a class="ld-button" href="/models">Back to models</a></div>'
-    else:
-        default = " This also clears your personal default." if assistant.get("defaultModel") == key else ""
-        files = "Routing prompt files stay in this folder." if group == "brokers" else "Provider keys stay in the local keys file."
-        content = f'''<form method="post" action="/{group}/remove" class="panel profile-editor">
-<p>Remove <strong>{escape(label)}</strong> ({escape(key)}) from your personal configuration?{default} {files}</p>
-<input type="hidden" name="revision" value="{revision}"><input type="hidden" name="profile" value="{escape(key, quote=True)}">
-<footer><button class="ld-button danger">Remove {noun}</button><a class="ld-button" href="/{group}">Cancel</a></footer></form>'''
-    return editor_page(handler, f"Remove {noun}", content, area=group)
+    content, footer, title = instance_editor(model, server.models.instance_settings.get(key, {}),
+                                             config_revision(private, private.read_bytes()),
+                                             submitted=submitted, message=message if status < 400 else "")
+    return send_editor(handler, content, status, title=title, area="models", footer=footer, error=message)
 
 
 def model_get(handler):
+    if handler.server.folder_warning:
+        return page(handler, status=409)
     url = urlsplit(handler.path)
-    for group in PERSONAL_SECTIONS:
-        prefix = f"/{group}/remove/"
-        if url.path.startswith(prefix):
-            return removal_page(handler, group, url.path.removeprefix(prefix))
     if url.path == "/brokers/new":
         return broker_page(handler)
     if url.path.startswith("/brokers/edit/"):
@@ -355,32 +243,6 @@ def send_html(handler, html, status=200, *, script_hash=None):
     handler.wfile.write(body)
 
 
-def catalog_view(server, contents, area):
-    if area == "graphs":
-        return template("graphs.html").substitute(graphs=graph_list(contents), graph_icon=area_icon("graphs"))
-    _, noun = PERSONAL_SECTIONS[area]
-    instance_section = ""
-    if area == "models":
-        installed = server.grants.visible_models()
-        remote = "".join(
-            f'<div class="model model-entry"><div><div class="model-title">{escape(item["label"])}'
-            + ('<span class="ld-assistant-model-information-selected">Customized</span>'
-               if server.models.instance_settings.get(key) else "")
-            + f'</div><small>Instance · {escape(PROVIDERS[item["provider"]])}</small></div>'
-            f'<a class="ld-button" href="/instance-models/edit/{quote(key, safe="")}" '
-            f'aria-label="Edit settings for {escape(item["label"], quote=True)}">Edit settings</a></div>'
-            for key, item in sorted(installed.items(), key=lambda pair: pair[1]["label"].casefold())
-        )
-        instance_section = template("models.html").substitute(
-            heading="Instance models", actions='<a class="ld-button" href="/models">Refresh list</a>',
-            entries=remote or '<p class="panel-body">Connect your LODEON tab, then refresh this list to see its available models.</p>')
-    actions = (f'<a class="ld-button" href="/{area}/new">Add {noun}</a>'
-               '<a class="ld-button" href="/import/models">Import model configuration…</a>')
-    personal = template("models.html").substitute(heading="Model brokers" if area == "brokers" else "Personal models",
-                                                 actions=actions, entries=model_list(contents, area))
-    return f'<section class="model-sections"><h1>{area.title()}</h1>{personal}{instance_section}</section>'
-
-
 def page(handler, message="", status=200, *, area="home", submitted=None):
     server = handler.server
     if server.folder_warning:
@@ -388,9 +250,16 @@ def page(handler, message="", status=200, *, area="home", submitted=None):
     try:
         contents = {} if server.folder_warning else package_settings(server.data / "config.yml")
         if area != "home":
-            content = notice_html(message, status) + catalog_view(server, contents, area)
-            title = "Knowledge Graphs" if area == "graphs" else area.title()
-            return send_html(handler, layout(content, server=server, area=area, title=title), status)
+            if area == "models":
+                content, footer = model_overview(server, contents, message=message if status < 400 else "")
+            elif area == "brokers":
+                content, footer = brokers_view(server, contents, message=message if status < 400 else "")
+            else:
+                content = template("graphs.html").substitute(graphs=graph_list(contents), graph_icon=area_icon("graphs"))
+                footer = ""
+            if area == "graphs" or status >= 400:
+                content = notice_html(message, status) + content
+            return send_html(handler, layout(content, server=server, area=area, title=AREAS[area][0], footer=footer), status)
         content, footer, status = home_view(server, contents, message, submitted=submitted, status=status)
     except (OSError, ValueError, AttributeError, TypeError, yaml.YAMLError):
         content, footer, status = home_view(server, {}, "Check the structure of the local config.yml file.", status=400)
@@ -437,10 +306,10 @@ def local_action(handler):
         raise ValueError("invalid_request")
     size = int(handler.headers["Content-Length"])
     is_model = handler.path == "/model"
-    if not 0 < size <= (65536 if handler.path in {"/model", "/broker", "/broker-prompt"} else 8192):
+    if not 0 < size <= (65536 if handler.path in {"/model", "/broker"} else 8192):
         raise ValueError("invalid_request")
     expected = {"/graphs/remove": {"profile", "revision"}, "/models/remove": {"profile", "revision"}, "/brokers/remove": {"profile", "revision"},
-                "/broker": broker_form.FIELDS, "/broker-prompt": {"profile", "revision", "promptRevision", "content"},
+                "/broker": broker_form.FIELDS,
                 "/instance-model": {"profile", "revision", "temperature", "topP", "reset"}, "/folder": {"folder", "method", "current"}, "/package": {"packageId", "version", "revision"}, "/instance": {"instance", "revision"}, "/model": FIELDS,
                 "/model-key": {"profile", "revision", "keyRevision", "secret"}}[handler.path]
     parsed = parse_qs(handler.rfile.read(size).decode("utf-8"), strict_parsing=True,
@@ -488,6 +357,10 @@ def local_action(handler):
             return LocalModels.load(path, server.identity)
 
         try:
+            if handler.path in {"/model", "/broker", "/instance-model"}:
+                target = private if handler.path == "/instance-model" else config
+                if config_revision(target, target.read_bytes()) != fields["revision"]:
+                    raise ConfigError("config_changed")
             if handler.path == "/graphs/remove":
                 graph_form.remove_graph(config, fields["profile"], fields["revision"])
                 return redirect(handler, "/graphs?removed")
@@ -521,15 +394,6 @@ def local_action(handler):
                 key, models = broker_form.save_broker(config, fields, check)
                 server.set_models(models)
                 location = f"/brokers/edit/{quote(key, safe='')}?saved"
-            elif handler.path == "/broker-prompt":
-                key = fields["profile"]
-                broker = package_settings(config).get("assistant", {}).get("modelBrokers", {}).get(key, {})
-                if (config_revision(config, config.read_bytes()) != fields["revision"] or not broker.get("router", {}).get("prompt")
-                        or not any(t.get("strategy") == "routed" for t in broker.get("tasks", {}).values())):
-                    raise ConfigError("config_changed")
-                broker_form.save_prompt(config, broker["router"]["prompt"], fields["content"], fields["promptRevision"])
-                server.set_models(check(config))
-                location = f"/brokers/edit/{quote(key, safe='')}?saved"
             elif is_model:
                 key, models = save_model(config, fields, check)
                 server.set_models(models)
@@ -561,7 +425,7 @@ def local_action(handler):
             if handler.path == "/broker":
                 return broker_page(handler, fields["original"], message=message, status=400, submitted=fields)
             if handler.path == "/instance-model":
-                return instance_page(handler, fields["profile"], message, 400)
+                return instance_page(handler, fields["profile"], message, 400, submitted=fields)
             if is_model:
                 return model_page(handler, fields["original"], message=message, status=400, submitted=fields)
             if handler.path == "/model-key":

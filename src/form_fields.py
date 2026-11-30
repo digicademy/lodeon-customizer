@@ -20,7 +20,7 @@ def field_help(name, label, explanation):
 
 
 def form_field(name, label, explanation, *, value="", kind="text", options=None,
-               attrs="", wide=False, note=""):
+               attrs="", wide=False, note="", workspace=False):
     key = escape(name, quote=True)
     caption = escape(label)
     descriptions = f"help-{key} note-{key}" if note else f"help-{key}"
@@ -40,8 +40,16 @@ def form_field(name, label, explanation, *, value="", kind="text", options=None,
         else:
             element = f'<input class="ld-metadata-input" type="{kind}" {control} value="{escape(current, quote=True)}" {attrs}>'
     hint = f'<small id="note-{key}">{escape(note)}</small>' if note else ""
-    return (f'<div class="field{" wide" if wide else ""}"><div class="field-caption">{heading}'
-            f'{field_help(name, label, explanation)}</div>{element}{hint}</div>')
+    if workspace:
+        from .workspace_ui import help_button
+
+        help_markup = (help_button(label, explanation) +
+                       f'<span hidden id="help-{key}">{escape(explanation)}</span>')
+    else:
+        help_markup = field_help(name, label, explanation)
+    layout = " fieldline" if workspace and kind != "checkbox" else ""
+    return (f'<div class="field{" wide" if wide else ""}{layout}"><div class="field-caption{" fl" if workspace else ""}">{heading}'
+            f'{help_markup}</div>{element}{hint}</div>')
 
 
 DEFAULT_HELP = "Select this target when connecting and when installing this package. The first target is preselected. A package without a default needs an instance package that supplies one."
@@ -49,12 +57,16 @@ TEMPERATURE_HELP = "Lower values favour more predictable wording. Higher values 
 TOP_P_HELP = "Limit selection to the most likely tokens whose cumulative probability reaches this value. A value of 1 keeps the full distribution."
 
 
-def workspace_field(name, label, value, explanation, *, required=False):
+def workspace_field(name, label, value, explanation, *, required=False, multiline=False, readonly=False):
     from .workspace_ui import help_button
 
     key = escape(name, quote=True)
     caption = escape(label)
     control_id = f"f-{key}"
+    attrs = (" required" if required else "") + (" readonly" if readonly else "")
+    if multiline:
+        control = f'<textarea id="{control_id}" name="{key}" rows="4"{attrs}>{escape(value)}</textarea>'
+    else:
+        control = f'<input id="{control_id}" name="{key}" value="{escape(value, quote=True)}" type="text"{attrs}>'
     return (f'<div class="fieldline"><div class="fl"><label for="{control_id}">{caption}</label>'
-            f'{help_button(label, explanation)}</div><input id="{control_id}" name="{key}" '
-            f'value="{escape(value, quote=True)}" type="text"{" required" if required else ""}></div>')
+            f'{help_button(label, explanation)}</div>{control}</div>')

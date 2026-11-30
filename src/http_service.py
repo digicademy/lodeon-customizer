@@ -6,6 +6,7 @@ import socket
 from threading import RLock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import yaml
 from lodeon_model_runtime.wire import validate_payload
 from .files_page import handle as files_page
 from .desktop import graph_page, local_action, model_get, page
@@ -170,7 +171,7 @@ class ModelHandler(BaseHTTPRequestHandler):
                 self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
             ):
                 return handle_graph_resources(self)
-            if self.path in ("/import/graphs", "/import/models") and (
+            if self.path in ("/import/graphs", "/import/models", "/import/brokers") and (
                 self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
             ):
                 return handle_import(self)
@@ -186,21 +187,28 @@ class ModelHandler(BaseHTTPRequestHandler):
                 if self.path == "/gui-library":
                     return library_page(self)
                 with self.server.settings_lock:
-                    if self.path in ("/models", "/brokers", "/models?removed", "/brokers?removed"):
-                        area, _, result = self.path[1:].partition("?")
-                        note = f"Personal {area[:-1]} removed. Reconnect your LODEON tab to refresh its model list." if result else ""
+                    route, _, result = self.path.partition("?")
+                    if route in ("/models", "/brokers", "/graphs") and result in ("", "removed", "imported"):
+                        area = route[1:]
+                        note = ""
+                        if result == "imported":
+                            note = "Imported into the open package."
+                        elif result == "removed":
+                            note = ("Graph removed from the package." if area == "graphs" else
+                                    f"Personal {area[:-1]} removed. Reconnect your LODEON tab to refresh its model list.")
                         return page(self, note, area=area)
                     if self.path == "/connection-status":
                         return self._reply(200, {"connected": self.server.grants.connected(), "instance": self.server.models.instance})
-                    if self.path in ("/graphs", "/graphs?removed"):
-                        return page(self, "Graph removed from the package." if self.path.endswith("?removed") else "", area="graphs")
                     if self.path.startswith(("/graphs/edit/", "/graphs/remove/")):
                         return page(self, status=409) if self.server.folder_warning else graph_page(self)
                     if self.path == "/":
                         return page(self)
                     if self.path.startswith(("/models/", "/brokers/", "/instance-models/")):
-                        return model_get(self)
-            if self.command == "POST" and self.path in ("/graphs/save", "/graphs/save-test", "/graphs/remove", "/instance", "/package", "/model", "/model-key", "/folder", "/quit", "/broker", "/broker-prompt", "/instance-model", "/models/remove", "/brokers/remove"):
+                        try:
+                            return model_get(self)
+                        except (AttributeError, OSError, TypeError, ValueError, yaml.YAMLError):
+                            return page(self, "Check the model and broker definitions in the package’s config.yml.", 400)
+            if self.command == "POST" and self.path in ("/graphs/save", "/graphs/save-test", "/graphs/remove", "/instance", "/package", "/model", "/model-key", "/folder", "/quit", "/broker", "/instance-model", "/models/remove", "/brokers/remove"):
                 return local_action(self)
             with self.server.settings_lock:
                 grants, models = self.server.grants, self.server.models
