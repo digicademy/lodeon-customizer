@@ -1,11 +1,4 @@
 <div id="graph-canvas" data-state="$state">
-  <form id="connect-graph" class="profile-editor guide-form" hidden>
-    <a class="back" href="/graphs">← Knowledge Graphs</a><h1>Add a knowledge graph</h1>
-    <label>Endpoint address<input id="graph-address" type="url" required></label>
-    <label>Graph name (optional)<input id="graph-name"></label>
-    <p>Save the address to begin. You can add a vocabulary file or describe a connection yourself.</p>
-    <footer><button class="ld-button">Create graph</button></footer>
-  </form>
   <p id="author-status" role="status" aria-live="polite" hidden></p>
   <section data-view="overview" hidden><div class="kg-page">
     <h1>What should the Assistant find in this graph?</h1>
@@ -18,7 +11,7 @@
     <label class="kg-search"><span data-kg-icon="search"></span><input id="browse-search" type="search" aria-label="Search the entire vocabulary" placeholder="Search all profile and ontology terms by name or IRI…"></label>
     <div class="kg-table-scroll"><table><thead><tr><th>Term</th><th>Meaning in this graph</th><th>Action</th></tr></thead><tbody id="browse-list"></tbody></table></div>
     <p class="kg-note">All registered files are available here. Search or add terms at any time.</p>
-  </div><footer class="kg-footer"><small>1 of 4</small><a class="ld-button" href="/graphs/edit/$key#sources">Manage sources</a><a class="kg-primary" href="#start">Start with a question</a></footer></section>
+  </div><footer class="kg-footer"><small>1 of 4</small><a class="ld-button" href="/graphs/ontologies/$key">Manage ontologies</a><a class="kg-primary" href="#start">Start with a question</a></footer></section>
   <section data-view="start" hidden><div class="kg-page">
     <h1>What question should the Assistant answer?</h1><p class="kg-lead">Write a question in your own words. You can also open the vocabulary or create a path directly.</p>
     <div class="kg-working-row"><label class="kg-block">Your question<textarea id="working-question" rows="2" placeholder="Enter a research question…"></textarea></label><button id="suggest-path" class="ld-button" hidden>Suggest a connection</button></div>
@@ -27,7 +20,7 @@
     <div id="suggested-route" hidden><h2>Suggested path</h2><div id="suggested-diagram" class="kg-diagram"></div><div class="kg-reasons"><div><h2>Why this path?</h2><p id="suggestion-result" role="status"></p></div><div><h3>Source evidence</h3><p id="suggestion-evidence"></p><button id="inspect-suggestion" class="kg-link">Inspect RDF relationships →</button></div></div></div>
     <div id="start-options"><div class="kg-between"><h2>Questions from this package</h2><a href="#questions" class="kg-link">Edit questions →</a></div><div id="start-questions"></div>
     <hr><h2>Vocabulary</h2><p>Start with a term or a relationship you know. You can also add an ontology under Connection &amp; sources.</p>
-    <div class="actions"><a class="ld-button" href="/graphs/details/$key#new-class">Add a term</a><a class="ld-button" href="/graphs/edit/$key">Open connection &amp; sources</a></div></div>
+    <div class="actions"><a class="ld-button" href="/graphs/details/$key#new-class">Add a term</a><a class="ld-button" href="/graphs/edit/$key">Open connection</a></div></div>
   </div><footer class="kg-footer"><small>2 of 4</small><button id="edit-suggestion" class="ld-button" hidden>Edit path</button><button id="accept-suggestion" class="kg-primary" hidden>Add this path to draft</button><button id="start-connection" class="kg-primary">Add a connection</button></footer></section>
   <section data-view="questions" hidden><div class="kg-page">
     <p class="kg-kicker">Questions people ask</p><h1>Questions from this package</h1>
@@ -59,7 +52,8 @@
   <section data-view="connections" hidden><div class="kg-page"><p class="kg-kicker">Explore connections</p><h1>Choose a connection</h1>
     <p class="kg-lead" id="choose-context">Open a connection to see how the records connect.</p>
     <div class="kg-between"><label for="path-filter">Connections from this package</label><button id="new-connection" class="ld-button">+ New connection</button></div>
-    <input id="path-filter" type="search" placeholder="Find a connection…"><div id="path-list" class="kg-list"></div></div></section>
+    <input id="path-filter" type="search" placeholder="Find a connection…"><div id="path-list" class="kg-list"></div></div>
+    <footer class="kg-footer"><small>Query Builder</small><a class="ld-button" href="#start">Start with a question</a><a class="ld-button" href="#model">Try a model</a></footer></section>
   <section data-view="connection" hidden><div class="kg-page">
     <p class="kg-kicker" id="route-origin"></p><h1 id="connection-heading"></h1><p class="kg-lead" id="working-context"></p>
     <div id="question-context"><h3>Working question <small id="working-origin" class="kg-tag"></small></h3><p id="selected-question"></p></div>

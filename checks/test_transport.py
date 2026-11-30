@@ -81,6 +81,20 @@ class TransportTest(unittest.TestCase):
                 self.assertEqual(request(method, "/v1/" + route, origin=origin, token=basic)[0], 403)
         self.assertEqual(request("POST", "/v1/disconnect", origin=origin, token=basic)[0], 204)
         self.assertFalse(json.loads(request("GET", "/connection-status")[1])["connected"])
+        self.assertIsNone(server.grants.visible_graphs())
+        graph = {"id": "index", "label": "Open index", "description": "Music", "active": True, "externalToolCount": 2}
+        for records in ([], [graph]):
+            status, paired = request("POST", "/v1/connect", origin=origin,
+                                     payload={"models": False, "knowledgeGraphs": records})
+            self.assertEqual(status, 200, paired)
+            token = json.loads(paired)["grant"]
+            self.assertEqual(server.grants.visible_graphs(), {item["id"]: item for item in records})
+            self.assertEqual(request("GET", "/v1/targets", origin=origin, token=token)[0], 403)
+            self.assertEqual(request("POST", "/v1/disconnect", origin=origin, token=token)[0], 204)
+            self.assertIsNone(server.grants.visible_graphs())
+        for records in (None, [dict(graph, sparql={"endpoint": "private"})], [graph, graph]):
+            self.assertEqual(request("POST", "/v1/connect", origin=origin,
+                                     payload={"models": False, "knowledgeGraphs": records})[0], 400)
         for invalid in (None, {}, {"models": 1}, {"models": True, "git": True}):
             self.assertEqual(request("POST", "/v1/connect", origin=origin, payload=invalid)[0], 400)
         for other in ("http://localhost:7015", "http://127.0.0.1:7014", "https://localhost:7014"):

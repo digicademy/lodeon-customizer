@@ -413,6 +413,8 @@ function connectionEditor({byId, state, request, busy, status, navigate, preview
   }
   return {dirty:()=>changed || !!picked, staged:()=>!!picked, selected:()=>original, save,
     entries:()=> (picked?.draft || state.profile).properties, connectionName, ids, select:selectConnection,
-    vocabulary, loadVocabulary, suggested, review, focusQuestion(value) {question=value; heading();showSuggestion();},
+    vocabulary, loadVocabulary, suggested, review,
+    startWithTerm(kind, item) { applyTerm(kind === "classes" ? "source" : "append", kind, item); },
+    focusQuestion(value) {question=value; heading();showSuggestion();},
     rdf:()=> prop.path ? edgeText(prop.path) : ""};
 }

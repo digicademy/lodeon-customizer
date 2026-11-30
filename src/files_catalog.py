@@ -94,7 +94,7 @@ def catalog(root):
         for path, kind in ((profile, "Query paths and classes"), (schema, "Generated Assistant schema"), (visual, "Generated query builder")):
             register(path, kind, owner, design + "#paths", "Open Query Builder")
         for path in context.get("ontologies", []):
-            register(path, "Ontology", owner, f"/graphs/details/{graph_id}#ontology", "Open Ontologies")
+            register(path, "Ontology", owner, f"/graphs/ontologies/{graph_id}", "Open Ontologies")
         register(graph.get("competencyQuestionsFile"), "Competency questions", owner, design + "#questions", "Open Questions")
         prompt_registry = graph.get("promptRegistryFile", runtime)
         rules_registry = graph.get("followupRegistryFile", assistant.get("followupRegistryFile", defaults["followupRegistryFile"]))

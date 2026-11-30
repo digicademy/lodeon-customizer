@@ -175,3 +175,26 @@ dialog:is(.workspace-dialog, #customizer-help) :is(.ui-close-control, [data-help
   .kg-page .kg-lead { margin-bottom: 1rem; }
   .kg-footer { position: static; }
 }
+
+.graph-nav { padding: 0 .15rem .75rem; margin-top: .65rem; border-top: 1px solid var(--lodeon-border); }
+.kg-rail .graph-nav h3 { margin: .75rem .65rem .55rem; font-size: .92rem; font-weight: 700; overflow-wrap: anywhere; }
+.kg-shell .graph-nav nav a { margin-block: .1rem; min-height: 1.72rem; padding: .19rem .7rem .19rem .98rem; font-size: .83rem; line-height: 1.28; }
+.graph-nav .small-nav { display: none; }
+@media (min-width: 48.01rem) {
+  .kg-shell .kg-rail:has(.graph-nav) { height: calc(100dvh - 6.875rem); min-height: 0; overflow: auto; padding-bottom: 0; }
+  .kg-rail .graph-nav { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .kg-rail .graph-nav nav { gap: .08rem; }
+  .kg-rail:has(.graph-nav) .rail-build { flex: none; padding-block: .6rem; }
+}
+@media (max-width: 48rem) {
+  .kg-shell .graph-nav nav, .kg-rail .graph-nav h3 { display: none; }
+  .graph-nav { padding: .5rem .4rem .15rem; margin: 0; }
+  .graph-nav .small-nav { display: flex; align-items: center; gap: .7rem; font-size: .84rem; }
+  .small-nav select { max-width: 100%; min-width: 8rem; border: 1px solid var(--ui-control-edge); padding: .35rem; background: var(--lodeon-control); color: var(--lodeon-text); }
+}
+
+.setting-content { padding: .85rem 1rem; }
+.policy-facts { display: flex; gap: 1.5rem; flex-wrap: wrap; margin: .8rem 0; }
+.policy-facts div { display: grid; gap: .25rem; }
+.policy-facts dt { font-size: .8rem; color: var(--lodeon-muted); }
+.policy-facts dd { margin: 0; font-weight: 600; }

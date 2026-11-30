@@ -1,0 +1,12 @@
+.graph-endpoint { font-size: .9rem; overflow-wrap: anywhere; }
+#graph-connection .setting-content > .fieldline:first-of-type { margin-top: 0; }
+#graph-connection .setting-content textarea { min-height: 4.2rem; }
+.graph-default, .graph-method, .graph-choices, .graph-test {
+  display: flex; align-items: center; gap: .55rem; flex-wrap: wrap;
+}
+.graph-default { margin: .85rem 0 .55rem; }
+.kg-shell .graph-default input { width: 1rem; height: 1rem; margin: 0; }
+.graph-method { margin: .75rem 0; font-size: .85rem; }
+.graph-test { gap: .8rem; border-top: 1px solid var(--lodeon-border); margin-top: .9rem; padding-top: .8rem; }
+.graph-test span { color: var(--lodeon-muted); font-size: .83rem; }
+.graph-test span[role="alert"] { color: var(--lodeon-danger); }

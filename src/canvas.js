@@ -25,14 +25,6 @@
       finally { section.inert = false; }
     };
   }
-  if (!state.key) {
-    byId("connect-graph").hidden = false;
-    byId("connect-graph").onsubmit = busy(async () => {
-      const result = await request("address", {endpoint: byId("graph-address").value, label: byId("graph-name").value});
-      location.assign("/graphs/design/" + encodeURIComponent(result.existing || result.key));
-    });
-    return;
-  }
   const node = (tag,text) => Object.assign(document.createElement(tag), {textContent:text});
   function link(label, href, className="kg-link") {
     const a = node("a", label); a.href=href; a.className=className; return a;
@@ -180,7 +172,7 @@
       if(!window.confirm("Discard the edits you have not added to your draft?")){history.replaceState(null,"","#"+lastHash);return;}
       resourceDirty=false;
     }
-    let [view,rawId]=location.hash.slice(1).split("/");
+    let [view,rawId,termQuery]=location.hash.slice(1).split("/");
     let id=rawId ? decodeURIComponent(rawId) : "";
     if (!view) view=state.hasSource || state.hasOntologies || questions.entries().length ? "overview" : "start";
     directPaths=view==="paths";
@@ -209,17 +201,10 @@
       back.textContent=lastHash==="model" ? "Revise guidance" : "Back to editing";
     }
     lastHash=location.hash.slice(1) || view;
-    const guided=directPaths || ["overview","start","edit"].includes(view) ||
-      (["model","review"].includes(view) && !document.querySelector('[data-kg-menu="guided"]').hidden);
-    for(const menu of document.querySelectorAll("[data-kg-menu]")) menu.hidden=(menu.dataset.kgMenu==="guided")!==guided;
     if(view==="review"){
+      const guided=["start","model","edit"].includes(byId("back-to-editing").hash.slice(1).split("/")[0]);
       section("review").querySelector(".kg-kicker").hidden=guided;
       byId("review-folder").textContent=guided ? "4 of 4" : "Folder · "+state.sourceFile.split("/").slice(0,-1).join("/");
-    }
-    const resourceKind=new URLSearchParams(id).get("kind");
-    const active=directPaths ? "edit" : view==="resource" ? (resourceKind==="rules" ? "rules" : "instructions") : {question:"questions",connection:"connections"}[view] || view;
-    for(const a of document.querySelectorAll("[data-kg-view]")){
-      if (a.dataset.kgView===active) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current");
     }
     for(const panel of document.querySelectorAll("[data-view]")) panel.hidden=panel.dataset.view!==view;
     status("");
@@ -227,6 +212,14 @@
     if(view==="overview") {browse();loadVocabulary();}
     if(view==="connections") {listPaths();byId("choose-context").textContent=working.wording || "Open a connection to see how the records connect.";}
     if(view==="connection" || view==="edit") loadVocabulary();
+    if (view==="edit" && rawId==="new" && termQuery) {
+      const seed = new URLSearchParams(termQuery);
+      if (["classes", "properties"].includes(seed.get("type")) && seed.get("iri")) {
+        connections.startWithTerm(seed.get("type"), {iri:seed.get("iri"), label:seed.get("label"), kind:seed.get("kind")});
+        history.replaceState(null, "", "#edit/new");
+        lastHash = "edit/new";
+      }
+    }
     if(view==="start") {
       clearSuggestion();
       questionList(byId("start-questions"),"",true);

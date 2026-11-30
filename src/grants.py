@@ -1,10 +1,32 @@
 """Bounded in-memory model connections for one locally configured instance."""
 
+import re
 import secrets
 import threading
 import time
 from dataclasses import dataclass, field
 from uuid import uuid4
+
+
+def graph_roster(items):
+    """Accept public graph metadata from the connected tab only."""
+    if not isinstance(items, list):
+        raise ValueError("invalid_request")
+    graphs = {}
+    for item in items:
+        if (not isinstance(item, dict) or not {"id", "label"} <= item.keys()
+                <= {"id", "label", "description", "active", "externalToolCount"}):
+            raise ValueError("invalid_request")
+        key = item["id"]
+        if (not isinstance(key, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", key) or key in graphs
+                or not isinstance(item["label"], str) or not item["label"].strip()
+                or not isinstance(item.get("description", ""), str)
+                or not isinstance(item.get("active", False), bool)):
+            raise ValueError("invalid_request")
+        if "externalToolCount" in item and (type(item["externalToolCount"]) is not int or item["externalToolCount"] < 0):
+            raise ValueError("invalid_request")
+        graphs[key] = item
+    return graphs
 
 
 @dataclass
@@ -15,6 +37,7 @@ class Grant:
     ends: float
     connection: str = field(default_factory=lambda: uuid4().hex)
     instance_models: dict | None = None
+    instance_graphs: dict | None = None
     used: set = field(default_factory=set)
     cancelled: set = field(default_factory=set)
 
@@ -32,7 +55,7 @@ class Grants:
     def permits_origin(self, origin):
         return self.origin is not None and self.origin == origin
 
-    def connect(self, origin, *, models):
+    def connect(self, origin, *, models, graphs=None):
         with self.lock:
             if not self.permits_origin(origin):
                 raise ValueError("denied")
@@ -41,7 +64,8 @@ class Grants:
             if len(self.active) >= 32 or (models and (self.calls <= 0 or self.tokens <= 0)):
                 raise ValueError("busy")
             token = secrets.token_urlsafe(32)
-            grant = Grant(origin, models, self.profiles if models else frozenset(), now + self.lifetime)
+            grant = Grant(origin, models, self.profiles if models else frozenset(), now + self.lifetime,
+                          instance_graphs=graphs)
             self.active[token] = grant
             return {"grant": token, "connectionId": grant.connection, "expiresInSeconds": self.lifetime}
 
@@ -67,6 +91,14 @@ class Grants:
                 if grant.ends > time.monotonic() and grant.instance_models is not None:
                     return grant.instance_models
         return {}
+
+    def visible_graphs(self):
+        """An empty roster is a granted connection with no accessible graphs."""
+        with self.lock:
+            for grant in reversed(self.active.values()):
+                if grant.ends > time.monotonic() and grant.instance_graphs is not None:
+                    return grant.instance_graphs
+        return None
 
     def revoke(self, connection):
         with self.lock:

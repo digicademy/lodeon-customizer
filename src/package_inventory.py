@@ -18,9 +18,8 @@ def public_name(name):
             and (not name.startswith(".env.") or name == ".env.example"))
 
 
-def package_inventory(root, *, file_kinds=None):
+def public_files(root, issues):
     files = set()
-    issues = []
 
     def unreadable(error):
         issues.append(f"Cannot list {Path(error.filename).relative_to(root)}.")
@@ -33,6 +32,12 @@ def package_inventory(root, *, file_kinds=None):
             if public_name(name) and not path.is_symlink() and path.is_file():
                 files.add(path.relative_to(root).as_posix())
 
+    return files
+
+
+def package_inventory(root, *, file_kinds=None):
+    issues = []
+    files = public_files(root, issues)
     return files, registered_files(root, files.__contains__, issues, file_kinds=file_kinds), issues
 
 

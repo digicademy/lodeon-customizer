@@ -106,34 +106,45 @@ document.addEventListener("DOMContentLoaded", () => {
     slot.addEventListener("click", sync);
   }
 
-  const shell = document.querySelector<HTMLElement>(".kg-shell");
-  if (shell && !document.getElementById("graph-canvas")) {
-    const selectSection = () => {
+  const graphNav = document.querySelector<HTMLSelectElement>("[data-graph-nav]");
+  if (graphNav) {
+    graphNav.addEventListener("change", () => location.assign(graphNav.value));
+    // The existing graph designer serves several sections from the same document.
+    const updateSection = () => {
       const section = location.hash.slice(1).split("/")[0];
-      const guided = ["classes", "class", "new-class", "ontology", "term", "relationship", "search", "sources"].includes(section);
-      const view = location.pathname.includes("/graphs/edit/") ? "access" : section === "search" ? "search" : "vocabulary";
-      for (const menu of shell.querySelectorAll<HTMLElement>("[data-kg-menu]")) {
-        menu.hidden = (menu.dataset.kgMenu === "guided") !== guided;
-        for (const entry of menu.querySelectorAll<HTMLElement>("[data-kg-view]")) {
-          if (entry.dataset.kgView === view) entry.setAttribute("aria-current", "page");
-          else entry.removeAttribute("aria-current");
+      let view: string;
+      if (location.pathname.startsWith("/graphs/design/")) {
+        if (section === "resource") {
+          const query = new URLSearchParams(decodeURIComponent(location.hash.slice("#resource/".length)));
+          view = query.get("kind") === "rules" ? "rules" : "prompts";
+        } else {
+          view = ["questions", "question"].includes(section) ? "questions" : "query-builder";
         }
+      } else if (location.pathname.startsWith("/graphs/details/")) {
+        view = section === "search" ? "search" : "query-builder";
+      } else return;
+      for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-kg-view]")) {
+        if (link.dataset.kgView !== view) {
+          link.removeAttribute("aria-current");
+          continue;
+        }
+        link.setAttribute("aria-current", "page");
+        graphNav.value = link.getAttribute("href")!;
+        document.querySelector("[data-graph-section]")!.textContent = link.textContent;
       }
     };
-    if (!document.getElementById("resource-screen")) {
-      selectSection();
-      window.addEventListener("hashchange", selectSection);
-    }
+    updateSection();
+    window.addEventListener("hashchange", updateSection);
   }
   const statuses = document.querySelectorAll<HTMLElement>("[data-connection-status]");
   if (!statuses.length) return;
-  const instanceGroup = document.querySelector<HTMLElement>(".model-overview .instance-group");
-  async function refreshInstanceModels() {
+  const instanceGroup = document.querySelector<HTMLElement>(".instance-group");
+  async function refreshInstanceGroup() {
     if (!instanceGroup) return;
-    const reply = await fetch("/models", { mode: "same-origin", cache: "no-store" });
+    const reply = await fetch(location.pathname, { mode: "same-origin", cache: "no-store" });
     if (!reply.ok) return;
     const page = new DOMParser().parseFromString(await reply.text(), "text/html");
-    const updated = page.querySelector(".model-overview .instance-group");
+    const updated = page.querySelector(".instance-group");
     if (!updated || instanceGroup.isEqualNode(updated)) return;
     // Keep the help opener mounted, including when its dialog is already open.
     const rows = instanceGroup.querySelector(".overview-grid, .overview-empty")!;
@@ -170,7 +181,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     if (instanceGroup && refreshRoster && current) {
       try {
-        await refreshInstanceModels();
+        await refreshInstanceGroup();
         refreshRoster = false;
       } catch {
         // Retry when the local app is reachable again.

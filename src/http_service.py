@@ -9,13 +9,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import yaml
 from lodeon_model_runtime.wire import validate_payload
 from .files_page import handle as files_page
-from .desktop import graph_page, local_action, model_get, page
+from .desktop import local_action, model_get, page
+from .connection_page import graph_get, graph_post
+from .external_tools_page import tools_get
+from .ontology_page import handle as handle_ontologies
 from .graph_resource_page import handle as handle_graph_resources
 from .gui_library import library_page
 from .import_page import handle_import
 from .profile_page import handle as handle_profile_designer
 from .execution import execute_model
-from .grants import Grants
+from .grants import Grants, graph_roster
 from .instance_form import read_catalog
 
 
@@ -175,7 +178,11 @@ class ModelHandler(BaseHTTPRequestHandler):
                 self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
             ):
                 return handle_import(self)
-            if (self.path == "/graphs/new" or self.path.startswith(("/graphs/design/", "/graphs/details/"))) and (
+            if self.path.startswith("/graphs/ontologies/") and (
+                self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
+            ):
+                return handle_ontologies(self)
+            if self.path.startswith(("/graphs/design/", "/graphs/details/")) and (
                 self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
             ):
                 return handle_profile_designer(self)
@@ -199,8 +206,10 @@ class ModelHandler(BaseHTTPRequestHandler):
                         return page(self, note, area=area)
                     if self.path == "/connection-status":
                         return self._reply(200, {"connected": self.server.grants.connected(), "instance": self.server.models.instance})
-                    if self.path.startswith(("/graphs/edit/", "/graphs/remove/")):
-                        return page(self, status=409) if self.server.folder_warning else graph_page(self)
+                    if self.path.startswith(("/graphs/edit/", "/instance-graphs/edit/")):
+                        return page(self, status=409) if self.server.folder_warning else graph_get(self)
+                    if self.path.startswith("/graphs/tools/"):
+                        return page(self, status=409) if self.server.folder_warning else tools_get(self)
                     if self.path == "/":
                         return page(self)
                     if self.path.startswith(("/models/", "/brokers/", "/instance-models/")):
@@ -208,7 +217,11 @@ class ModelHandler(BaseHTTPRequestHandler):
                             return model_get(self)
                         except (AttributeError, OSError, TypeError, ValueError, yaml.YAMLError):
                             return page(self, "Check the model and broker definitions in the package’s config.yml.", 400)
-            if self.command == "POST" and self.path in ("/graphs/save", "/graphs/save-test", "/graphs/remove", "/instance", "/package", "/model", "/model-key", "/folder", "/quit", "/broker", "/instance-model", "/models/remove", "/brokers/remove"):
+            if self.command == "POST" and self.path in {"/graphs/add", "/graphs/save", "/graphs/test", "/graphs/remove"}:
+                if self.headers.get_all("Origin") != ["http://" + self.headers["Host"]]:
+                    raise ValueError("denied")
+                return page(self, status=409) if self.server.folder_warning else graph_post(self)
+            if self.command == "POST" and self.path in ("/instance", "/package", "/model", "/model-key", "/folder", "/quit", "/broker", "/instance-model", "/models/remove", "/brokers/remove"):
                 return local_action(self)
             with self.server.settings_lock:
                 grants, models = self.server.grants, self.server.models
@@ -248,10 +261,11 @@ class ModelHandler(BaseHTTPRequestHandler):
                 raise ValueError("invalid_request")
             if route == "connect":
                 body = self._body(route)
-                _closed(body, {"models"})
+                _closed(body, {"models"}, {"knowledgeGraphs"})
                 if not isinstance(body["models"], bool):
                     raise ValueError("invalid_request")
-                return self._reply(200, grants.connect(origin, models=body["models"]), origin=origin)
+                graphs = graph_roster(body["knowledgeGraphs"]) if "knowledgeGraphs" in body else None
+                return self._reply(200, grants.connect(origin, models=body["models"], graphs=graphs), origin=origin)
             auth = self.headers.get("Authorization", "")
             if len(self.headers.get_all("Authorization", [])) != 1 or not auth.startswith("Bearer "):
                 raise ValueError("denied")

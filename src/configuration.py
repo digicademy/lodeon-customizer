@@ -129,8 +129,8 @@ def initialize(data: Path) -> UUID:
     return UUID(read_private_settings(private)["serviceId"])
 
 
-def package_settings(path):
-    doc = yaml.safe_load(path.read_bytes())
+def package_settings(path, *, raw=None):
+    doc = yaml.safe_load(path.read_bytes() if raw is None else raw)
     if doc is None:
         return {}
     if not isinstance(doc, dict):

@@ -1,11 +1,20 @@
-  <section class="model-sections" aria-labelledby="graphs-heading">
-    <h2 id="graphs-heading">$graph_icon Knowledge Graphs</h2>
-    <section class="panel" aria-labelledby="personal-graphs-heading">
-      <div class="panel-head">
-        <h3 id="personal-graphs-heading">Personal knowledge graphs</h3>
-        <div class="actions"><a class="ld-button" href="/graphs/new">Add graph</a>
-          <a class="ld-button" href="/import/graphs">Import graph…</a></div>
-      </div>
-      $graphs
-    </section>
+<form id="graph-connection" data-workspace-save="Save connection" action="/graphs/save" method="post">
+  <section class="setting-box">
+    <header class="ui-section-heading"><h2>Graph details</h2></header>
+    <div class="setting-content">
+      $graph_details
+      <label class="graph-default"><input type="checkbox" name="default" $checked>Select this graph by default in this package</label>
+    </div>
   </section>
+  <section class="setting-box">
+    <header class="ui-section-heading"><h2>Endpoint</h2></header>
+    <div class="setting-content">
+      $endpoint
+      <div class="graph-method"><b>Request method</b>$method<div class="graph-choices" role="group" aria-label="Request method">$choices</div>$method_help</div>
+      <div class="graph-test">
+        <button class="ld-button" type="button" id="test-endpoint">Test connection</button>
+        <span role="status" id="endpoint-status">Send a SPARQL query to this address using the selected method.</span>
+      </div>
+    </div>
+  </section>
+</form>

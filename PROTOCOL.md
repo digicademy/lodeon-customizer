@@ -42,7 +42,7 @@ instance. The existing browser evidence and its limits are in the roadmap.
 
 | Method and path | Request | Result |
 | --- | --- | --- |
-| POST `/v1/connect` | JSON `{models: boolean}` from the saved instance’s origin. False grants only connection and disconnection. True permits the model routes. | `200 {connectionId, grant, expiresInSeconds}` |
+| POST `/v1/connect` | JSON `{models: boolean, knowledgeGraphs?: GraphSummary[]}` from the saved instance’s origin. The models flag grants model routes. When graph customization is permitted, the tab supplies its authorized graph summaries. | `200 {connectionId, grant, expiresInSeconds}` |
 | GET `/v1/catalog` | Local bearer grant | `200 {revision, models}` |
 | GET `/v1/targets` | Local bearer grant | Models, broker summaries and optional default |
 | POST `/v1/instance-models` | Grant and `{models: [{id, label, provider, sampling}]}` from the current authorized instance status | Per-model sampling overrides for those IDs. Sampling accepts only optional temperature and topP. The connected tab can repeat this exchange with its authorized instance roster to refresh saved overrides. An empty result clears its previous overrides. The roster expires with its grant. |
@@ -55,6 +55,16 @@ The local bearer grant and the independent Core operation token stay in tab
 memory. Send the former only to loopback and the latter only to Core. Keep
 both out of URLs, logs, traces and projects. Connection, operation and call
 IDs serve only for correlation.
+
+Each graph summary has an `id` and `label` and may include `description`, `active`
+and `externalToolCount`. The last field counts configured assignments. Individual
+tool availability remains unknown. The tab omits the roster without graph
+permission and sends an empty list if it can share graphs but has none. The
+desktop keeps this metadata in the active grant. The Editor disconnects when
+the authorized roster or its permission changes. Disconnecting or expiry
+removes the roster from the desktop view. A local contribution can override the shared label and description alone.
+Testing the endpoint requires a locally supplied address. Editing a published
+graph’s source files requires importing its package.
 
 ## Fields crossing each boundary
 

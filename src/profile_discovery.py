@@ -4,24 +4,41 @@ from rdflib import Graph, OWL, RDF, RDFS, URIRef
 from rdflib.namespace import DC, DCTERMS
 from rdflib.plugins.sparql.parser import parseQuery
 
-from .graph_form import package_path
+from .import_source import local_path, resource_name
 from .graph_request import read_result
 from .model_form import FormError
 from .profile_compiler import iri, path_values
 
 
+ONTOLOGY_SUFFIXES = (".ttl", ".rdf", ".owl")
+
+
+def parse_ontology(path, data):
+    if not data.strip():
+        raise FormError(f"The ontology {path.name} is empty.")
+    # Both syntaxes are commonly distributed with an .owl extension.
+    prefix = data.removeprefix(b"\xef\xbb\xbf").lstrip()
+    xml = path.suffix.lower() == ".rdf" or prefix.startswith((b"<?xml", b"<rdf:RDF", b"<!"))
+    for fmt in (("xml", "turtle") if xml else ("turtle", "xml")):
+        try:
+            return Graph().parse(data=data, format=fmt, publicID=path.as_uri())
+        except Exception:
+            continue
+    raise FormError(f"Could not read {path.name}. Choose a Turtle or RDF/XML ontology.")
+
+
 def ontology_terms(root, graph):
     model = Graph()
     for name in graph.get("contextFiles", {}).get("ontologies", []):
-        path = package_path(root, name, (".ttl", ".owl", ".rdf"))
-        data = path.read_bytes()
-        fmt = "xml" if path.suffix.lower() == ".rdf" or data.lstrip().startswith((b"<?xml", b"<rdf:RDF", b"<!DOCTYPE")) else "turtle"
-        try:
-            model.parse(data=data, format=fmt, publicID=path.as_uri())
-        except Exception:
-            raise FormError(f"Could not read the ontology in {name}.") from None
-    def collect(types):
+        path = local_path(root, resource_name(name, ONTOLOGY_SUFFIXES))
+        model += parse_ontology(path, path.read_bytes())
+    return declared_terms(model)
+
+
+def declared_terms(model):
+    def collect(types, subjects=()):
         ids = {item for t in types for item in model.subjects(RDF.type, t) if isinstance(item, URIRef)}
+        ids.update(item for item in subjects if isinstance(item, URIRef))
         entries = []
         for item in sorted(ids):
             labels = sorted(model.objects(item, RDFS.label), key=lambda l: (
@@ -45,7 +62,9 @@ def ontology_terms(root, graph):
             if names:
                 titles.append(str(names[0]))
                 break
-    return {"classes": collect((OWL.Class, RDFS.Class)), "properties": collect((RDF.Property, OWL.ObjectProperty, OWL.DatatypeProperty)),
+    properties = set(model.subjects(RDFS.domain)) | set(model.subjects(RDFS.range))
+    return {"classes": collect((OWL.Class, RDFS.Class)),
+            "properties": collect((RDF.Property, OWL.ObjectProperty, OWL.DatatypeProperty, OWL.AnnotationProperty), properties),
             "titles": titles}
 
 

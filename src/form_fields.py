@@ -57,7 +57,7 @@ TEMPERATURE_HELP = "Lower values favour more predictable wording. Higher values 
 TOP_P_HELP = "Limit selection to the most likely tokens whose cumulative probability reaches this value. A value of 1 keeps the full distribution."
 
 
-def workspace_field(name, label, value, explanation, *, required=False, multiline=False, readonly=False):
+def workspace_field(name, label, value, explanation, *, required=False, multiline=False, readonly=False, kind="text"):
     from .workspace_ui import help_button
 
     key = escape(name, quote=True)
@@ -67,6 +67,6 @@ def workspace_field(name, label, value, explanation, *, required=False, multilin
     if multiline:
         control = f'<textarea id="{control_id}" name="{key}" rows="4"{attrs}>{escape(value)}</textarea>'
     else:
-        control = f'<input id="{control_id}" name="{key}" value="{escape(value, quote=True)}" type="text"{attrs}>'
+        control = f'<input id="{control_id}" name="{key}" value="{escape(value, quote=True)}" type="{kind}"{attrs}>'
     return (f'<div class="fieldline"><div class="fl"><label for="{control_id}">{caption}</label>'
             f'{help_button(label, explanation)}</div>{control}</div>')

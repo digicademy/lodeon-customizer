@@ -66,7 +66,8 @@ class GraphResourceTest(TestCase):
         standard = yaml.safe_load((core.parent / "runtime/prompts/registry.yml").read_bytes())
         original = (core.parent / "runtime/prompts" / standard["prompts"]["response-style"]["file"]).read_text()
         with httpx.Client(base_url=address, trust_env=False) as client:
-            self.assertIn(base, client.get("/graphs").text)
+            self.assertIn('href="/graphs/edit/first"', client.get("/graphs").text)
+            self.assertIn(base + "?kind=rules", client.get("/graphs/edit/first").text)
             page = client.get(base + "?kind=rules&id=recover")
             self.assertEqual(page.status_code, 200)
             self.assertIn('href="?kind=prompts&amp;id=recovery-note&amp;fromRule=recover&amp;scenario=0"', page.text)

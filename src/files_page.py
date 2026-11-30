@@ -105,7 +105,7 @@ def detail(path, item, content, editing, revision, query, category, notice=""):
         actions = link("Cancel", url(path, query=query, category=category)) + '<button class="kg-primary" form="pf-form">Save file</button>'
     else:
         if path == "config.yml" and content is not None:
-            source = ('<section class="setting-box"><header class="ui-section-heading"><h2>Graph Explorer settings</h2></header>'
+            source = ('<section class="setting-box"><header class="ui-section-heading"><h2 id="graph-explorer-settings">Graph Explorer settings</h2></header>'
                       '<p class="small snug">Saved excerpt from this package’s config.yml.</p>'
                       f'<pre>{escape(content)}</pre></section>')
         elif content is not None:

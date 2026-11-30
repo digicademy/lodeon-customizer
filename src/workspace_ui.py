@@ -84,7 +84,7 @@ def workspace_dialog(dialog_id, title, body, actions=""):
             f'</div>{body}{footer}</div></dialog>')
 
 
-def workspace_frame(content, *, server, area, title, footer="", crumbs=(), graph_nav=""):
+def workspace_frame(content, *, server, area, title, footer="", crumbs=(), graph_nav="", section_title=""):
     build = build_information()
     navigation = []
     for key, (label, path) in AREAS.items():
@@ -105,5 +105,7 @@ def workspace_frame(content, *, server, area, title, footer="", crumbs=(), graph
             f'<strong>Customizer {version}</strong>{revision_html}</div></aside>')
     if not graph_nav:
         content = f'<section class="kg-page">{content}</section>'
-    return (f'<div class="kg-shell"><div class="kg-crumb">{links}<strong>{escape(title)}</strong></div>'
+    section = (f'<span aria-hidden="true">›</span><span data-graph-section>{escape(section_title)}</span>'
+               if section_title else "")
+    return (f'<div class="kg-shell"><div class="kg-crumb">{links}<strong>{escape(title)}</strong>{section}</div>'
             f'<div class="kg-body">{rail}<div class="kg-work">{content}{footer}</div></div></div>')

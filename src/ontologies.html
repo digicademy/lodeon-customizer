@@ -1,0 +1,36 @@
+<div class="kg-page ontology-page" data-state="$state">
+  $lead
+  <form id="ontology-files" data-workspace-save="Save ontologies">
+    <input type="hidden" name="links" value="$linked">
+    <input type="hidden" name="uploads" value="[]">
+    <section aria-labelledby="linked-ontologies">
+      <header class="overview-heading"><h2 id="linked-ontologies">Linked ontologies <span class="overview-count"></span></h2></header>
+      <p id="ontology-guidance"></p>
+      <ul class="ontology-sources"></ul>
+      <div id="ontology-drop">$drop</div>
+      <div class="overview-actions"><button type="button" class="ld-button" data-dialog-open="ontology-picker"></button></div>
+      <p class="feedback error" role="alert" hidden></p>
+    </section>
+  </form>
+  <template id="ontology-card">
+    <li class="ontology-source">
+      <header class="source-row between">
+        <div class="overview-identity"><span class="ontology-grip" aria-hidden="true">⠿</span><span class="overview-icon">$file_icon</span><h3></h3></div>
+        <div class="tools">
+          <button type="button" class="ld-button" data-move="-1">Move up</button>
+          <button type="button" class="ld-button" data-move="1">Move down</button>
+          <button type="button" class="ld-button" data-unlink>Unlink</button>
+        </div>
+      </header>
+      <div class="ontology-terms">
+        <h4>Ontology terms</h4>
+        <div class="term-options" role="group">
+          <button type="button" class="ui-segment" data-kind="classes"></button><button type="button" class="ui-segment" data-kind="properties"></button>
+        </div>
+        <div class="fieldline"><label></label><input type="search"></div>
+        <div class="ontology-matches"></div>
+      </div>
+    </li>
+  </template>
+  $dialog
+</div>

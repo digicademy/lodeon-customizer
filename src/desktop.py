@@ -13,13 +13,12 @@ import yaml
 
 from .configuration import (ConfigError, PRIVATE_SETTINGS, config_revision, package_settings, read_manifest,
                             resource_paths, save_instance, update_settings)
-from . import broker_form, graph_form
+from . import broker_form
 from .broker_views import broker_editor, brokers_view
 from .model_views import instance_editor, model_editor, model_overview
-from .workspace_ui import AREAS, CLOSE_ICON, area_icon, build_information, help_button, template, workspace_dialog, workspace_frame
-from .graph_layout import graph_layout
+from .workspace_ui import AREAS, CLOSE_ICON, build_information, help_button, template, workspace_dialog, workspace_frame
 from .home_view import home_view
-from .graph_views import graph_editor, graph_list
+from .graph_views import graph_overview
 from .instance_form import save_sampling
 from .folders import open_folder, pick_folder
 from .model_form import FIELDS, FormError, remove_profile, save_key, save_model, values_for
@@ -104,52 +103,6 @@ def notice_html(message, status):
         return ""
     role, style = ("alert", "error") if status >= 400 else ("status", "success")
     return f'<p class="feedback {style}" role="{role}">{escape(message)}</p>'
-
-
-def graph_page(handler, *, submitted=None, message="", status=200, key=None):
-    url = urlsplit(handler.path)
-    if key is None:
-        key = "" if url.path == "/graphs/new" else url.path.split("/")[-1]
-    config = handler.server.data / "config.yml"
-    raw = config.read_bytes()
-    graph = (yaml.safe_load(raw) or {}).get("knowledgeGraph", {})
-    profiles = graph.get("profiles", {})
-    if key and key not in profiles:
-        return page(handler, "This graph no longer exists in the selected package.", 404, area="graphs")
-    title, form = graph_editor(profiles, graph.get("defaultProfile"), key, config_revision(config, raw),
-                               removing=url.path.startswith("/graphs/remove/"), submitted=submitted)
-    if url.query == "saved" and not message:
-        message = "Graph saved to the local package."
-    content = (f'<a class="back" href="/graphs">← Knowledge Graphs</a><header class="page-title"><h1>{title}</h1></header>'
-               + notice_html(message, status) + form)
-    if key and not url.path.startswith("/graphs/remove/"):
-        content = graph_layout(key, profiles[key].get("label", key), '<div class="kg-page"><h1>Connection &amp; access</h1>'
-                               + notice_html(message, status) + form + '</div>', "access", server=handler.server)
-    framed = key and not url.path.startswith("/graphs/remove/")
-    return send_editor(handler, content, status, area=None if framed else "graphs", title=title)
-
-
-def test_graph_endpoint(handler, fields):
-    server = handler.server
-    key = fields["profile"]
-    with server.settings_lock:
-        config = server.data / "config.yml"
-        raw = config.read_bytes()
-        if config_revision(config, raw) != fields["revision"]:
-            return page(handler, "The package changed. Reopen the graph before testing.", 409, area="graphs")
-        profile = (yaml.safe_load(raw) or {}).get("knowledgeGraph", {}).get("profiles", {}).get(key)
-        if not profile:
-            return page(handler, "This graph no longer exists in the selected package.", 404, area="graphs")
-    # A slow endpoint should not block model calls or other desktop requests.
-    try:
-        graph_form.check_endpoint(profile)
-        message, status = "Graph saved. The endpoint returned a SPARQL result.", 200
-    except FormError as error:
-        message, status = f"Graph saved. {error}", 400
-    with server.settings_lock:
-        if config != server.data / "config.yml" or config_revision(config, config.read_bytes()) != fields["revision"]:
-            return page(handler, "The package changed during the endpoint test. Reopen the graph.", 409, area="graphs")
-        return graph_page(handler, key=key, message=message, status=status)
 
 
 def model_page(handler, key="", *, message="", status=200, submitted=None):
@@ -255,9 +208,8 @@ def page(handler, message="", status=200, *, area="home", submitted=None):
             elif area == "brokers":
                 content, footer = brokers_view(server, contents, message=message if status < 400 else "")
             else:
-                content = template("graphs.html").substitute(graphs=graph_list(contents), graph_icon=area_icon("graphs"))
-                footer = ""
-            if area == "graphs" or status >= 400:
+                content, footer = graph_overview(server, contents, message=message if status < 400 else "")
+            if status >= 400:
                 content = notice_html(message, status) + content
             return send_html(handler, layout(content, server=server, area=area, title=AREAS[area][0], footer=footer), status)
         content, footer, status = home_view(server, contents, message, submitted=submitted, status=status)
@@ -279,28 +231,6 @@ def local_action(handler):
         return
     if server.folder_warning and handler.path != "/folder":
         return page(handler, status=409)
-    if handler.path in ("/graphs/save", "/graphs/save-test"):
-        try:
-            fields, uploads = graph_form.read_form(handler)
-        except FormError as error:
-            return page(handler, str(error), 400, area="graphs")
-        with server.settings_lock:
-            try:
-                key = graph_form.save_graph(server.data / "config.yml", fields, uploads)
-            except ConfigError as error:
-                if str(error) == "config_changed":
-                    return page(handler, "The package changed. Reopen the graph before saving.", 409, area="graphs")
-                return graph_page(handler, key=fields["original"], submitted=fields, status=400, message="Check the graph settings in this package.")
-            except (FormError, OSError) as error:
-                message = str(error) if isinstance(error, FormError) else "Could not read or write the selected package files."
-                if any(uploads.values()):
-                    message += " Select your files again before saving."
-                return graph_page(handler, key=fields["original"], submitted=fields, message=message, status=400)
-            config = server.data / "config.yml"
-            revision = config_revision(config, config.read_bytes())
-        if handler.path == "/graphs/save-test":
-            return test_graph_endpoint(handler, {"profile": key, "revision": revision})
-        return redirect(handler, f"/graphs/edit/{quote(key, safe='')}?saved")
     if (handler.headers.get_content_type() != "application/x-www-form-urlencoded"
         or "Transfer-Encoding" in handler.headers or len(handler.headers.get_all("Content-Length", [])) != 1):
         raise ValueError("invalid_request")
@@ -308,7 +238,7 @@ def local_action(handler):
     is_model = handler.path == "/model"
     if not 0 < size <= (65536 if handler.path in {"/model", "/broker"} else 8192):
         raise ValueError("invalid_request")
-    expected = {"/graphs/remove": {"profile", "revision"}, "/models/remove": {"profile", "revision"}, "/brokers/remove": {"profile", "revision"},
+    expected = {"/models/remove": {"profile", "revision"}, "/brokers/remove": {"profile", "revision"},
                 "/broker": broker_form.FIELDS,
                 "/instance-model": {"profile", "revision", "temperature", "topP", "reset"}, "/folder": {"folder", "method", "current"}, "/package": {"packageId", "version", "revision"}, "/instance": {"instance", "revision"}, "/model": FIELDS,
                 "/model-key": {"profile", "revision", "keyRevision", "secret"}}[handler.path]
@@ -361,9 +291,6 @@ def local_action(handler):
                 target = private if handler.path == "/instance-model" else config
                 if config_revision(target, target.read_bytes()) != fields["revision"]:
                     raise ConfigError("config_changed")
-            if handler.path == "/graphs/remove":
-                graph_form.remove_graph(config, fields["profile"], fields["revision"])
-                return redirect(handler, "/graphs?removed")
             if handler.path == "/folder":
                 if str(server.data) != fields["current"]:
                     raise ConfigError("config_changed")

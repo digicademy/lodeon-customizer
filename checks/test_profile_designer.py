@@ -39,9 +39,9 @@ class ProfileDesignerTest(TestCase):
             root = Path(folder)
             initialize(root)
             config = root / "config.yml"
-            key = save_graph(config, dict(id="", label="My Library", original="", endpoint="https://example.org/sparql",
-                             method="GET", description="", schema="", ontologies="", default="on",
-                             revision=config_revision(config, config.read_bytes())), {"ontologyFiles": [], "schemaFile": []})
+            key = save_graph(config, dict(label="My Library", endpoint="https://example.org/sparql",
+                             method="GET", description="", default="on",
+                             revision=config_revision(config, config.read_bytes())), creating=True)
             self.assertEqual(key, "my-library")
             state = snapshot(root, key)
             self.assertFalse(any(path.exists() for path in state["paths"]))
@@ -87,9 +87,9 @@ class ProfileDesignerTest(TestCase):
             root = Path(folder)
             identity = initialize(root)
             config = root / "config.yml"
-            key = save_graph(config, dict(id="", label="Records", original="", endpoint="https://example.org/sparql",
-                             method="GET", description="", schema="", ontologies="", default="on",
-                             revision=config_revision(config, config.read_bytes())), {"ontologyFiles": [], "schemaFile": []})
+            key = save_graph(config, dict(label="Records", endpoint="https://example.org/sparql",
+                             method="GET", description="", default="on",
+                             revision=config_revision(config, config.read_bytes())), creating=True)
             entry = dict(title="Stored title", wording="Which records have a title?", guidance="Check the titles.",
                          reference="SELECT * WHERE { ?s ?p ?o }", metadata=dict(id="titles", category="records", enabled=True,
                          suggestion=dict(enabled=True, initial=True, label="Find titles"), benchmark=dict(enabled=False),

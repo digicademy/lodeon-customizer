@@ -78,7 +78,7 @@ def handle(handler):
         except (KeyError, TypeError, AttributeError, ValueError, OSError) as error:
             status = 400
             notice = str(error) if isinstance(error, FormError) else "Cannot read the selected package resource."
-        active = "rules" if kind == "rules" else "instructions"
+        active = "rules" if kind == "rules" else "prompts"
         content = f'<div id="resource-screen" data-kind="{escape(kind)}" data-id="{escape(selected or "")}" data-create="{int(create)}">' + notice_html(notice,status) + body + '</div>'
         script = Path(__file__).with_name("resource-editor.js").read_text(encoding="utf-8")
         frame = graph_layout(key, label, content, active, server=handler.server)

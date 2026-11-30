@@ -9,7 +9,6 @@ from assistant.followups.evaluation import match_followup_rule
 from assistant.followups.validation import parse_followup_rules
 from html import escape
 from pathlib import Path
-from urllib.parse import urlsplit
 from uuid import uuid4
 
 import yaml
@@ -17,16 +16,14 @@ from ruamel.yaml.error import YAMLError
 
 from .authoring_prompts import authoring_system_prompt
 from .execution import execute_model
-from .configuration import ConfigError, config_revision
+from .configuration import ConfigError
 from .graph_resources import GraphResources
 from .graph_resource_views import scenario_steps
 from .graph_layout import graph_layout
-from .graph_form import graph_key, save_graph
-from .graph_request import endpoint_url
 from .model_form import FormError
 from .model_review import evaluate_drafts
 from .profile_discovery import explore, ontology_terms
-from .profile_workspace import preview_outputs, profile_files, save, snapshot
+from .profile_workspace import preview_outputs, save, snapshot
 from .question_portfolio import portfolio, public, save_question, section_text
 
 
@@ -79,9 +76,8 @@ def model_preview(models, fields, action):
 def handle(handler):
     from .desktop import layout, send_html, template
     server = handler.server
-    new = handler.path == "/graphs/new"
     expert = handler.path.startswith("/graphs/details/")
-    key = "" if new else handler.path.rsplit("/", 1)[1]
+    key = handler.path.rsplit("/", 1)[1]
     fields = {}
     if handler.command == "POST":
         if handler.headers.get_all("Origin") != ["http://" + handler.headers["Host"]]:
@@ -98,70 +94,40 @@ def handle(handler):
             root = server.data
             config = root / "config.yml"
             raw = config.read_bytes()
-            revision = config_revision(config, raw)
-            state = {} if new else snapshot(root, key)
+            state = snapshot(root, key)
             if handler.command == "GET":
-                payload = dict(key=key, revision=revision if new else state["revision"])
-                if not new:
-                    payload.update({k: state[k] for k in ("profile", "readonly")})
-                    payload["hasOntologies"] = bool(state["graph"].get("contextFiles", {}).get("ontologies"))
-                    payload["hasSource"] = state["original"][0] is not None
-                    if not expert:
-                        payload["ontologies"] = state["graph"].get("contextFiles", {}).get("ontologies", [])
-                        payload["sourceFile"] = state["paths"][0].relative_to(root).as_posix()
-                        payload["registeredFiles"] = {**state["graph"].get("contextFiles", {}), **{
-                            k: state["graph"][k] for k in ("competencyQuestionsFile", "promptRegistryFile", "followupRegistryFile")
-                            if state["graph"].get(k)}}
-                        node = (yaml.safe_load(raw) or {}).get("nodes", {}).get("sparql", {}).get("profiles", {}).get(key, {})
-                        if node.get("configFile"):
-                            payload["registeredFiles"]["visualQueryBuilder"] = node["configFile"]
-                        payload["models"] = {m["target"]["profileId"]: m["label"] for m in
-                                             server.models.catalog(server.models.profile_ids)["models"]}
-                        try:
-                            payload["portfolio"] = public(portfolio(root, key))
-                        except (FormError, UnicodeError) as error:
-                            payload["questionError"] = str(error)
+                payload = dict(key=key, revision=state["revision"])
+                payload.update({k: state[k] for k in ("profile", "readonly")})
+                payload["hasOntologies"] = bool(state["graph"].get("contextFiles", {}).get("ontologies"))
+                payload["hasSource"] = state["original"][0] is not None
+                if not expert:
+                    payload["ontologies"] = state["graph"].get("contextFiles", {}).get("ontologies", [])
+                    payload["sourceFile"] = state["paths"][0].relative_to(root).as_posix()
+                    payload["registeredFiles"] = {**state["graph"].get("contextFiles", {}), **{
+                        k: state["graph"][k] for k in ("competencyQuestionsFile", "promptRegistryFile", "followupRegistryFile")
+                        if state["graph"].get(k)}}
+                    node = (yaml.safe_load(raw) or {}).get("nodes", {}).get("sparql", {}).get("profiles", {}).get(key, {})
+                    if node.get("configFile"):
+                        payload["registeredFiles"]["visualQueryBuilder"] = node["configFile"]
+                    payload["models"] = {m["target"]["profileId"]: m["label"] for m in
+                                         server.models.catalog(server.models.profile_ids)["models"]}
+                    try:
+                        payload["portfolio"] = public(portfolio(root, key))
+                    except (FormError, UnicodeError) as error:
+                        payload["questionError"] = str(error)
                 name = "profile" if expert else "canvas"
-                label = (state["profile"].get("title") or state["graph"].get("label", key)) if state else "Add a knowledge graph"
+                label = state["graph"].get("label", key)
                 content = template(name + ".html").substitute(state=escape(json.dumps(payload), quote=True),
                          label=escape(label), key=escape(key, quote=True))
-                if not new:
-                    content = graph_layout(key, label, content, "vocabulary" if expert else "overview", server=server)
+                content = graph_layout(key, label, content, "query-builder", server=server)
                 scripts = ["output-review.js"] + (["profile-designer.js"] if expert else ["question-editor.js", "connection-editor.js", "resource-editor.js", "canvas.js"])
                 script = "\n".join(Path(__file__).with_name(name).read_text(encoding="utf-8") for name in scripts)
                 return send_html(handler, layout(content + f"<script>{script}</script>", server=server,
-                                                  area="graphs" if new else None, title=label),
+                                                  area=None, title=label),
                                  script_hash=b64encode(sha256(script.encode()).digest()).decode())
-            if fields["revision"] != (revision if new else state["revision"]):
+            if fields["revision"] != state["revision"]:
                 raise ConfigError("config_changed")
             action = fields["action"]
-            if new:
-                address = endpoint_url({"endpoint": fields["endpoint"]})
-                names = (yaml.safe_load(raw) or {}).get("knowledgeGraph", {}).get("profiles", {})
-                if action != "address":
-                    raise FormError("Save the graph connection first.")
-                label = fields.get("label", "").strip()
-                for existing, configured in names.items():
-                    if configured.get("sparql", {}).get("endpoint") == address and (not label or configured.get("label") == label):
-                        return handler._reply(200, {"existing": existing})
-                if not label:
-                    parts = urlsplit(address)
-                    last = parts.path.rstrip("/").rsplit("/", 1)[-1]
-                    brief = last.isascii() and last.isalnum() and 1 < len(last) <= 6 and last.lower() not in {"api", "query", "sparql"}
-                    base = last.upper() if brief else parts.hostname
-                    label = base
-                    number = 1
-                    labels = {p.get("label") for p in names.values()}
-                    while graph_key(label) in names or label in labels:
-                        number += 1
-                        label = f"{base} {number}"
-                key = graph_key(label)
-                if any(path.exists() for path in profile_files(root, key, ())):
-                    raise FormError("This graph folder already contains vocabulary files. Choose a different graph name.")
-                key = save_graph(config, dict(original="", id=key, label=label, description="", revision=revision,
-                                 endpoint=address, method=fields.get("method", "POST"), schema="", ontologies="",
-                                 default=not names), {"schemaFile": [], "ontologyFiles": []})
-                return handler._reply(200, {"key": key})
             graph = state["graph"]
             if action in {"scenario-steps", "wording-check"}:
                 content = fields.get("content")
