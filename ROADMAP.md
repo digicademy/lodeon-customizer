@@ -4,12 +4,12 @@
 
 ## Current work package — deliver the approved Customizer
 
-**The complete interactive mockup was accepted on 29 November 2026. Steps 1–4 are accepted. Step 5 delivers the graphical Query Builder and live Sparnatural for review. Step 6 extends authoring assistance to the shared model-selection workflow.**
+**The complete interactive mockup was accepted on 29 November 2026. Steps 1–5 are accepted. Step 6 delivers the personal-model authoring workflow for review. Using an instance model for package authoring still needs agreement on the hosted call and its permitted inputs.**
 
 | Area | Position at handover |
 | --- | --- |
 | Interaction and visual design | Final English reference for every view, its controls and its behavior. |
-| Desktop views delivered for review | Shared shell, Home, Files, GUI library, Models, Brokers, the three imports, Knowledge Graphs, Connection, Ontologies and External Tools accepted. Query Builder is ready for review. |
+| Desktop views delivered for review | Shared shell, Home, Files, GUI library, Models, Brokers, the three imports, Knowledge Graphs, Connection, Ontologies, External Tools and Query Builder accepted. The shared authoring-model chooser and input review for personal models are ready for review. |
 | Package foundation | The first three earlier steps were accepted for opening one package, importing into it and resolving inherited resources. Reuse the manifest, inventory, import, file-writing and conflict checks. |
 | Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. Step 3 connects model and broker cards, both model forms and the seven-task broker editor to the open package. Step 4 adds the graph cards, offline connection settings and per-file ontology editing. Step 5 connects the editable path canvas, reviewed personal-model suggestions, generated package files and live Sparnatural. |
 | Connected Editor | Explicit Connect can also share this user’s graph summaries for local editing. Remembering that link across sessions, refreshing all relevant catalogs after saves and actually using a locally configured graph in the Editor remain open. |
@@ -103,7 +103,19 @@ Chromium exercised graphical editing, a three-node path ending in a literal, cla
 
 All 30 desktop checks passed. In Chromium, opening Sparnatural and composing a query made zero requests to the graph endpoint. **Run query** posted the exact displayed SPARQL to a local RDF dataset. It returned the matching book and excluded the other book. A subsequent HTTP 503 cleared the old rows and showed the endpoint error. New profiles use a shape namespace ending in `#` so Sparnatural can derive legal column names. An existing custom namespace that produces invalid names can be adjusted under **Designer settings → Prefixes**.
 
-Step 6 owns the shared authoring-model choice, input review, cancellation and authorized instance-model invocation. Step 12 owns using a personal graph in a connected Editor. Native archive and cross-platform acceptance belong to Step 13.
+Step 12 owns using a personal graph in a connected Editor. Native archive and cross-platform acceptance belong to Step 13.
+
+### Step 6 — personal authoring models, 30 November 2026
+
+Open **Knowledge Graphs → a graph → Query Builder**. Under **Design Paths with AI**, choose **Authoring model**, enter a question and select **Suggest paths**. **Review model input** shows the recipient, provider and the exact messages. **Send to model** starts inference. Edit the proposal on the canvas, discard it, or use it and save. Inspectors and the comparison of two SPARQL drafts share the model chosen for this graph while the desktop app is running. Choose **Manual editing** to work offline.
+
+The paired SPARQL comparison shows the two requests separately before sending. The reference query and test records are used for local evaluation. Each review is bound to the package, graph revision and model. Changing the model or cancelling invalidates the request. Cancelling during a provider call discards the late reply and skips any remaining call.
+
+All 31 desktop checks passed. A Chromium check compared both reviewed messages for each SPARQL draft with the input captured at the provider boundary. It verified a shared model choice across views of one graph, a separate choice for another graph, manual editing, and local-only evaluation. Setting suggestions use only the relevant graph context. A class description or icon request includes the selected class and its ontology label.
+
+In the Query Builder, local Ollama `gemma4:12b` proposed a book-to-author path. The reviewer discarded and then accepted the candidate. The model returned an empty reply for the path description. The same draft stayed open while the reviewer switched to `ministral-3:14b`, applied its description and saved the package. Chromium also verified cancellation before and during inference, Day and Night, and the review dialog at 390 px.
+
+**Decision pending for instance models.** The connected Editor currently shares a roster. The proposed extension would relay only the reviewed authoring messages to an instance model the user may invoke, after **Send to model**. It would require both model and graph customization permissions. The instance and its model provider would receive these messages, subject to the instance’s trace settings. The call would have no tools or access to package files. Hosted implementation and verification await agreement on this boundary. Step 7 covers the Prompts view.
 
 ## Earlier package-editor work and evidence
 

@@ -115,6 +115,7 @@ class ModelService(ThreadingHTTPServer):
         self.folder_warning = ""
         self.identity = identity
         self.settings_lock = RLock()
+        self.authoring_choices = {}
         self.set_models(models)
         super().__init__(address, ModelHandler)
         self.hosts = {f"127.0.0.1:{self.server_port}", f"localhost:{self.server_port}"}
@@ -122,6 +123,7 @@ class ModelService(ThreadingHTTPServer):
     def set_models(self, models):
         if hasattr(self, "grants"):
             self.grants.close()
+        self.authoring_requests = {}
         self.models = models
         self.grants = Grants(models.origin, set(models.profile_ids) | set(models.brokers))
 

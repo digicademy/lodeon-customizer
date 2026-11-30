@@ -15,8 +15,8 @@
   <section data-view="start" hidden><div class="kg-page">
     <h1>What question should the Assistant answer?</h1><p class="kg-lead">Write a question in your own words. You can also open the vocabulary or create a path directly.</p>
     <div class="kg-working-row"><label class="kg-block">Your question<textarea id="working-question" rows="2" placeholder="Enter a research question…"></textarea></label><button id="suggest-path" class="ld-button" hidden>Suggest a connection</button></div>
-    <details id="suggest-with-model" hidden><summary class="kg-link">Choose model and review input →</summary>
-      <label>Target model<select id="suggest-model"></select></label><label><input type="checkbox" id="suggest-ontology">Include relationships declared in the ontology</label><label>Vocabulary sent to the model<textarea id="suggest-input" rows="5" readonly></textarea></label></details>
+    <div id="suggest-with-model" hidden>$model_control
+      <label><input type="checkbox" id="suggest-ontology">Include relationships declared in the ontology</label></div>
     <div id="suggested-route" hidden><h2>Suggested path</h2><div id="suggested-diagram" class="kg-diagram"></div><div class="kg-reasons"><div><h2>Why this path?</h2><p id="suggestion-result" role="status"></p></div><div><h3>Source evidence</h3><p id="suggestion-evidence"></p><button id="inspect-suggestion" class="kg-link">Inspect RDF relationships →</button></div></div></div>
     <div id="start-options"><div class="kg-between"><h2>Questions from this package</h2><a href="#questions" class="kg-link">Edit questions →</a></div><div id="start-questions"></div>
     <hr><h2>Vocabulary</h2><p>Start with a term or a relationship you know. You can also add an ontology under Connection &amp; sources.</p>
@@ -82,9 +82,9 @@
     <p id="empty-review">There are no changes in this draft.</p>
   </div><footer class="kg-footer"><small id="review-folder"></small><a id="back-to-editing" class="ld-button" href="#questions">Back to editing</a><button class="kg-primary" id="save-draft">Save to local package</button></footer></section>
   <section data-view="model" hidden><div class="kg-page"><h1>Try a model</h1><p class="kg-lead">Compare two independent query drafts for the same question. Each run uses the same model and vocabulary. Only the guidance changes.</p>
-    <div class="kg-choice-pair"><label>Target model<select id="check-model"></select></label><div><h3>Input visible to the model</h3><p>Question, selected vocabulary and the guidance below.</p></div></div>
+    <div class="kg-choice-pair">$model_control<div><h3>Input visible to the model</h3><p>Question, selected vocabulary and the guidance below.</p></div></div>
     <label class="kg-block">Test question <small class="kg-tag">Local concept test</small><textarea rows="2" id="test-wording"></textarea></label>
-    <div id="model-results" class="kg-cards" hidden><article><h2>Without additional guidance</h2><div id="baseline-result"></div></article><article><h2>With revised guidance</h2><div id="guided-result"></div></article></div>
+    <p id="comparison-model" class="small" hidden></p><div id="model-results" class="kg-cards" hidden><article><h2>Without additional guidance</h2><div id="baseline-result"></div></article><article><h2>With revised guidance</h2><div id="guided-result"></div></article></div>
     <label class="kg-block">Revised guidance in brief<textarea id="model-guidance" rows="2"></textarea></label>
     <details id="model-input"><summary class="kg-link">Open model input and generated SPARQL →</summary><label>Selected vocabulary<textarea id="model-vocabulary" rows="3"></textarea></label>
       <div id="model-queries" hidden><h3>Without additional guidance</h3><pre id="baseline-draft"></pre><h3>With revised guidance</h3><pre id="guided-draft"></pre></div>
@@ -97,3 +97,4 @@
   <section data-view="visual" hidden><div class="kg-page"><p class="kg-kicker">Entire configuration</p><h1>Visual tools</h1><p class="kg-lead">Review the vocabulary used by the visual query builder.</p><div id="visual-files"></div><a href="/graphs/details/$key#search" class="kg-link">Edit search fields →</a></div></section>
   <dialog id="graph-preview" class="ld-modal"><header class="ld-modal-header"><strong id="preview-title"></strong><form method="dialog"><button class="ld-button">Close</button></form></header><pre id="preview-content"></pre></dialog>
 </div>
+$dialogs

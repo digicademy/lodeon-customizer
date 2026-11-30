@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from threading import RLock
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import UUID
@@ -15,8 +16,11 @@ from lodeon_customizer.configuration import config_revision, data_directory, ini
 from lodeon_customizer.model_form import FIELDS, FormError, key_revision, save_key, save_model, values_for
 from lodeon_customizer.execution import execute_model
 from lodeon_customizer.profiles import ConfigError, LocalModels
-from lodeon_customizer.profile_page import model_preview
-from lodeon_customizer.query_builder_assistance import propose
+from lodeon_customizer.authoring_model import claim_review, generate_review, prepare_review
+from lodeon_customizer.profile_authoring import prepare_question_authoring
+from lodeon_customizer.profile_workspace import snapshot
+from lodeon_customizer.query_builder_assistance import prepare_query_authoring
+from lodeon_customizer.query_builder_page import handle as handle_authoring
 
 SERVICE = UUID("866af3ff-f622-48e6-8660-25e10bac2fec")
 SENTINEL = "test-only-private-token"
@@ -205,25 +209,38 @@ class FoundationTest(unittest.TestCase):
                 validate_payload("result", {**result, "error": failure["error"]})
 
     def test_query_builder_suggestions_resolve_only_supplied_terms_and_select_lookups(self):
-        models = LocalModels.load(self.ollama, SERVICE, {"OLLAMA_BASE_URL": "http://localhost:11434"})
         ontology = {"classes": [{"iri": "urn:Item", "label": "Item"}],
                     "properties": [{"iri": "urn:title", "label": "Title", "kind": "literal"}]}
-        fields = {"action": "suggest", "profile": {}, "model": "local-gemma", "question": "What is the title?"}
+        fields = {"suggestion": "paths", "profile": {}, "model": "local-gemma", "question": "What is the title?"}
         candidate = {"label": "Title", "guidance": "Find the item title.", "from": "c1", "to": "v1", "predicates": ["p1"]}
         query = "SELECT ?uri WHERE { ?item $property ?uri }"
-        replies = [{"paths": [candidate], "existing": []},
-                   {"paths": [{**candidate, "predicates": ["unknown"]}], "existing": []},
-                   {"queryString": "ASK {} # SELECT"}, {"queryString": query}]
-        responses = [SimpleNamespace(choices=[SimpleNamespace(message={"content": json.dumps(value)})]) for value in replies]
-        with patch("lodeon_customizer.execution._call_provider", side_effect=responses):
-            path, = propose(models, fields, ontology)["paths"]
-            self.assertEqual((path["path"], path["from"]["iri"], path["literal"]), (["urn:title"], "urn:Item", True))
-            with self.assertRaises(FormError):
-                propose(models, fields, ontology)
-            fields.update(action="inspect", kind="datasource", entry={"id": "item-title"})
-            with self.assertRaises(FormError):
-                propose(models, fields, ontology)
-            self.assertEqual(propose(models, fields, ontology), {"values": {"queryString": query}})
+        paths = prepare_query_authoring(fields, ontology)
+        path, = paths.decode([json.dumps({"paths": [candidate], "existing": []})])["paths"]
+        self.assertEqual((path["path"], path["from"]["iri"], path["literal"]), (["urn:title"], "urn:Item", True))
+        with self.assertRaises(FormError):
+            paths.decode([json.dumps({"paths": [{**candidate, "predicates": ["unknown"]}], "existing": []})])
+        fields.update(suggestion="setting", kind="datasource", entry={"id": "item-title"})
+        lookup = prepare_query_authoring(fields, ontology)
+        with self.assertRaises(FormError):
+            lookup.decode([json.dumps({"queryString": "ASK {} # SELECT"})])
+        self.assertEqual(lookup.decode([json.dumps({"queryString": query})]), {"values": {"queryString": query}})
+
+        item = {"id": "item", "iri": "urn:Item", "label": "Item"}
+        title = {"id": "title", "source": "item", "path": "urn:title", "label": "Title"}
+        other = {"id": "unrelated", "iri": "urn:Other", "label": "Unrelated class"}
+        other_path = {"id": "other-path", "source": "unrelated", "path": "urn:other-property"}
+        ontology["classes"].append(other)
+        ontology["properties"].append({"iri": "urn:other-property", "label": "Unrelated predicate"})
+        fields["profile"] = {"classes": [item, other], "properties": [title, other_path]}
+        for setting, entry in (("class", item), ("property", title)):
+            task = prepare_query_authoring({**fields, "kind": setting, "entry": {**entry, "busy": True}}, ontology)
+            payload = json.loads(task.inputs[0][1])
+            self.assertEqual(payload["entry"], entry)
+            self.assertNotIn("existingPaths", payload)
+            for private in ("unrelated", "urn:Other", "urn:other-property"):
+                self.assertNotIn(private, task.inputs[0][1])
+        self.assertEqual(payload["classes"], [item])
+        self.assertEqual(payload["predicates"], [ontology["properties"][0]])
 
     def test_graph_authoring_sends_registered_instructions_and_separate_author_inputs(self):
         models = LocalModels.load(self.ollama, SERVICE, {"OLLAMA_BASE_URL": "http://localhost:11434"})
@@ -233,9 +250,29 @@ class FoundationTest(unittest.TestCase):
         query = "SELECT ?item ?owner WHERE { ?item <urn:owner> ?owner }"
         responses = [SimpleNamespace(choices=[SimpleNamespace(message={"content": text})])
                      for text in (json.dumps(suggestion), query, query)]
+        offer, = models.catalog(models.profile_ids)["models"]
+        requests = {}
+        scope = (self.root, "graph", "revision", models.revision)
+        reviewed = []
         with patch("lodeon_customizer.execution._call_provider", side_effect=responses) as provider:
-            self.assertEqual(model_preview(models, fields, "suggest-path")["steps"], ["owner"])
-            self.assertEqual(model_preview(models, fields, "model-check"), {"baseline": query, "guided": query})
+            for action in ("suggest-path", "model-check"):
+                task = prepare_question_authoring({**fields, "suggestion": action})
+                preview = prepare_review(requests, scope, offer, task)
+                token = preview["requestId"]
+                self.assertEqual(provider.call_count, len(reviewed))
+                reviewed.extend(call["messages"] for call in preview["calls"])
+                with self.assertRaises(FormError):
+                    claim_review(requests, scope, token, "another-model")
+                request = claim_review(requests, scope, token, "local-gemma")
+                with self.assertRaises(FormError):
+                    claim_review(requests, scope, token, "local-gemma")
+                result = generate_review(models, token, request, lambda: None)
+                self.assertEqual(result.pop("model"), preview["model"])
+                if action == "suggest-path":
+                    self.assertEqual(result["steps"], ["owner"])
+                else:
+                    self.assertEqual(result, {"baseline": query, "guided": query})
+            self.assertEqual([call.args[0]["messages"] for call in provider.call_args_list], reviewed)
         inputs = fields["question"] + "\n\nVocabulary:\n" + fields["vocabulary"]
         for call, action, user_text in zip(provider.call_args_list, ("suggest-path", "model-check", "model-check"),
                                            (inputs, inputs, inputs + "\n\nGuidance:\n" + fields["guidance"]), strict=True):
@@ -244,6 +281,56 @@ class FoundationTest(unittest.TestCase):
                 {"role": "user", "content": user_text},
             ])
         self.assertNotEqual(authoring_system_prompt("suggest-path"), authoring_system_prompt("model-check"))
+
+    def test_authoring_request_is_revoked_by_switch_cancel_and_changed_package(self):
+        models = LocalModels.load(self.ollama, SERVICE, {"OLLAMA_BASE_URL": "http://localhost:11434"})
+        server = SimpleNamespace(data=self.root, models=models, authoring_requests={}, authoring_choices={},
+                                 settings_lock=RLock(), folder_warning="")
+        handler = SimpleNamespace(path="/graphs/query-builder/test", command="POST", server=server,
+                                  _reply=lambda status, data: (status, data))
+        config = self.root / "config.yml"
+        config.write_text("knowledgeGraph: {profiles: {test: {label: Test}}}\n")
+        original = config.read_bytes()
+        revision = snapshot(self.root, "test")["revision"]
+
+        def post(action, **fields):
+            with patch("lodeon_customizer.query_builder_page.submission",
+                       return_value={"action": action, "revision": revision, **fields}):
+                return handle_authoring(handler)
+
+        def prepare():
+            status, data = post("prepare", model="local-gemma", suggestion="model-check", question="What is its title?",
+                                vocabulary="[]", guidance="Use the title.", records=SENTINEL, reference=SENTINEL)
+            self.assertEqual(status, 200)
+            self.assertNotIn(SENTINEL, json.dumps(data))
+            return data["requestId"]
+
+        with patch("lodeon_customizer.execution._call_provider") as provider:
+            token = prepare()
+            for model in ("", "local-gemma"):
+                self.assertEqual(post("choose-model", model=model)[0], 200)
+            self.assertEqual(post("generate", requestId=token)[0], 400)
+            status, _ = post("choose-model", model="missing-model")
+            self.assertEqual(status, 400)
+            token = prepare()
+            self.assertEqual(post("generate", requestId=token, messages=[])[0], 400)
+            provider.assert_not_called()
+
+            def cancel_during_first_call(kwargs):
+                self.assertEqual(post("cancel", requestId=token), (200, {"cancelled": True}))
+                return SimpleNamespace(choices=[SimpleNamespace(message={"content": "SELECT * WHERE {}"})])
+
+            provider.side_effect = cancel_during_first_call
+            self.assertIn("cancelled", post("generate", requestId=token)[1]["message"])
+            self.assertEqual(provider.call_count, 1)
+            self.assertEqual(server.authoring_requests, {})
+            self.assertEqual(config.read_bytes(), original)
+            token = prepare()
+            config.write_bytes(original + b"# an independent edit\n")
+            self.assertEqual(post("generate", requestId=token)[0], 409)
+            self.assertEqual(post("cancel", requestId=token)[0], 200)
+            self.assertEqual(server.authoring_requests, {})
+            self.assertEqual(provider.call_count, 1)
 
     def test_bounds_are_enforced_before_provider_execution(self):
         models = LocalModels.load(

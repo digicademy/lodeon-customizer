@@ -4,13 +4,17 @@ import json
 from html import escape
 from urllib.parse import unquote, urlsplit
 
+from .authoring_model import claim_review, generate_review, prepare_review
+from .authoring_selection import authoring_state, choose_model
 from .configuration import ConfigError
-from .desktop import icon, page, send_editor
+from .authoring_ui import authoring_dialogs, model_control
+from .desktop import page, send_editor
 from .graph_layout import graph_layout
 from .model_form import FormError
 from .ontology_files import file_terms
 from .profile_workspace import DivergentOutputs, save, saved_files, snapshot
-from .query_builder_assistance import propose
+from .profile_authoring import prepare_question_authoring
+from .query_builder_assistance import prepare_query_authoring
 from .sparnatural_preview import icon_names, preview_panel
 from .workspace_ui import lead, template, workspace_dialog, workspace_footer
 
@@ -30,21 +34,18 @@ def linked_terms(root, graph):
 
 
 def screen(handler, root, key, state):
-    models = handler.server.models
-    roster = sorted(({"id": m["target"]["profileId"], "label": m["label"]} for m in models.catalog(models.profile_ids)["models"]),
-                    key=lambda row: row["label"].casefold())
     ontology, notices = linked_terms(root, state["graph"])
     if state["readonly"]:
         notices.insert(0, state["readonly"])
     label = state["graph"].get("label", key)
     data = dict(key=key, profile=state["profile"], revision=state["revision"], readonly=state["readonly"],
-                ontology=ontology, icons=icon_names(), models=roster, defaultModel=models.default_model)
+                ontology=ontology, icons=icon_names(), authoring=authoring_state(handler.server, root, key))
     refs = (None, *state["registered"])
     buttons = "".join(f'<button type="button" class="ld-button" data-qb-file="{i}" aria-haspopup="dialog">'
                       f'{escape((ref or path.name).rsplit("/", 1)[-1])}</button>'
                       for i, (path, ref) in enumerate(zip(state["paths"], refs)))
     close = '<button type="button" class="ld-button" data-dialog-close>Close</button>'
-    dialogs = (workspace_dialog("qb-model-dialog", "Authoring model", '<div class="author-model-list"></div>', close)
+    dialogs = (authoring_dialogs()
                + workspace_dialog("qb-file-dialog", "Package file", '<pre class="qb-file-content"><code></code></pre>', close)
                + workspace_dialog("qb-review", "Review generated files",
                    '<p>These files contain independent edits. Compare the saved and generated versions before replacing them.</p>'
@@ -54,7 +55,7 @@ def screen(handler, root, key, state):
         lead=lead("Query Builder", "Describe your graph once to help the Assistant write better SPARQL queries and let people find their way through your data with the Visual Query Builder."),
         state=escape(json.dumps(data, ensure_ascii=False, separators=(",", ":")), quote=True),
         notice="".join(f'<p class="feedback">{escape(msg)}</p>' for msg in notices),
-        spark=icon("M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z"),
+        model_control=model_control(),
         buttons=buttons, dialogs=dialogs, preview=preview_panel(key, state),
         save_context='' if state["readonly"] else 'data-workspace-save="Save Query Builder"')
     action = '' if state["readonly"] else '<button type="submit" class="kg-primary" form="qb-save">Save</button>'
@@ -62,7 +63,7 @@ def screen(handler, root, key, state):
     frame = graph_layout(key, label, body, "query-builder", server=handler.server, footer=footer)
     return send_editor(handler, frame, 200, title="Query Builder", area=None, allow_preview=True,
                        scripts=("query-drawing.js", "query-fields.js", "query-gallery.js", "query-designer.js",
-                                "sparnatural-preview.js", "query-builder-page.js"))
+                                "sparnatural-preview.js", "graph-authoring.js", "query-builder-page.js"))
 
 
 def submission(handler):
@@ -79,6 +80,28 @@ def submission(handler):
     return fields
 
 
+def prepare_request(server, root, key, state, scope, fields):
+    model = fields.get("model")
+    models = server.models
+    selection = authoring_state(server, root, key)["model"]
+    if model != selection or model not in models.profile_ids:
+        raise FormError("Choose an available personal authoring model first.")
+    suggestion = fields.get("suggestion")
+    if suggestion in {"suggest-path", "model-check"}:
+        task = prepare_question_authoring(fields)
+    elif suggestion in {"paths", "setting"}:
+        if state["readonly"]:
+            raise FormError(state["readonly"])
+        if suggestion == "setting" and not fields.get("kind"):
+            raise FormError("Choose a Query Builder setting.")
+        terms, _ = linked_terms(root, state["graph"])
+        task = prepare_query_authoring(fields, terms)
+    else:
+        raise FormError("Choose a graph authoring action.")
+    offer, = models.catalog([model])["models"]
+    return prepare_review(server.authoring_requests, scope, offer, task)
+
+
 def handle(handler):
     server = handler.server
     fields = submission(handler) if handler.command == "POST" else None
@@ -88,20 +111,39 @@ def handle(handler):
             if server.folder_warning:
                 raise FormError("Choose a local package first.")
             root = server.data
+            action = fields.get("action") if fields is not None else None
+            if action in {"generate", "cancel"}:
+                token = fields.get("requestId")
+                if set(fields) != {"action", "revision", "requestId"} or not isinstance(token, str) or not token:
+                    raise FormError("Choose a reviewed authoring request.")
+                if action == "cancel":
+                    request = server.authoring_requests.get(token)
+                    if request and request.scope[:3] == (root, key, fields["revision"]):
+                        del server.authoring_requests[token]
+                    return handler._reply(200, {"cancelled": True})
             state = snapshot(root, key)
             if fields is None:
                 return screen(handler, root, key, state)
             if fields.get("revision") != state["revision"]:
                 raise ConfigError("config_changed")
-            action = fields.get("action")
             if action == "file":
                 index = fields.get("index")
                 if type(index) is not int or index not in range(3):
                     raise FormError("Choose a Query Builder file.")
                 return handler._reply(200, saved_files(root, state)[index])
-            if state["readonly"]:
-                raise FormError(state["readonly"])
+            models = server.models
+            scope = (root, key, state["revision"], models.revision)
+            if action == "choose-model":
+                old = authoring_state(server, root, key)["model"]
+                choice = choose_model(server, root, key, fields["model"])
+                if choice["model"] != old:
+                    for token, review in tuple(server.authoring_requests.items()):
+                        if review.scope[:2] == scope[:2]:
+                            del server.authoring_requests[token]
+                return handler._reply(200, choice)
             if action == "save":
+                if state["readonly"]:
+                    raise FormError(state["readonly"])
                 source = fields["profile"]
                 try:
                     revision = save(root, key, state["revision"], source, replace_divergent=fields.get("replace") is True)
@@ -109,19 +151,37 @@ def handle(handler):
                     return handler._reply(200, {"conflicts": conflict.files})
                 updated = snapshot(root, key)
                 return handler._reply(200, {"revision": revision, "preview": preview_panel(key, updated)})
-            if action not in {"suggest", "inspect"} or (action == "inspect" and not fields.get("kind")):
-                raise FormError("Unknown Query Builder action.")
-            models = server.models
-            terms, _ = linked_terms(root, state["graph"])
-        result = propose(models, fields, terms)
-        with server.settings_lock:
-            if server.folder_warning or server.data != root or snapshot(root, key)["revision"] != state["revision"]:
-                raise ConfigError("config_changed")
-        return handler._reply(200, result)
+            if action == "prepare":
+                return handler._reply(200, prepare_request(server, root, key, state, scope, fields))
+            if action != "generate":
+                raise FormError("Choose a reviewed authoring request.")
+            selection = authoring_state(server, root, key)["model"]
+            request = claim_review(server.authoring_requests, scope, token, selection)
+
+        def check_current():
+            with server.settings_lock:
+                if (server.folder_warning or server.data != root or server.models is not models
+                        or snapshot(root, key)["revision"] != state["revision"]):
+                    raise ConfigError("config_changed")
+                if (server.authoring_requests.get(token) is not request
+                        or authoring_state(server, root, key)["model"] != request.model["id"]):
+                    raise FormError("The authoring request was cancelled. The draft was preserved.")
+
+        try:
+            result = generate_review(models, token, request, check_current)
+            return handler._reply(200, result)
+        finally:
+            with server.settings_lock:
+                server.authoring_requests.pop(token, None)
+    except (BrokenPipeError, ConnectionResetError):
+        return
     except (ConfigError, ValueError, TypeError, KeyError, AttributeError, OSError) as error:
         stale = isinstance(error, ConfigError) and str(error) == "config_changed"
         message = ("The package changed. Reopen Query Builder to load its current settings." if stale else
                    str(error) if isinstance(error, FormError) else "Could not read the Query Builder settings.")
         if fields is None:
             return page(handler, message, 409 if stale else 400, area="graphs")
-        return handler._reply(409 if stale else 400, {"message": message})
+        try:
+            return handler._reply(409 if stale else 400, {"message": message})
+        except (BrokenPipeError, ConnectionResetError):
+            return

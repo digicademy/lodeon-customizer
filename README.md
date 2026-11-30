@@ -66,7 +66,11 @@ If Sparnatural reports an invalid column name for an existing shape namespace, o
 
 The Customizer ships its own [authoring prompt registry](src/authoring-prompts/registry.yml). Its entries point to English Markdown files beside the registry. `design-paths.md` asks for new paths or matches against existing ones. `suggest-path-setting.md` covers individual designer settings and intermediate steps. `suggest-path.md` asks for a path using the submitted graph terms. `model-check.md` asks for a SPARQL draft and is used for both runs of the comparison. Edit these files when changing how the **desktop authoring action** works. Register the Markdown for each new suggestion action here when implementing its view.
 
-For each call, the app sends the chosen instruction as a **system** message. The question and the graph information selected for the action form the **user** message. In the second comparison call this message also contains the proposed guidance. A suggestion is a draft for review. The open package's own prompt registry controls the Assistant when somebody later uses that graph in LODEON. The desktop authoring instructions ship inside the app and stay out of that package.
+Choose **Authoring model** to select a personal model for this graph or switch to **Manual editing**. The running Customizer remembers that choice across the graph’s editing views. A model configured with a remote provider sends its input to that provider.
+
+**Review model input** shows the recipient and the exact system and user messages before **Send to model**. For the SPARQL comparison it shows two calls, one for the question alone and one with the proposed graph guidance. The reference query and test records stay on your computer for evaluation. Cancel closes the review. If you cancel after sending, a provider call already in progress can still finish, but its reply is discarded. In the Query Builder, accepting a suggestion updates the draft. **Save** writes it to the package.
+
+The open package’s own prompt registry controls the Assistant when somebody later uses that graph in LODEON.
 
 ## Instance settings and connections
 

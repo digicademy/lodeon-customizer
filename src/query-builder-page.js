@@ -17,22 +17,14 @@
     return btn;
   }
   const form = byId("qb-save"), pending = form.elements.changes;
-  const status = byId("footnote"), modelDialog = byId("qb-model-dialog"), review = byId("qb-review");
+  const status = byId("footnote"), review = byId("qb-review");
   const ask = byId("qb-ask-form"), suggestions = byId("qb-proposals");
-  let model = state.models.some(row => row.id === state.defaultModel) ? state.defaultModel : state.models[0]?.id || "";
-  if (!state.models.some(row => row.id === model)) model = "";
   let editSequence = 0, requestSequence = 0, reviewedProfile = null, saving = false;
   function report(message, error = false) {
     status.textContent = message;
     status.classList.toggle("error", Boolean(error));
   }
-  async function post(action, fields = {}) {
-    const response = await fetch(location.pathname, {method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({action, revision:state.revision, ...fields})});
-    const value = await response.json();
-    if (!response.ok) throw new Error(value.message || "The operation could not be completed.");
-    return value;
-  }
+  const post = graphAuthoringPost(state.key, () => state.revision);
   let savedSource;
   function dirty(source) {
     editSequence++;
@@ -40,49 +32,36 @@
     pending.dispatchEvent(new Event("change", {bubbles:true}));
     report(pending.value ? "Unsaved Query Builder changes." : "The draft matches the saved paths.");
   }
-  const selected = () => state.models.find(row => row.id === model);
-  function chooseModel() {
-    const list = modelDialog.querySelector(".author-model-list");
-    list.replaceChildren();
-    for (const row of [...state.models, {id:"", label:"Manual editing"}]) {
-      const btn = button("", () => {
-        model = row.id;
-        requestSequence++; suggestions.replaceChildren(); modelDialog.close(); drawSelection();
-      }, "ui-list-row author-choice");
-      btn.setAttribute("aria-pressed", String(row.id === model));
-      const copy = make("span", null, "rowcopy");
-      copy.append(make("strong", row.label), make("small", row.id ? "Personal model in this package" : "Draw and write directly"));
-      btn.append(copy, make("span", row.id === model ? "✓" : ""));
-      list.append(btn);
+  const author = createGraphAuthoring({
+    state: state.authoring, post,
+    onSelection() {
+      requestSequence++;
+      suggestions.replaceChildren();
+      drawSelection();
     }
-    if (!state.models.length) list.prepend(make("p", "Add a personal model under Models to request suggestions."));
-    modelDialog.showModal();
-  }
+  });
   function drawSelection() {
-    byId("qb-model").querySelector("strong").textContent = selected()?.label || "Manual editing";
-    ask.querySelector("button").textContent = model ? "Suggest paths" : "Choose a model";
+    ask.querySelector("button").textContent = author.selected() ? "Suggest paths" : "Choose a model";
   }
   async function infer(action, fields) {
-    const choice = selected();
-    if (!choice) { chooseModel(); throw new Error("Choose an authoring model, then request a suggestion."); }
     const version = editSequence;
-    const result = await post(action, {model:choice.id, profile:designer.getProfile(), ...fields});
-    if (choice.id !== model || version !== editSequence) throw new Error("The draft or model changed. Request a fresh suggestion.");
-    return {model:choice.label, ...result};
+    const result = await author.request(action, {profile:designer.getProfile(), ...fields});
+    if (version !== editSequence) throw new Error("The draft changed. Request a fresh suggestion.");
+    return {...result, model:result.model.label + " · " + author.sourceLabel(result.model)};
   }
   const designer = createPathDesigner(byId("qb-designer"), {
     profile:state.profile, ontology:state.ontology, icons:state.icons, readonly:state.readonly,
-    onChange:dirty, report, onSelectModel:chooseModel,
+    onChange:dirty, report, onSelectModel:author.choose,
     onQuestion: wording => window.open("/graphs/design/" + encodeURIComponent(state.key) + "#question//" +
       new URLSearchParams({wording}), "_blank", "noopener"),
-    onSuggest: (kind, entry) => infer("inspect", {kind, entry})
+    onSuggest: (kind, entry) => infer("setting", {kind, entry})
   });
   savedSource = JSON.stringify(designer.getProfile());
   function showSuggestions(result) {
     const section = make("div", null, "qb-suggestions"), head = make("div", null, "qb-titleline");
     head.append(make("h3", result.paths.length ? "Suggested paths" : "Matching paths"),
       button("Dismiss", () => suggestions.replaceChildren()));
-    section.append(head);
+    section.append(head, make("p", "Suggested by " + result.model, "qb-muted"));
     const list = make("div", null, "qb-suggestion-list");
     function add(entry, candidate) {
       const row = make("div", null, "qbg-row"), copy = make("div");
@@ -105,20 +84,19 @@
   }
   ask.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!model) { chooseModel(); return; }
+    if (!author.selected()) { author.choose(); return; }
     const seq = ++requestSequence, btn = ask.querySelector("button");
-    btn.disabled = true; suggestions.replaceChildren(); report("Asking " + selected().label + " for paths…");
+    btn.disabled = true;
     try {
-      const result = await infer("suggest", {question:byId("qb-ask").value.trim()});
+      const result = await infer("paths", {question:byId("qb-ask").value.trim()});
       if (seq === requestSequence) { showSuggestions(result); report("Review the proposed paths before saving."); }
-    } catch (error) { report(error.message, true); }
+    } catch (error) { if (seq === requestSequence) report(error.message, error.name !== "AbortError"); }
     finally { btn.disabled = false; }
   });
-  byId("qb-model").addEventListener("click", chooseModel);
   drawSelection();
   if (state.readonly) {
     for (const field of ask.elements) field.disabled = true;
-    byId("qb-model").disabled = true;
+    page.querySelector("[data-author-choose]").disabled = true;
   } else if (location.hash.startsWith("#term?")) {
     const term = Object.fromEntries(new URLSearchParams(location.hash.slice(6)));
     if (["classes","properties"].includes(term.type) && term.iri) designer.seed(term);

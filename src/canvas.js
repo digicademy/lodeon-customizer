@@ -21,7 +21,7 @@
       const section = byId("graph-canvas");
       if (section.inert) return;
       section.inert = true;
-      try { await fn(); } catch (error) { status(error.message, true); }
+      try { await fn(); } catch (error) { status(error.message, error.name !== "AbortError"); }
       finally { section.inert = false; }
     };
   }
@@ -230,7 +230,7 @@
       clearSuggestion();
       questionList(byId("start-questions"),"",true);
       byId("start-connection").textContent=connections.entries().length ? "Choose a connection" : "Add a connection";
-      const offer=Object.keys(state.models).length && (connections.entries().length || state.hasOntologies);
+      const offer = connections.entries().length || state.hasOntologies;
       byId("suggest-with-model").hidden=byId("suggest-path").hidden=!offer;
     }
     if(view==="questions") questionList(byId("question-list"),byId("question-filter").value,false);
@@ -283,13 +283,17 @@
     }
   }
   byId("visual-files").textContent=state.registeredFiles.visualQueryBuilder || "No visual query builder file registered.";
-  const model=byId("check-model");
-  for(const [id,label] of Object.entries(state.models)) model.add(new Option(label,id));
-  if (!model.length) model.add(new Option("No personal model available",""));
-  byId("run-model").disabled=!model.value;
-  byId("model-note").textContent=model.value ? "Compare drafts sends these inputs to the selected model twice. The reference query stays with the reviewer." : "Add a model in Models to compare query drafts.";
-  const suggestModel=byId("suggest-model");
-  for(const [id,label] of Object.entries(state.models))suggestModel.add(new Option(label,id));
+  const author = createGraphAuthoring({
+    state:state.authoring, post:graphAuthoringPost(state.key, () => state.revision),
+    onSelection:() => { clearSuggestion(); resetComparison(); updateAuthorControls(); }
+  });
+  function updateAuthorControls() {
+    const selected = author.selected();
+    byId("suggest-path").textContent = selected ? "Suggest a connection" : "Choose a model";
+    byId("run-model").textContent = selected ? "Compare drafts" : "Choose a model";
+    byId("model-note").textContent = "Compare drafts makes two calls. You can review both inputs before sending. The reference query and test records stay on this computer.";
+  }
+  updateAuthorControls();
   let suggestion;
   byId("suggest-ontology").checked=state.hasOntologies && !connections.entries().length;
   function inputs(){
@@ -308,34 +312,26 @@
     byId("start-options").hidden=byId("start-connection").hidden=false;
     byId("suggestion-result").textContent="";
   }
-  async function updateInput(){
-    if(byId("suggest-ontology").checked)await loadVocabulary();
-    byId("suggest-input").value=JSON.stringify(inputs(),null,2);
-  }
-  byId("suggest-with-model").ontoggle=()=>{
-    if(byId("suggest-with-model").open)updateInput().catch(e=>status(e.message,true));
-  };
-  byId("suggest-ontology").onchange=()=>{clearSuggestion();updateInput().catch(e=>status(e.message,true));};
+  byId("suggest-ontology").onchange=clearSuggestion;
   byId("working-question").addEventListener("input",clearSuggestion);
-  suggestModel.onchange=()=>{clearSuggestion();byId("suggest-path").textContent="Suggest with "+suggestModel.selectedOptions[0].text;};
-  if(suggestModel.length)suggestModel.onchange();
   byId("suggest-path").onclick=busy(async()=>{
-    clearSuggestion();
+    if (!author.selected()) { author.choose(); return; }
     const question=byId("working-question").value.trim();
     if(!question)throw Error("Enter the working question.");
-    await updateInput();
-    if(!inputs().length)throw Error("Add a term and a relationship before requesting a suggested path.");
-    const result=await request("suggest-path",{model:suggestModel.value,question,vocabulary:byId("suggest-input").value});
+    if(byId("suggest-ontology").checked)await loadVocabulary();
+    const paths=inputs();
+    if(!paths.length)throw Error("Add a term and a relationship before requesting a suggested path.");
+    const result=await author.request("suggest-path",{question,vocabulary:JSON.stringify(paths,null,2)});
     if(state.hasOntologies)await loadVocabulary();
     if(working.wording!==question)setWorking({wording:question});
     const entries=inputs(), diagram=connections.suggested(result,entries);
-    working.suggestion={id:connections.selected(),explanation:result.explanation,model:suggestModel.selectedOptions[0].text};
+    working.suggestion={id:connections.selected(),explanation:result.explanation,
+      model:result.model.label + " · " + author.sourceLabel(result.model)};
     connections.focusQuestion(working);
     suggestion=result;
     byId("suggested-diagram").replaceChildren(diagram);
     byId("suggestion-result").textContent=result.explanation;
     byId("suggestion-evidence").textContent=result.steps.map(id=>entries.find(p=>p.id===id).label).join(" → ");
-    byId("suggest-with-model").open=false;
     byId("suggested-route").hidden=byId("edit-suggestion").hidden=byId("accept-suggestion").hidden=false;
     byId("start-options").hidden=byId("start-connection").hidden=true;
   });
@@ -343,12 +339,15 @@
   byId("accept-suggestion").onclick=busy(()=>connections.review());
   byId("inspect-suggestion").onclick=()=>preview("Source evidence",suggestion.steps.map(id=>JSON.stringify(inputs().find(p=>p.id===id),null,2)).join("\n\n"));
   byId("run-model").onclick=busy(async()=>{
+    if (!author.selected()) { author.choose(); return; }
     const question=byId("test-wording").value.trim(), guidance=byId("model-guidance").value.trim(), vocabulary=byId("model-vocabulary").value;
     if(!question || !guidance) throw Error("Enter the test question and the revised guidance.");
-    byId("model-results").hidden=true;
     const records=byId("model-records").value.trim(), reference=byId("model-reference").value.trim();
     if(records && !reference)throw Error("Add a reference SELECT to check the supplied test records.");
-    const result=await request("model-check",{model:model.value,question,guidance,vocabulary,records,reference});
+    const result=await author.request("model-check",{question,guidance,vocabulary,records,reference});
+    byId("comparison-model").textContent = "Drafts from " + result.model.label + " · " +
+      author.sourceLabel(result.model) + " · " + result.model.provider;
+    byId("comparison-model").hidden=false;
     byId("baseline-draft").textContent=result.baseline;byId("guided-draft").textContent=result.guided;
     for(const key of ["baseline","guided"]){
       const summary=byId(key+"-result"), outcome=result.evaluation?.[key];
@@ -372,12 +371,17 @@
     byId("model-queries").hidden=false;byId("run-model").textContent="Run again";
     byId("model-results").hidden=false;
   });
-  for(const id of ["test-wording","model-vocabulary","model-records","model-reference","model-guidance","check-model"]){
-    byId(id).addEventListener("input",()=>{
-      byId("model-results").hidden=true;byId("model-queries").hidden=true;byId("review-model-check").textContent="";byId("run-model").textContent="Compare drafts";
-    });
+  function resetComparison() {
+    byId("comparison-model").hidden=true;
+    byId("model-results").hidden=true;
+    byId("model-queries").hidden=true;
+    byId("review-model-check").textContent="";
+    updateAuthorControls();
   }
-  window.addEventListener("hashchange",show);
+  for(const id of ["test-wording","model-vocabulary","model-records","model-reference","model-guidance"]){
+    byId(id).addEventListener("input",resetComparison);
+  }
+  window.addEventListener("hashchange",()=>{ author.cancel(); show(); });
   window.addEventListener("beforeunload",e=>{
     if(resourceDirty || resourceDrafts.size || questions.dirty() || connections.dirty()) {e.preventDefault();e.returnValue="";}
   });

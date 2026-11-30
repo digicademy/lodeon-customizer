@@ -40,12 +40,5 @@
   .qb-ai {padding:.65rem}.qb-ask-line input {flex-basis:100%}
 }
 .qb-page > :is(.qb-ai,#qb-designer,.qb-outputs) {margin-block-end:2.5rem}
-.qb-page .author-model-list,.qb-page .rowcopy {display:grid;gap:.35rem}
-.qb-page .author-choice {display:flex;align-items:center;justify-content:space-between;padding:.6rem .75rem;border:1px solid var(--lodeon-border);text-align:start}
-.qb-page .author-choice[aria-pressed=true] {background:var(--lodeon-surface);border-color:var(--lodeon-muted)}
 .qb-page .qb-file-content {overflow:auto;max-height:55vh;white-space:pre-wrap;overflow-wrap:anywhere;padding:1rem;border:1px solid var(--lodeon-border);background:var(--ui-box-body);color:var(--lodeon-text)}
 .qb-page :is(#qb-review,#qb-file-dialog) {width:min(60rem,95vw)}
-
-.qb-page .author-model button {display:inline-flex;align-items:center;gap:.45rem;padding:.3rem .55rem;color:var(--lodeon-text);background:var(--lodeon-control);border:1px solid var(--lodeon-border);font-size:.83rem}
-.qb-page .author-model button:hover {border-color:var(--lodeon-accent)}
-.qb-page .author-model button svg {width:.88rem;height:.88rem;color:var(--ui-accent-text)}

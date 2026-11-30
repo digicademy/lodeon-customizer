@@ -13,47 +13,16 @@ from pathlib import Path
 import yaml
 from ruamel.yaml.error import YAMLError
 
-from .authoring_model import authoring_call
+from .authoring_selection import authoring_state
+from .authoring_ui import authoring_dialogs, model_control
 from .configuration import ConfigError
 from .graph_resources import GraphResources
 from .graph_resource_views import scenario_steps
 from .graph_layout import graph_layout
 from .model_form import FormError
-from .model_review import evaluate_drafts
 from .profile_discovery import explore, ontology_terms
 from .profile_workspace import preview_outputs, save, snapshot
 from .question_portfolio import portfolio, public, save_question, section_text
-
-
-def model_preview(models, fields, action):
-    model = fields["model"]
-    question, vocabulary = (fields[k].strip() for k in ("question", "vocabulary"))
-    if not question:
-        raise FormError("Enter the working question.")
-    inputs = question + "\n\nVocabulary:\n" + vocabulary
-    call = authoring_call(models, model, action)
-
-    if action == "suggest-path":
-        answer = call(inputs)
-        try:
-            # Guidance is prose. Models may include literal line breaks in this JSON string.
-            response = json.loads(answer.strip().removeprefix("```json").removeprefix("```").removesuffix("```"), strict=False)
-            known = {entry["id"] for entry in json.loads(vocabulary)}
-            steps, label, guidance = (response[k] for k in ("steps", "label", "guidance"))
-            if (not isinstance(steps, list) or not steps or not all(isinstance(s,str) and s in known for s in steps)
-                    or not isinstance(label,str) or not label.strip() or not isinstance(guidance,str) or not guidance.strip()):
-                raise ValueError()
-        except (KeyError, TypeError, ValueError):
-            raise FormError("The model did not identify a path using entries in this vocabulary. Choose a connection or revise the question.") from None
-        return {"steps": steps, "label": label.strip(), "explanation": guidance.strip()}
-    guidance = fields["guidance"].strip()
-    if not guidance:
-        raise FormError("Enter the revised guidance.")
-    drafts = {"baseline": call(inputs), "guided": call(inputs + "\n\nGuidance:\n" + guidance)}
-    records, reference = fields.get("records", "").strip(), fields.get("reference", "").strip()
-    if records and reference:
-        drafts["evaluation"] = evaluate_drafts(records, reference, drafts)
-    return drafts
 
 
 def handle(handler):
@@ -92,8 +61,7 @@ def handle(handler):
                     node = (yaml.safe_load(raw) or {}).get("nodes", {}).get("sparql", {}).get("profiles", {}).get(key, {})
                     if node.get("configFile"):
                         payload["registeredFiles"]["visualQueryBuilder"] = node["configFile"]
-                    payload["models"] = {m["target"]["profileId"]: m["label"] for m in
-                                         server.models.catalog(server.models.profile_ids)["models"]}
+                    payload["authoring"] = authoring_state(server, root, key)
                     try:
                         payload["portfolio"] = public(portfolio(root, key))
                     except (FormError, UnicodeError) as error:
@@ -101,9 +69,10 @@ def handle(handler):
                 name = "profile" if expert else "canvas"
                 label = state["graph"].get("label", key)
                 content = template(name + ".html").substitute(state=escape(json.dumps(payload), quote=True),
-                         label=escape(label), key=escape(key, quote=True))
+                         label=escape(label), key=escape(key, quote=True),
+                         model_control=model_control() if not expert else "", dialogs=authoring_dialogs() if not expert else "")
                 content = graph_layout(key, label, content, "query-builder", server=server)
-                scripts = ["output-review.js"] + (["profile-designer.js"] if expert else ["question-editor.js", "connection-editor.js", "resource-editor.js", "canvas.js"])
+                scripts = ["output-review.js"] + (["profile-designer.js"] if expert else ["graph-authoring.js", "question-editor.js", "connection-editor.js", "resource-editor.js", "canvas.js"])
                 script = "\n".join(Path(__file__).with_name(name).read_text(encoding="utf-8") for name in scripts)
                 return send_html(handler, layout(content + f"<script>{script}</script>", server=server,
                                                   area=None, title=label),
@@ -150,8 +119,6 @@ def handle(handler):
                 return handler._reply(200, response)
             if action == "question-markdown":
                 return handler._reply(200, {"markdown": section_text("", None, fields["entry"])})
-            if action in {"model-check", "suggest-path"}:
-                models = server.models
             if action == "question":
                 book = save_question(root, key, fields["portfolioRevision"], fields["original"], fields["entry"], server.identity)
                 return handler._reply(200, {"portfolio": book, "revision": snapshot(root, key)["revision"]})
@@ -173,9 +140,7 @@ def handle(handler):
                     except (FormError, UnicodeError):
                         pass
                 return handler._reply(200, response)
-        if action in {"model-check", "suggest-path"}:
-            result = model_preview(models, fields, action)
-        elif action == "ontology":
+        if action == "ontology":
             result = ontology_terms(root, graph)
         elif expert and action in {"query", "preview"}:
             result = explore(graph, fields)
