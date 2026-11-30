@@ -109,12 +109,17 @@ needs no local prompt file.
 
 ## Test a development build
 
-From the LODEON Core root, `--core .` builds against your current Core working tree, including local edits. To use a separate checkout, pass its path to `--core`. Quit any running Customizer first so its local smoke check can use port 8765.
+From the LODEON Core root, `--core .` builds against your current Core working tree, including local edits. To use a separate checkout, pass its path to `--core`. You can leave the Customizer open during the build. The archive check starts its own copy with a temporary data folder and a separate loopback port.
 
-From the Core root on macOS, build and open the verified app with
+From the Core root on macOS, build the app with
 
 ```sh
-uv run --no-project --python 3.12 python vendor/lodeon-customizer/release/build.py --core . --output vendor/lodeon-customizer/dist/local &&
+uv run --no-project --python 3.12 python vendor/lodeon-customizer/release/build.py --core . --output vendor/lodeon-customizer/dist/local
+```
+
+Once the build reports `Verified`, choose **Quit** in the running Customizer if it is open. Then start the new copy with
+
+```sh
 open vendor/lodeon-customizer/dist/local/LODEON-Customizer.app
 ```
 

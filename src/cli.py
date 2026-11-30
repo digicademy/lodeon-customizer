@@ -20,9 +20,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="LODEON-Customizer")
     parser.add_argument("--data", type=Path)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--test-port-file", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    url = "http://127.0.0.1:8765/"
+    port = 8765
     try:
+        if args.test_port_file:
+            # The archive check reuses this port only to exercise a second launch.
+            port = int(args.test_port_file.read_text(encoding="ascii")) if args.test_port_file.exists() else 0
         with ExitStack() as stack:
             default = data_directory()
             preference = default.parent / "settings-folder"
@@ -41,22 +45,24 @@ def main() -> int:
                 warning = "The saved folder is unavailable or its configuration is invalid. Choose a Core package or an empty folder to continue."
                 data = Path(stack.enter_context(TemporaryDirectory()))
                 identity, models = load_folder(data)
-            server = stack.enter_context(ModelService(("127.0.0.1", 8765), models, data=data, identity=identity))
+            server = stack.enter_context(ModelService(("127.0.0.1", port), models, data=data, identity=identity))
             server.folder_preference = None if args.data else preference
             server.folder_warning = warning
+            if args.test_port_file and port == 0:
+                args.test_port_file.write_text(str(server.server_port), encoding="ascii")
             if not args.no_browser:
-                webbrowser.open(url)
+                webbrowser.open(f"http://127.0.0.1:{server.server_port}/")
             server.serve_forever()
         return 0
     except (ConfigError, OSError, ValueError) as error:
         if isinstance(error, OSError) and (error.errno == errno.EADDRINUSE or getattr(error, "winerror", None) == 10013):
-            message = "Port 8765 is already in use."
-            conn = HTTPConnection("127.0.0.1", 8765, timeout=2)
+            message = f"Port {port} is already in use."
+            conn = HTTPConnection("127.0.0.1", port, timeout=2)
             try:
                 conn.request("GET", "/")
                 if conn.getresponse().getheader("X-LODEON-Customizer") == "desktop":
                     if not args.no_browser:
-                        webbrowser.open(url)
+                        webbrowser.open(f"http://127.0.0.1:{port}/")
                     return 0
             except OSError:
                 pass

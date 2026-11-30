@@ -15,7 +15,6 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 NAME = "LODEON-Customizer"
-LOCAL = "http://127.0.0.1:8765"
 ORIGIN = "https://stories.example.org"
 KEY = "fixture-only-desktop-secret"
 
@@ -42,8 +41,8 @@ class Provider(BaseHTTPRequestHandler):
         pass
 
 
-def request(method, path, body=None, *, origin=None, grant=None, status=200, form=False, timeout=45):
-    conn = HTTPConnection("127.0.0.1", 8765, timeout=timeout)
+def request(port, method, path, body=None, *, origin=None, grant=None, status=200, form=False, timeout=45):
+    conn = HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
         headers = {}
         if origin:
@@ -90,7 +89,8 @@ def check_archive(archive, scratch, system, build_info):
     data = data_base / NAME / "data"
     config = data / "config.yml"
     proc = None
-    desktop_args = [exe, "--no-browser"]
+    port_file = scratch / "desktop-port"
+    desktop_args = [exe, "--test-port-file", port_file]
     if system == "linux":
         browser = home / "smoke-browser"
         browser.write_text(
@@ -103,33 +103,40 @@ printf '%s\\n' "$1" "${LD_LIBRARY_PATH-<unset>}" > "$HOME/browser-launch"
         env.update(BROWSER="smoke-browser %s", PATH=str(home) + os.pathsep + env["PATH"])
         env.pop("LD_LIBRARY_PATH", None)
         env.pop("LD_LIBRARY_PATH_ORIG", None)
-        desktop_args = [exe]
+    else:
+        desktop_args.append("--no-browser")
 
     def launch(phase):
         nonlocal proc
+        port_file.unlink(missing_ok=True)
         proc = subprocess.Popen(desktop_args, cwd=home, env=env)
         until = time.monotonic() + 60
         last_error = None
         while proc.poll() is None:
             remaining = until - time.monotonic()
             if remaining <= 0:
-                raise RuntimeError(f"{phase}: {LOCAL} was not ready within 60 seconds") from last_error
+                raise RuntimeError(f"{phase}: the extracted app was not ready within 60 seconds") from last_error
+            value = port_file.read_text(encoding="ascii") if port_file.exists() else ""
+            if not value:
+                time.sleep(0.15)
+                continue
+            port = int(value)
             try:
-                page = request("GET", "/", timeout=min(2, remaining))
+                page = request(port, "GET", "/", timeout=min(2, remaining))
             except (ConnectionRefusedError, TimeoutError) as error:
                 last_error = error
                 time.sleep(0.15)
                 continue
             if f'name="current" value="{data.resolve()}"' not in html.unescape(page):
-                raise RuntimeError(f"{phase}: unexpected data folder or another instance on port 8765")
+                raise RuntimeError(f"{phase}: the extracted app did not open its test data folder")
             if any(f"<dt>{html.escape(k)}</dt><dd>{html.escape(v)}</dd>" not in page
                    for k, v in build_info.items()):
                 raise RuntimeError(f"{phase}: Help does not identify this archive build")
-            return
+            return port
         raise RuntimeError(f"{phase}: desktop exited with status {proc.returncode} before it was ready")
 
-    def quit_app():
-        request("POST", "/quit", origin=LOCAL)
+    def quit_app(port):
+        request(port, "POST", "/quit", origin=f"http://127.0.0.1:{port}")
         if proc.wait(timeout=15) != 0:
             raise RuntimeError("Desktop did not quit cleanly")
 
@@ -137,28 +144,28 @@ printf '%s\\n' "$1" "${LD_LIBRARY_PATH-<unset>}" > "$HOME/browser-launch"
         provider.calls = 0
         threading.Thread(target=provider.serve_forever, daemon=True).start()
         try:
-            launch("First launch")
+            port = launch("First launch")
             if system == "linux":
                 record = home / "browser-launch"
-                if record.read_text().splitlines() != [LOCAL + "/", "<unset>"]:
+                if record.read_text().splitlines() != [f"http://127.0.0.1:{port}/", "<unset>"]:
                     raise RuntimeError("Browser inherited the bundled library path on first launch")
                 record.unlink()
                 env["LD_LIBRARY_PATH"] = str(home / "host libraries")
             subprocess.run(desktop_args, cwd=home, env=env, timeout=15, check=True)
-            if system == "linux" and record.read_text().splitlines() != [LOCAL + "/", env["LD_LIBRARY_PATH"]]:
+            if system == "linux" and record.read_text().splitlines() != [f"http://127.0.0.1:{port}/", env["LD_LIBRARY_PATH"]]:
                 raise RuntimeError("Browser did not receive the original host library path on relaunch")
             if not (data / "lodeon.package.yml").is_file() or ".env" not in (data / ".gitignore").read_text().splitlines() or (data / "models").exists():
                 raise RuntimeError("First launch did not create the expected local package")
-            request("POST", "/v1/connect", origin=ORIGIN, status=403)
-            form = {"instance": ORIGIN + "/lodeon/", "revision": re.search(r'name="revision" value="([a-f0-9]+)"', request("GET", "/"))[1]}
-            request("POST", "/instance", form, origin=ORIGIN, form=True, status=403)
-            request("POST", "/instance", form, origin=LOCAL, form=True)
-            request("POST", "/v1/connect", origin="https://other.example.org", status=403)
-            pair = request("POST", "/v1/connect", {"models": True}, origin=ORIGIN)
-            catalog = request("GET", "/v1/targets", origin=ORIGIN, grant=pair["grant"])
+            request(port, "POST", "/v1/connect", origin=ORIGIN, status=403)
+            form = {"instance": ORIGIN + "/lodeon/", "revision": re.search(r'name="revision" value="([a-f0-9]+)"', request(port, "GET", "/"))[1]}
+            request(port, "POST", "/instance", form, origin=ORIGIN, form=True, status=403)
+            request(port, "POST", "/instance", form, origin=f"http://127.0.0.1:{port}", form=True)
+            request(port, "POST", "/v1/connect", origin="https://other.example.org", status=403)
+            pair = request(port, "POST", "/v1/connect", {"models": True}, origin=ORIGIN)
+            catalog = request(port, "GET", "/v1/targets", origin=ORIGIN, grant=pair["grant"])
             if catalog["models"]:
                 raise RuntimeError("Expected an empty first-run catalog")
-            quit_app()
+            quit_app(port)
             config.write_text(f"""assistant:
   defaultModel: sample
   modelProfiles:
@@ -179,24 +186,24 @@ knowledgeGraph:
             keyfile.write_text("TEST_MODEL_KEY=" + KEY + "\n", encoding="utf-8")
             private = data / ".data/customizer.yml"
             original = config.read_bytes(), keyfile.read_bytes(), private.read_bytes()
-            launch("Restart")
-            resources = request("GET", "/graphs/resources/sample?kind=rules&id=empty-sparql-result")
+            port = launch("Restart")
+            resources = request(port, "GET", "/graphs/resources/sample?kind=rules&id=empty-sparql-result")
             if '?kind=prompts&amp;id=empty-sparql-result' not in resources or "Unresolved resources" in resources:
                 raise RuntimeError("The extracted app cannot resolve its bundled instructions and rules")
             if (config.read_bytes(), keyfile.read_bytes(), private.read_bytes()) != original:
                 raise RuntimeError("Desktop restart changed personal data")
-            request("GET", "/v1/targets", origin=ORIGIN, grant=pair["grant"], status=403)
-            pair = request("POST", "/v1/connect", {"models": True}, origin=ORIGIN)
+            request(port, "GET", "/v1/targets", origin=ORIGIN, grant=pair["grant"], status=403)
+            pair = request(port, "POST", "/v1/connect", {"models": True}, origin=ORIGIN)
             access = {"origin": ORIGIN, "grant": pair["grant"]}
-            catalog = request("GET", "/v1/targets", **access)
+            catalog = request(port, "GET", "/v1/targets", **access)
             call = {"operationId": "desktop", "callId": "one", "connectionId": pair["connectionId"],
                     "revision": catalog["revision"], "target": catalog["models"][0]["target"],
                     "task": "answer", "generation": {}, "tools": [], "messages": [{"role":"user","content":"ping"}],
                     "bounds": {"maxInputCharacters": 1024, "maxOutputTokens": 8, "modelRequestTimeoutSeconds": 30}}
-            result = request("POST", "/v1/invoke", call, **access)
+            result = request(port, "POST", "/v1/invoke", call, **access)
             if result.get("completion", {}).get("content") != "pong" or provider.calls != 1:
                 raise RuntimeError(f"Packaged model call failed: {result.get('error')}")
-            quit_app()
+            quit_app(port)
         finally:
             if proc and proc.poll() is None:
                 proc.kill()
