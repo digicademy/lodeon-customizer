@@ -1,0 +1,106 @@
+.home-package {
+  border: 1px solid var(--lodeon-border);
+  background: var(--lodeon-panel);
+}
+
+.home-folder-head,
+.home-folder-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .7rem 1rem;
+}
+
+.home-folder-head {
+  padding: .62rem 1.15rem;
+  color: var(--lodeon-text);
+  border-bottom: 1px solid var(--lodeon-border);
+}
+
+.home-folder-head .info { color: var(--lodeon-muted); }
+.home-folder-head .workspace-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+  color: var(--ui-accent-text);
+}
+
+.home-files-link {
+  font-size: .83rem;
+  font-weight: 600;
+  text-underline-offset: .2rem;
+}
+
+.home-files-link:hover { text-decoration: underline; }
+.home-folder-row { flex-wrap: nowrap; padding: 1rem 1.15rem; }
+.home-folder-row .tools { flex-shrink: 0; }
+.folder-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-folder-row .ld-button { background: var(--lodeon-control); }
+
+.home-package-fields {
+  margin: 0 1.15rem;
+  padding-bottom: .9rem;
+  border-top: 1px solid var(--lodeon-border);
+}
+
+.home-package-fields .fieldline { margin: .8rem 0 0; }
+.home-areas { margin: 1.9rem 0 .5rem; }
+.home-areas h2 { margin-bottom: .75rem; }
+
+.home-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .85rem;
+}
+
+.home-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: .32rem;
+  padding: 1.05rem 1.15rem;
+  border: 1px solid var(--lodeon-border);
+  border-inline-start: 3px solid var(--lodeon-coral);
+  color: var(--lodeon-text);
+  background: var(--lodeon-panel);
+}
+
+.home-tile:is(:hover, :focus-visible) {
+  border-color: var(--lodeon-accent);
+  background: var(--lodeon-surface);
+}
+
+.tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: .4rem;
+  color: var(--ui-accent-text);
+}
+
+.tile-top .workspace-icon { width: 1.3rem; height: 1.3rem; }
+.tile-arrow { font-size: 1.2rem; line-height: 1; }
+.tile-heading { font-size: 1.03rem; font-weight: 650; }
+
+.tile-heading strong {
+  margin-right: .12rem;
+  font-size: 1.55rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: var(--lodeon-coral);
+}
+
+.tile-description {
+  font-size: .86rem;
+  line-height: 1.45;
+  color: var(--lodeon-muted);
+}
+
+@media (max-width: 48rem) {
+  .home-tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr)); }
+  .home-folder-head, .home-folder-row { padding: .7rem .85rem; }
+  .home-folder-row { flex-wrap: wrap; }
+  .home-folder-row .tools { flex-shrink: 1; }
+  .home-package-fields { margin: 0 .85rem; }
+}

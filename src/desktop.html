@@ -25,20 +25,21 @@
       </div>
     </div>
   </header>
-  <main>$content</main>
+  <main id="workspace">$content</main>
+  $context_help
   <dialog id="customizer-help" class="ld-modal customizer-help" aria-labelledby="customizer-help-title">
     <header class="ld-modal-header">
       <strong id="customizer-help-title">LODEON Customizer Help</strong>
-      <form method="dialog"><button class="ld-icon-button" aria-label="Close help" autofocus data-help-close></button></form>
+      <form method="dialog"><button class="ld-icon-button" aria-label="Close help" autofocus data-help-close>$close_icon</button></form>
     </header>
     <div class="ld-modal-body">
+      <h2>Work in one package</h2>
+      <p>Open your package on Home. Choose Models, Brokers or Knowledge Graphs in the sidebar. Imports copy selected entries into that same folder.</p>
+      <h2>Describe a knowledge graph</h2>
+      <p>Start with an endpoint. Open any profile section directly. While editing, the information buttons explain what a setting changes. Optional model suggestions can be reviewed before you apply them.</p>
       <h2>Connect a workbench</h2>
-      <p>Save the address of your LODEON instance in the header. In that LODEON tab, open <strong>Settings → Customize Workbench → Connect</strong>. The green Connected chip shows that a tab has connected to this Customizer.</p>
-      <h2>Configure models</h2>
-      <p>Add your own models and brokers under <strong>Personal models</strong>. Under <strong>Instance models</strong>, choose <strong>Edit settings</strong> to set temperature or Top P. Clear a field to use the instance value again.</p>
-      <p>Use <strong>Local package</strong> to choose a folder or reload settings edited on disk. <a href="https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/" target="_blank" rel="noreferrer">Read the full user guide</a></p>
-      <h2>Add a knowledge graph</h2>
-      <p>Open <strong>Knowledge Graphs → Add graph</strong> and save its endpoint address. In <strong>Questions and connections</strong>, choose or write a question, then select the connection that helps answer it. Review its effect on the Assistant and visual query builder before saving it in your package.</p>
+      <p>Save the address of your LODEON instance in the header. In that tab open <strong>Settings → Customize Workbench → Connect</strong>. The green Connected chip shows that a tab has connected to this Customizer.</p>
+      <p><a href="https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/" target="_blank" rel="noreferrer">Read the full user guide</a></p>
       <h2>Build information</h2>
       <dl>$build_facts</dl>
     </div>

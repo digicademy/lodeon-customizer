@@ -85,6 +85,7 @@ class GraphResources:
         self.graph_prompts = {}
         self.system_prompt = None
         self.rule_prompts = {}
+        self.scenario_locations = {}
         self.steps = {}
         self.chain = []
         for setting, (kind, suffix) in REGISTRIES.items():
@@ -182,10 +183,11 @@ class GraphResources:
                 self.issues.append(rule.problem)
                 continue
             lines = rule.text.splitlines()
-            for scenario in parsed:
+            for index, scenario in enumerate(parsed):
                 if key in self.chain:
                     if scenario.id in scenarios:
                         self.issues.append(f"Duplicate scenario in the follow-up order: {scenario.id}.")
+                    self.scenario_locations[scenario.id] = key, index, scenario.scenario_name
                     owners[scenario.id] = rule
                     scenarios[scenario.id] = tuple(
                         recipient[0] for action in scenario.actions

@@ -126,10 +126,11 @@ def handle(handler):
                 content = template(name + ".html").substitute(state=escape(json.dumps(payload), quote=True),
                          label=escape(label), key=escape(key, quote=True))
                 if not new:
-                    content = graph_layout(key, label, content, "vocabulary" if expert else "overview")
+                    content = graph_layout(key, label, content, "vocabulary" if expert else "overview", server=server)
                 scripts = ["output-review.js"] + (["profile-designer.js"] if expert else ["question-editor.js", "connection-editor.js", "resource-editor.js", "canvas.js"])
                 script = "\n".join(Path(__file__).with_name(name).read_text(encoding="utf-8") for name in scripts)
-                return send_html(handler, layout(content + f"<script>{script}</script>", server=server),
+                return send_html(handler, layout(content + f"<script>{script}</script>", server=server,
+                                                  area="graphs" if new else None, title=label),
                                  script_hash=b64encode(sha256(script.encode()).digest()).decode())
             if fields["revision"] != (revision if new else state["revision"]):
                 raise ConfigError("config_changed")

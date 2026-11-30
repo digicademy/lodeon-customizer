@@ -81,6 +81,6 @@ def handle(handler):
         active = "rules" if kind == "rules" else "instructions"
         content = f'<div id="resource-screen" data-kind="{escape(kind)}" data-id="{escape(selected or "")}" data-create="{int(create)}">' + notice_html(notice,status) + body + '</div>'
         script = Path(__file__).with_name("resource-editor.js").read_text(encoding="utf-8")
-        frame = graph_layout(key, label, content, active)
+        frame = graph_layout(key, label, content, active, server=handler.server)
         return send_html(handler, layout(frame + f"<script>{script}</script>", server=handler.server), status,
                          script_hash=b64encode(sha256(script.encode()).digest()).decode())

@@ -47,3 +47,14 @@ def form_field(name, label, explanation, *, value="", kind="text", options=None,
 DEFAULT_HELP = "Select this target when connecting and when installing this package. The first target is preselected. A package without a default needs an instance package that supplies one."
 TEMPERATURE_HELP = "Lower values favour more predictable wording. Higher values allow more variation."
 TOP_P_HELP = "Limit selection to the most likely tokens whose cumulative probability reaches this value. A value of 1 keeps the full distribution."
+
+
+def workspace_field(name, label, value, explanation, *, required=False):
+    from .workspace_ui import help_button
+
+    key = escape(name, quote=True)
+    caption = escape(label)
+    control_id = f"f-{key}"
+    return (f'<div class="fieldline"><div class="fl"><label for="{control_id}">{caption}</label>'
+            f'{help_button(label, explanation)}</div><input id="{control_id}" name="{key}" '
+            f'value="{escape(value, quote=True)}" type="text"{" required" if required else ""}></div>')

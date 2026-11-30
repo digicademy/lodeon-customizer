@@ -7,8 +7,10 @@ from threading import RLock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from lodeon_model_runtime.wire import validate_payload
-from .desktop import files_page, graph_page, local_action, model_get, page
+from .files_page import handle as files_page
+from .desktop import graph_page, local_action, model_get, page
 from .graph_resource_page import handle as handle_graph_resources
+from .gui_library import library_page
 from .import_page import handle_import
 from .profile_page import handle as handle_profile_designer
 from .execution import execute_model
@@ -176,17 +178,22 @@ class ModelHandler(BaseHTTPRequestHandler):
                 self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
             ):
                 return handle_profile_designer(self)
+            if self.path.partition("?")[0] == "/files" and (
+                self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
+            ):
+                return files_page(self)
             if self.command == "GET" and "Origin" not in self.headers:
-                if self.path == "/package-files":
-                    return files_page(self)
+                if self.path == "/gui-library":
+                    return library_page(self)
                 with self.server.settings_lock:
-                    if self.path in ("/?removed=model", "/?removed=broker"):
-                        noun = self.path.split("=")[1]
-                        return page(self, f"Personal {noun} removed. Reconnect your LODEON tab to refresh its model list.")
+                    if self.path in ("/models", "/brokers", "/models?removed", "/brokers?removed"):
+                        area, _, result = self.path[1:].partition("?")
+                        note = f"Personal {area[:-1]} removed. Reconnect your LODEON tab to refresh its model list." if result else ""
+                        return page(self, note, area=area)
                     if self.path == "/connection-status":
                         return self._reply(200, {"connected": self.server.grants.connected(), "instance": self.server.models.instance})
                     if self.path in ("/graphs", "/graphs?removed"):
-                        return page(self, "Graph removed from the package." if self.path.endswith("?removed") else "", graphs=True)
+                        return page(self, "Graph removed from the package." if self.path.endswith("?removed") else "", area="graphs")
                     if self.path.startswith(("/graphs/edit/", "/graphs/remove/")):
                         return page(self, status=409) if self.server.folder_warning else graph_page(self)
                     if self.path == "/":

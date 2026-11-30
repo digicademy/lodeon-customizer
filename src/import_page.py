@@ -79,7 +79,7 @@ def review_form(plan, selected, include_runtime):
 def handle_import(handler):
     server = handler.server
     area = handler.path.rsplit("/", 1)[1]
-    back = "/graphs" if area == "graphs" else "/"
+    back = "/" + area
     title = "Import graph" if area == "graphs" else "Import model configuration"
     fields = {}
     if handler.command == "POST":
@@ -138,7 +138,7 @@ def handle_import(handler):
                                 models = plan.apply(identity)
                                 if area == "models" or plan.shared_scope:
                                     server.set_models(models)
-                                return page(handler, f"Imported into {manifest.package_id}.", graphs=area == "graphs")
+                                return page(handler, f"Imported into {manifest.package_id}.", area=area)
                         body = keep + review_form(plan, selected, include_runtime)
     except FormError as error:
         notice, code = str(error), 400
@@ -157,4 +157,5 @@ def handle_import(handler):
                    f'{source_info}</header>{notice_html(notice, code)}'
                    f'<form class="panel profile-editor" method="post">{hidden("revision", revision)}{body}'
                    f'<footer><a href="{back}">Cancel</a></footer></form>')
-        return send_html(handler, layout(content, server=server), code)
+        return send_html(handler, layout(content, server=server, area=area, title=title,
+                                         crumbs=(("Knowledge Graphs" if area == "graphs" else "Models", back),)), code)

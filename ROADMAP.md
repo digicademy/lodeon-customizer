@@ -4,11 +4,12 @@
 
 ## Current work package — deliver the approved Customizer
 
-**The complete interactive mockup was accepted on 29 November 2026. Step 1 is implemented and ready for review. Step 2 starts the visual rollout with the app shell, Home and Files.** Desktop acceptance for the new sequence is open.
+**The complete interactive mockup was accepted on 29 November 2026. Step 1 is accepted. Step 2 is implemented and ready for desktop review. Step 3 covers Models, Brokers and the three import entry points.**
 
 | Area | Position at handover |
 | --- | --- |
 | Interaction and visual design | Final English reference for every view, its controls and its behavior. |
+| Desktop views delivered for review | Shared app shell, Home, Files and interactive GUI library. The sidebar also opens the existing Models, Brokers and Knowledge Graphs editors. |
 | Package foundation | The first three earlier steps were accepted for opening one package, importing into it and resolving inherited resources. Reuse the manifest, inventory, import, file-writing and conflict checks. |
 | Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. The existing screens are the starting point for the approved visual changes. |
 | Connected Editor | Personal model delegation works through the existing link. Remembering that link across sessions, refreshing all relevant catalogs after saves and actually using a locally configured graph in the Editor remain open. |
@@ -61,6 +62,16 @@ For review, open **Knowledge Graphs → Instructions and rules → + New instruc
 In an isolated copy of the RISM package, a graph-specific override replaced inherited wording. The regular Core assembler accepted the destination after importing a routed broker and its six configured workers. Core's prompt renderer applied and skipped the new conditional user message in the expected position, resolved its package-relative Markdown path and included the bound scenario instruction. Reloading the broker returned its original routing Markdown. These were offline package checks.
 
 All 26 desktop checks passed. Both shipped authoring prompts were present in the installed wheel and selected by the native bundler. A separate local Ollama run with `ministral-3:14b` suggested a path. The two generated SPARQL drafts, with and without the author's guidance, each returned the expected row on supplied test RDF. Visual delivery starts in Step 2. Native release acceptance remains in Step 13.
+
+### Step 2 verification — 30 November 2026
+
+**Review on Home (`/`).** Open a package, change its ID or version and choose **Save package details**. Reload, then switch folders. The three tiles count definitions in the selected package and open their respective lists. The path field in the folder dialog shows the absolute destination. The persistent shell shows the instance, Save, Quit, connection status, theme, Help and build information. The same header, navigation, dialogs, fields and tiles are reused across views. View styles compile with the Editor's Tailwind into one shipped stylesheet.
+
+**Review in Files (`/files`).** Filter the inventory by file type or search by purpose. Open a source, follow its editor link, or edit an independent Markdown or SPARQL file and save it. On the file edit screen the header Save writes the file unless the instance URL has been changed. A file revision and its destination identify the open draft. A conflicting disk edit or a package switch preserves the newer file. The inventory and its edit operations exclude private settings, credentials and symbolic links. A real Datastories package check found its 13 SPARQL files and resolved a rule-bound Markdown file to its scenario.
+
+**Review the GUI library (`/gui-library`).** Switch Day/Night, edit the example titles, try help, toggle the filters and drag a model onto the Worker slot or assign it with the keyboard. The examples are local to this page. Its navigation tiles and links use the open package.
+
+All 27 desktop checks passed. A Chromium comparison against the archived design covered Home, the Files category list, file detail and the GUI library in both themes at 1440 × 900. At 390 px all three entry pages fit the viewport. The browser exercised a real manifest edit, a file save from the header and a switch to an empty second package. The existing connection check ran against an isolated local listener. The built wheel contains the compiled desktop assets and authoring prompts. The user’s running desktop was left available on its own port. Native archive and cross-platform release acceptance are due in Step 13.
 
 ## Earlier package-editor work and evidence
 

@@ -127,19 +127,19 @@ class KnowledgeGraphTest(TestCase):
                     local = {"Origin": address}
                     def switch(folder):
                         return client.post("/folder", headers=local, data=dict(current=str(server.data), folder=str(folder), method="load"))
-                    self.assertIn("Offline model", client.get("/").text)
-                    self.assertIn('href="/brokers/edit/overlay"', client.get("/").text)
+                    self.assertIn("Offline model", client.get("/models").text)
+                    self.assertIn('href="/brokers/edit/overlay"', client.get("/brokers").text)
                     graph_page = client.get("/graphs").text
                     self.assertIn("Offline graph", graph_page)
                     self.assertNotIn('action="/folder"', graph_page)
-                    inventory = client.get("/package-files")
+                    inventory = client.get("/files")
                     self.assertEqual(inventory.status_code, 200)
-                    for name in ("test/first", "owned.ttl", "notes.txt", "prompts/guide.md", "prompts · guide",
+                    for name in ("test/first", "owned.ttl", "notes.txt", "prompts/guide.md", "Assistant prompt",
                                  "shared.ttl", "from-another-package", "modelBrokers.overlay"):
                         self.assertIn(name, inventory.text)
                     self.assertNotIn("<code>.env</code>", inventory.text)
                     self.assertNotIn("test-only", inventory.text)
-                    self.assertEqual(client.get("/package-files", headers={"Origin": "https://example.org"}).status_code, 403)
+                    self.assertEqual(client.get("/files", headers={"Origin": "https://example.org"}).status_code, 403)
                     form = dict.fromkeys(FIELDS, "")
                     form.update(values_for("worker", model, None), revision=config_revision(config, config.read_bytes()),
                                 label="Edited model")
@@ -150,12 +150,12 @@ class KnowledgeGraphTest(TestCase):
                     self.assertEqual(client.post("/graphs/save", headers=local, data=graph,
                                                  files={"schemaFile": ("", b"")}).status_code, 303)
                     self.assertEqual(switch(first).status_code, 200)
-                    self.assertIn("Edited model", client.get("/").text)
+                    self.assertIn("Edited model", client.get("/models").text)
                     self.assertIn("Edited graph", client.get("/graphs").text)
                     saved = config.read_bytes()
                     form["revision"] = config_revision(config, saved)
                     self.assertEqual(switch(second).status_code, 200)
-                    self.assertIn("test/second", client.get("/package-files").text)
+                    self.assertIn("test/second", client.get("/files").text)
                     self.assertNotIn("Edited graph", client.get("/graphs").text)
                     self.assertEqual(client.post("/model", headers=local, data=form).status_code, 409)
                     self.assertEqual(yaml.safe_load((second / "config.yml").read_bytes()), {})

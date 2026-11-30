@@ -167,7 +167,7 @@ def render_broker(form, choices, revision):
 <div class="route-chips" data-palette></div></div>
 <p class="sr-only" aria-live="polite" data-routing-status></p>
 {"".join(rows)}</section>
-<footer><button class="ld-button">Save broker</button><a href="/">Back to settings</a></footer></form>'''
+<footer><button class="ld-button">Save broker</button><a href="/brokers">Back to brokers</a></footer></form>'''
 
 
 def _local_path(root, relative, extensions):

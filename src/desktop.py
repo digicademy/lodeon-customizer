@@ -1,6 +1,5 @@
 """Local settings and responses for the desktop app's own loopback origin."""
 
-import json
 import sys
 from base64 import b64encode
 from functools import cache
@@ -16,15 +15,16 @@ import yaml
 from .configuration import (ConfigError, PRIVATE_SETTINGS, config_revision, package_settings, read_manifest,
                             read_model_environment, resource_paths, save_instance, update_settings)
 from . import broker_form, graph_form
+from .workspace_ui import AREAS, CLOSE_ICON, area_icon, build_information, help_button, workspace_dialog, workspace_frame
 from .graph_layout import graph_layout
+from .home_view import home_view
 from .graph_views import graph_editor, graph_list
 from .instance_form import render_instance, save_sampling
 from .folders import open_folder, pick_folder
-from .form_fields import field_help, form_field
+from .form_fields import form_field
 from .model_form import (FIELDS, FormError, PROVIDERS, dependent_brokers, key_revision,
                          remove_profile, render_fields, save_key, save_model, values_for)
 from .profiles import LocalModels
-from .package_inventory import package_inventory
 
 PERSONAL_SECTIONS = {"models": ("modelProfiles", "model"), "brokers": ("modelBrokers", "broker")}
 
@@ -32,12 +32,6 @@ PERSONAL_SECTIONS = {"models": ("modelProfiles", "model"), "brokers": ("modelBro
 @cache
 def template(name):
     return Template(Path(__file__).with_name(name).read_text(encoding="utf-8"))
-
-
-@cache
-def build_information():
-    info_path = Path(__file__).with_name("build-info.json")
-    return json.loads(info_path.read_text(encoding="utf-8")) if info_path.is_file() else {"Build": "Development checkout"}
 
 
 @cache
@@ -67,69 +61,64 @@ def icon(paths):
             f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{paths}"/></svg>')
 
 
-def instance_controls(server, graph=False):
-    private = server.data / PRIVATE_SETTINGS
-    revision = config_revision(private, private.read_bytes())
-    address = server.models.instance
-    connected = server.grants.connected()
-    help_text = field_help("instance", "Instance connection",
-                           "Enter the URL from your LODEON tab, including its deployment path. Save it here, then choose Settings → Customize Workbench in that tab.")
-    value = escape(address, quote=True) if isinstance(address, str) else ""
-    label = "Instance" if graph else "Instance connection"
+def instance_controls(server):
+    available = not server.folder_warning and (server.data / PRIVATE_SETTINGS).is_file()
+    address = server.models.instance if available else ""
+    value = escape(address or "", quote=True)
+    revision = ""
+    if available:
+        private = server.data / PRIVATE_SETTINGS
+        revision = config_revision(private, private.read_bytes())
+    disabled = "" if available else " disabled"
+    explanation = ("Enter the URL from your LODEON tab, including its deployment path. "
+                   "Save it here, then choose Settings → Customize Workbench in that tab.")
     form = (f'<form id="instance-link" class="instance-connection ld-project-switcher" method="post" action="/instance">'
-            f'<div class="instance-label"><label for="field-instance">{label}</label>{help_text}</div>'
+            f'<div class="instance-label"><label for="field-instance">Instance connection</label>'
+            f'{help_button("Instance connection", explanation)}<span id="help-instance" hidden>{explanation}</span></div>'
             f'<input class="instance-url" id="field-instance" name="instance" type="url" aria-describedby="help-instance" '
-            f'value="{value}" placeholder="https://example.org/lodeon/" required>'
+            f'value="{value}" placeholder="https://example.org/lodeon/" required{disabled}>'
             f'<input type="hidden" name="revision" value="{revision}"></form>')
+    connected = available and server.grants.connected()
     status = (f'<span class="ld-assistant-badge" role="status" data-connection-status data-state="{"ready" if connected else "checking"}" '
               f'data-instance="{value}">{"Connected" if connected else "Disconnected"}</span>')
-    return form, status
+    disk = icon("M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z M7 3v6h9V3 M7 21v-8h10v8")
+    power = icon("M12 2v10 M6 5.5a9 9 0 1 0 12 0")
+    actions = (f'<div class="ld-action-group ld-project-actions"><button class="ld-button primary" type="submit" '
+               f'form="instance-link" aria-label="Save instance connection" title="Save instance connection"{disabled}>{disk}Save</button>'
+               f'<button class="ld-button" type="submit" form="quit-customizer" aria-label="Quit Customizer">{power}Quit</button>'
+               f'<form id="quit-customizer" method="post" action="/quit" hidden></form></div>')
+    return form, status, actions
 
 
-def layout(content, *, server=None):
-    connection = ""
-    connection_status = ""
-    action = ""
-    if server is not None:
-        if not server.folder_warning and (server.data / PRIVATE_SETTINGS).is_file():
-            connection, connection_status = instance_controls(server, graph=content.startswith('<div class="kg-shell"'))
-        save = ""
-        if connection:
-            disk = icon("M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z M7 3v6h9V3 M7 21v-8h10v8")
-            save = f'<button class="ld-button" type="submit" form="instance-link" aria-label="Save instance">{disk}Save</button>'
-        power = icon("M12 2v10 M6 5.5a9 9 0 1 0 12 0")
-        action = (f'<div class="ld-action-group ld-project-actions">{save}<form method="post" action="/quit">'
-                  f'<button class="ld-button" type="submit" aria-label="Quit Customizer">{power}Quit</button></form></div>')
-    return template("desktop.html").substitute(content=content, action=action, connection=connection,
-                                               connection_status=connection_status, **shell_assets())
+def layout(content, *, server=None, area=None, title=None, footer="", crumbs=()):
+    connection, status, actions = instance_controls(server) if server is not None else ("", "", "")
+    if area is not None:
+        content = workspace_frame(content, server=server, area=area, title=title or AREAS[area][0], footer=footer, crumbs=crumbs)
+    help_dialog = workspace_dialog("context-help", "About this setting", '<p class="block" data-help-body></p>',
+                                   '<button type="button" class="ld-button" data-dialog-close>Got it</button>')
+    return template("desktop.html").substitute(content=content, action=actions, connection=connection,
+                                               connection_status=status, context_help=help_dialog,
+                                               close_icon=CLOSE_ICON, **shell_assets())
 
 
 def message_page(title, explanation):
     return layout(f'<section class="panel notice-page"><h1>{escape(title)}</h1><p>{escape(explanation)}</p></section>')
 
 
-def model_list(contents):
-    assistant = contents.get("assistant") or {}
-    if not isinstance(assistant, dict):
-        raise ConfigError("invalid_config")
+def model_list(contents, area):
+    assistant = contents.get("assistant", {})
+    section, noun = PERSONAL_SECTIONS[area]
     cards = []
-    for group, (section, _) in PERSONAL_SECTIONS.items():
-        items = assistant.get(section, {})
-        if not isinstance(items, dict):
-            raise ConfigError("invalid_config")
-        for key, item in items.items():
-            if not isinstance(key, str) or not isinstance(item, dict):
-                raise ConfigError("invalid_config")
-            label = escape(str(item.get("label") or key))
-            broker = section == "modelBrokers"
-            kind = "Broker" if broker else PROVIDERS.get(item.get("provider"), "")
-            meta = kind + (" · Default" if assistant.get("defaultModel") == key else "")
-            target = quote(key, safe="")
-            edit = f'<a class="ld-button" href="/{group}/edit/{target}" aria-label="Edit {label}">Edit</a>'
-            remove = f'<a class="ld-button danger" href="/{group}/remove/{target}" aria-label="Remove {label}">Remove</a>'
-            cards.append(f'<div class="model model-entry"><div><div class="model-title">{label}</div>'
-                         f'<small>{escape(meta)}</small></div><div class="actions">{edit}{remove}</div></div>')
-    return "".join(cards) or '<div class="panel-body"><p>No local models or brokers configured.</p></div>'
+    for key, item in assistant.get(section, {}).items():
+        label = escape(str(item.get("label") or key))
+        kind = "Broker" if area == "brokers" else PROVIDERS.get(item.get("provider"), "")
+        meta = kind + (" · Default" if assistant.get("defaultModel") == key else "")
+        target = quote(key, safe="")
+        edit = f'<a class="ld-button" href="/{area}/edit/{target}" aria-label="Edit {label}">Edit</a>'
+        remove = f'<a class="ld-button danger" href="/{area}/remove/{target}" aria-label="Remove {label}">Remove</a>'
+        cards.append(f'<div class="model model-entry"><div><div class="model-title">{label}</div>'
+                     f'<small>{escape(meta)}</small></div><div class="actions">{edit}{remove}</div></div>')
+    return "".join(cards) or f'<div class="panel-body"><p>No local {noun}s configured.</p></div>'
 
 
 def notice_html(message, status):
@@ -148,7 +137,7 @@ def graph_page(handler, *, submitted=None, message="", status=200, key=None):
     graph = (yaml.safe_load(raw) or {}).get("knowledgeGraph", {})
     profiles = graph.get("profiles", {})
     if key and key not in profiles:
-        return page(handler, "This graph no longer exists in the selected package.", 404, graphs=True)
+        return page(handler, "This graph no longer exists in the selected package.", 404, area="graphs")
     title, form = graph_editor(profiles, graph.get("defaultProfile"), key, config_revision(config, raw),
                                removing=url.path.startswith("/graphs/remove/"), submitted=submitted)
     if url.query == "saved" and not message:
@@ -157,8 +146,9 @@ def graph_page(handler, *, submitted=None, message="", status=200, key=None):
                + notice_html(message, status) + form)
     if key and not url.path.startswith("/graphs/remove/"):
         content = graph_layout(key, profiles[key].get("label", key), '<div class="kg-page"><h1>Connection &amp; access</h1>'
-                               + notice_html(message, status) + form + '</div>', "access")
-    return send_editor(handler, content, status)
+                               + notice_html(message, status) + form + '</div>', "access", server=handler.server)
+    framed = key and not url.path.startswith("/graphs/remove/")
+    return send_editor(handler, content, status, area=None if framed else "graphs", title=title)
 
 
 def test_graph_endpoint(handler, fields):
@@ -168,10 +158,10 @@ def test_graph_endpoint(handler, fields):
         config = server.data / "config.yml"
         raw = config.read_bytes()
         if config_revision(config, raw) != fields["revision"]:
-            return page(handler, "The package changed. Reopen the graph before testing.", 409, graphs=True)
+            return page(handler, "The package changed. Reopen the graph before testing.", 409, area="graphs")
         profile = (yaml.safe_load(raw) or {}).get("knowledgeGraph", {}).get("profiles", {}).get(key)
         if not profile:
-            return page(handler, "This graph no longer exists in the selected package.", 404, graphs=True)
+            return page(handler, "This graph no longer exists in the selected package.", 404, area="graphs")
     # A slow endpoint should not block model calls or other desktop requests.
     try:
         graph_form.check_endpoint(profile)
@@ -180,7 +170,7 @@ def test_graph_endpoint(handler, fields):
         message, status = f"Graph saved. {error}", 400
     with server.settings_lock:
         if config != server.data / "config.yml" or config_revision(config, config.read_bytes()) != fields["revision"]:
-            return page(handler, "The package changed during the endpoint test. Reopen the graph.", 409, graphs=True)
+            return page(handler, "The package changed during the endpoint test. Reopen the graph.", 409, area="graphs")
         return graph_page(handler, key=key, message=message, status=status)
 
 
@@ -229,25 +219,27 @@ def model_page(handler, key="", *, message="", status=200, submitted=None):
         revision=revision, original=escape(key, quote=True), key_form=key_form,
         advanced_open="open" if submitted is not None else "", **render_fields(values),
     )
-    return send_editor(handler, content, status)
+    return send_editor(handler, content, status, area="models", title="Edit model" if key else "Add model")
 
 
-def editor_page(handler, title, form, message="", status=200, *, routing=False):
-    content = (f'<a class="back" href="/#models-heading">← Models</a><header class="page-title"><h1>{escape(title)}</h1></header>'
+def editor_page(handler, title, form, message="", status=200, *, area="models", routing=False):
+    content = (f'<a class="back" href="/{area}">← {area.title()}</a><header class="page-title"><h1>{escape(title)}</h1></header>'
                + notice_html(message, status) + form)
-    return send_editor(handler, content, status, routing=routing)
+    return send_editor(handler, content, status, title=title, area=area, routing=routing)
 
 
-def send_editor(handler, content, status, *, routing=False):
-    script, digest = editor_script(routing)
-    html = layout(content + f'<script>{script}</script>', server=handler.server)
+def send_editor(handler, content, status, *, title, area, routing=False):
+    scripts = ("broker-routing.js", "instance-form.js") if routing else ("instance-form.js",)
+    script, digest = script_bundle(*scripts)
+    html = layout(content + f'<script>{script}</script>', server=handler.server, area=area, title=title,
+                  crumbs=(AREAS[area],) if area else ())
     return send_html(handler, html, status, script_hash=digest)
 
 
 @cache
-def editor_script(routing):
-    scripts = ["broker-routing.js", "instance-form.js"] if routing else ["instance-form.js"]
-    script = "\n".join(Path(__file__).with_name(name).read_text(encoding="utf-8") for name in scripts)
+def script_bundle(*filenames):
+    """Return shipped view scripts and their matching content-security-policy hash."""
+    script = "\n".join(Path(__file__).with_name(name).read_text(encoding="utf-8") for name in filenames)
     return script, b64encode(sha256(script.encode()).digest()).decode("ascii")
 
 
@@ -283,7 +275,7 @@ def broker_page(handler, key="", *, message="", status=200, submitted=None):
         except (ValueError, OSError) as error:
             message = str(error) if isinstance(error, FormError) else "Check the local routing prompt files."
             status = 400
-    return editor_page(handler, "Edit broker" if key else "Add broker", form, message, status, routing=True)
+    return editor_page(handler, "Edit broker" if key else "Add broker", form, message, status, area="brokers", routing=True)
 
 
 def instance_page(handler, key, message="", status=200):
@@ -306,21 +298,21 @@ def removal_page(handler, group, key):
     revision = config_revision(config, raw)
     item = assistant.get(section, {}).get(key)
     if item is None:
-        return page(handler, f"This personal {noun} no longer exists.", 404)
+        return page(handler, f"This personal {noun} no longer exists.", 404, area=group)
     label = item.get("label") or key
     dependencies = dependent_brokers(assistant, key) if group == "models" else []
     if dependencies:
         links = "".join(f'<li><a href="/brokers/edit/{quote(name, safe="")}">{escape(broker.get("label") or name)}</a></li>'
                         for name, broker in assistant["modelBrokers"].items() if name in dependencies)
-        content = f'<div class="panel profile-editor"><p>Remove this model from the following brokers first.</p><ul>{links}</ul><a class="ld-button" href="/">Back to models</a></div>'
+        content = f'<div class="panel profile-editor"><p>Remove this model from the following brokers first.</p><ul>{links}</ul><a class="ld-button" href="/models">Back to models</a></div>'
     else:
         default = " This also clears your personal default." if assistant.get("defaultModel") == key else ""
         files = "Routing prompt files stay in this folder." if group == "brokers" else "Provider keys stay in the local keys file."
         content = f'''<form method="post" action="/{group}/remove" class="panel profile-editor">
 <p>Remove <strong>{escape(label)}</strong> ({escape(key)}) from your personal configuration?{default} {files}</p>
 <input type="hidden" name="revision" value="{revision}"><input type="hidden" name="profile" value="{escape(key, quote=True)}">
-<footer><button class="ld-button danger">Remove {noun}</button><a class="ld-button" href="/">Cancel</a></footer></form>'''
-    return editor_page(handler, f"Remove {noun}", content)
+<footer><button class="ld-button danger">Remove {noun}</button><a class="ld-button" href="/{group}">Cancel</a></footer></form>'''
+    return editor_page(handler, f"Remove {noun}", content, area=group)
 
 
 def model_get(handler):
@@ -363,106 +355,46 @@ def send_html(handler, html, status=200, *, script_hash=None):
     handler.wfile.write(body)
 
 
-def files_page(handler):
-    with handler.server.settings_lock:
-        if handler.server.folder_warning:
-            return page(handler, status=409)
-        root = handler.server.data
+def catalog_view(server, contents, area):
+    if area == "graphs":
+        return template("graphs.html").substitute(graphs=graph_list(contents), graph_icon=area_icon("graphs"))
+    _, noun = PERSONAL_SECTIONS[area]
+    instance_section = ""
+    if area == "models":
+        installed = server.grants.visible_models()
+        remote = "".join(
+            f'<div class="model model-entry"><div><div class="model-title">{escape(item["label"])}'
+            + ('<span class="ld-assistant-model-information-selected">Customized</span>'
+               if server.models.instance_settings.get(key) else "")
+            + f'</div><small>Instance · {escape(PROVIDERS[item["provider"]])}</small></div>'
+            f'<a class="ld-button" href="/instance-models/edit/{quote(key, safe="")}" '
+            f'aria-label="Edit settings for {escape(item["label"], quote=True)}">Edit settings</a></div>'
+            for key, item in sorted(installed.items(), key=lambda pair: pair[1]["label"].casefold())
+        )
+        instance_section = template("models.html").substitute(
+            heading="Instance models", actions='<a class="ld-button" href="/models">Refresh list</a>',
+            entries=remote or '<p class="panel-body">Connect your LODEON tab, then refresh this list to see its available models.</p>')
+    actions = (f'<a class="ld-button" href="/{area}/new">Add {noun}</a>'
+               '<a class="ld-button" href="/import/models">Import model configuration…</a>')
+    personal = template("models.html").substitute(heading="Model brokers" if area == "brokers" else "Personal models",
+                                                 actions=actions, entries=model_list(contents, area))
+    return f'<section class="model-sections"><h1>{area.title()}</h1>{personal}{instance_section}</section>'
+
+
+def page(handler, message="", status=200, *, area="home", submitted=None):
+    server = handler.server
+    if server.folder_warning:
+        area, status = "home", 409
     try:
-        files, references, issues = package_inventory(root)
-        package = read_manifest(root / "lodeon.package.yml")
+        contents = {} if server.folder_warning else package_settings(server.data / "config.yml")
+        if area != "home":
+            content = notice_html(message, status) + catalog_view(server, contents, area)
+            title = "Knowledge Graphs" if area == "graphs" else area.title()
+            return send_html(handler, layout(content, server=server, area=area, title=title), status)
+        content, footer, status = home_view(server, contents, message, submitted=submitted, status=status)
     except (OSError, ValueError, AttributeError, TypeError, yaml.YAMLError):
-        with handler.server.settings_lock:
-            return page(handler, "Cannot read the package inventory. Check the selected folder and reload it.", 400)
-
-    def group(label, items, *, opened=False):
-        if not items:
-            return ""
-        rows = "".join(f'<li class="model">{row}</li>' for row in items)
-        return (f'<details class="panel profile-editor disclosure"{" open" if opened else ""}>'
-                f'<summary>{escape(label)} ({len(items)})</summary><ul>{rows}</ul></details>')
-
-    def reference(name):
-        owners = escape(", ".join(sorted(references[name])))
-        return f'<code>{escape(name)}</code> · {owners}'
-
-    content = (f'<a class="back" href="/">← Local package</a><header class="page-title">'
-               f'<h1>Package files</h1><p>{escape(package.package_id)} · {escape(package.version)}</p>'
-               f'<p><code>{escape(str(root))}</code></p></header>'
-               + group("Dependencies", [escape(issue) for issue in issues], opened=True)
-               + group("Referenced files absent from this folder", [reference(name) for name in sorted(references.keys() - files)], opened=True)
-               + group("Registered files", [reference(name) for name in sorted(files & references.keys())], opened=True)
-               + group("Additional files", [f'<code>{escape(name)}</code>' for name in sorted(files - references.keys())]))
-    with handler.server.settings_lock:
-        if root != handler.server.data:
-            return page(handler, "The active package changed. Open its file list again.", 409)
-        return send_html(handler, layout(content, server=handler.server))
-
-
-def page(handler, message="", status=200, *, graphs=False):
-    config = handler.server.data / "config.yml"
-    try:
-        contents = package_settings(config)
-        entries = graph_list(contents) if graphs else model_list(contents)
-    except (OSError, ValueError, AttributeError, TypeError, yaml.YAMLError):
-        contents = {}
-        entries = ""
-        message, status = "Check the structure of the local config.yml file.", 400
-    notice = notice_html(message or handler.server.folder_warning, 409 if handler.server.folder_warning else status)
-    installed = handler.server.grants.visible_models()
-    remote = "".join(
-        f'<div class="model model-entry"><div><div class="model-title">{escape(item["label"])}'
-        + ('<span class="ld-assistant-model-information-selected">Customized</span>'
-           if handler.server.models.instance_settings.get(key) else "")
-        + '</div>'
-        f'<small>Instance · {escape(PROVIDERS[item["provider"]])}</small></div>'
-        f'<a class="ld-button" href="/instance-models/edit/{quote(key, safe="")}" aria-label="Edit settings for {escape(item["label"], quote=True)}">Edit settings</a></div>'
-        for key, item in sorted(installed.items(), key=lambda pair: pair[1]["label"].casefold())
-    )
-    folder_form = template("folder.html").substitute(
-        folder_field=form_field("folder", "Package folder", "Choose a package folder or enter its absolute path. An empty folder starts a new package.",
-                                value=str(config.parent) if not handler.server.folder_warning else ""),
-        current=escape(str(config.parent), quote=True),
-        folder_action="Use folder" if handler.server.folder_warning else "Reload configuration")
-    if handler.server.folder_warning:
-        content = ('<header class="page-title"><h1>LODEON Customizer</h1></header>' + notice +
-                   '<section class="panel"><div class="panel-head"><h2>Local package</h2></div>' + folder_form + '</section>')
-        return send_html(handler, layout(content, server=handler.server), status)
-    manifest = config.parent / "lodeon.package.yml"
-    try:
-        package = read_manifest(manifest)
-        metadata = (form_field("packageId", "Package ID", "Unique ID in the instance package registry.", value=package.package_id, attrs="required")
-                    + form_field("version", "Version", "Version recorded in the package manifest.", value=package.version, attrs="required"))
-        manifest_form = (f'<form class="panel-body package-metadata" method="post" action="/package">{metadata}'
-                         f'<input type="hidden" name="revision" value="{config_revision(manifest, manifest.read_bytes())}">'
-                         '<button class="ld-button">Save package</button></form>')
-        assistant = contents.get("assistant", {})
-        graph_count = len(contents.get("knowledgeGraph", {}).get("profiles", {}))
-        totals = ((len(assistant.get("modelProfiles", {})), "model"),
-                  (len(assistant.get("modelBrokers", {})), "broker"), (graph_count, "graph"))
-        counts = " · ".join(f'{n} {name}{"" if n == 1 else "s"}' for n, name in totals)
-        package_summary = (f'<div class="panel-body"><strong>{escape(package.package_id)}</strong> · {escape(package.version)}'
-                           f'<p>{counts}</p><a class="ld-button" href="/package-files">Package files</a></div>')
-        if graphs:
-            folder_form = (f'<div class="panel-body"><code>{escape(str(config.parent))}</code>'
-                           '<p><a href="/">Manage package folder</a></p></div>')
-            manifest_form = ""
-    except (OSError, ConfigError):
-        package_summary = ""
-        manifest_form = notice_html("Check lodeon.package.yml and reload the configuration.", 400)
-    if graphs:
-        work_area = template("graphs.html").substitute(graphs=entries, graph_icon=icon("M3 5h5v5H3z M16 3h5v5h-5z M13 16h5v5h-5z M8 7l8-2 M6 10l8 7"))
-    else:
-        work_area = template("models.html").substitute(
-            models_icon=icon("m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5"),
-            models=entries, instance_models=remote or '<p class="panel-body">Connect your LODEON tab, then refresh this list to see its available models.</p>')
-    content = template("settings.html").substitute(work_area=work_area, models_current='' if graphs else 'aria-current="page"',
-        graphs_current='aria-current="page"' if graphs else '',
-        folder_icon=icon("M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"),
-        notice=notice, package_summary=package_summary,
-        folder_form=folder_form, manifest_form=manifest_form,
-    )
-    send_html(handler, layout(content, server=handler.server), status)
+        content, footer, status = home_view(server, {}, "Check the structure of the local config.yml file.", status=400)
+    return send_html(handler, layout(content, server=server, area="home", title="Home", footer=footer), status)
 
 
 def local_action(handler):
@@ -482,13 +414,13 @@ def local_action(handler):
         try:
             fields, uploads = graph_form.read_form(handler)
         except FormError as error:
-            return page(handler, str(error), 400, graphs=True)
+            return page(handler, str(error), 400, area="graphs")
         with server.settings_lock:
             try:
                 key = graph_form.save_graph(server.data / "config.yml", fields, uploads)
             except ConfigError as error:
                 if str(error) == "config_changed":
-                    return page(handler, "The package changed. Reopen the graph before saving.", 409, graphs=True)
+                    return page(handler, "The package changed. Reopen the graph before saving.", 409, area="graphs")
                 return graph_page(handler, key=fields["original"], submitted=fields, status=400, message="Check the graph settings in this package.")
             except (FormError, OSError) as error:
                 message = str(error) if isinstance(error, FormError) else "Could not read or write the selected package files."
@@ -542,9 +474,9 @@ def local_action(handler):
         try:
             fields["folder"] = pick_folder()
         except (OSError, ConfigError):
-            return page(handler, "Enter the absolute folder path below.", 400)
+            return page(handler, "Choose folder… and enter the absolute path to your package.", 400)
         if not fields["folder"]:
-            return page(handler)
+            return handler._reply(204)
     with server.settings_lock:
         config = server.data / "config.yml"
         private = server.data / PRIVATE_SETTINGS
@@ -576,7 +508,7 @@ def local_action(handler):
                 group = handler.path.split("/")[1]
                 section, noun = PERSONAL_SECTIONS[group]
                 server.set_models(remove_profile(config, section, fields["profile"], fields["revision"], check))
-                location = f"/?removed={noun}"
+                location = f"/{group}?removed"
             elif handler.path == "/instance-model":
                 key = fields["profile"]
                 if key not in server.grants.visible_models():
@@ -609,14 +541,18 @@ def local_action(handler):
         except (ValueError, OSError) as error:
             if handler.path.startswith("/graphs/"):
                 if str(error) == "config_changed":
-                    return page(handler, "The package changed. Reopen the graph before continuing.", 409, graphs=True)
-                return page(handler, str(error) if isinstance(error, FormError) else "Check the graph settings.", 400, graphs=True)
+                    return page(handler, "The package changed. Reopen the graph before continuing.", 409, area="graphs")
+                return page(handler, str(error) if isinstance(error, FormError) else "Check the graph settings.", 400, area="graphs")
+            if handler.path == "/package":
+                if str(error) == "config_changed":
+                    return page(handler, "The package changed on disk. Review its current details before saving again.", 409)
+                return page(handler, "Check the package ID and version before saving.", 400, submitted=fields)
+            if handler.path == "/folder":
+                if str(error) == "config_changed":
+                    return page(handler, "The open package changed. Choose the folder again.", 409)
+                return page(handler, "Choose an accessible folder containing a LODEON package, or an empty folder to start a new one.", 400)
             if isinstance(error, ConfigError) and str(error) == "config_changed":
                 return page(handler, "The configuration changed. Reopen the model or instance settings before saving again.", 409)
-            if handler.path == "/folder":
-                message = ("Enter the absolute folder path below." if str(error) == "folder_picker_unavailable"
-                           else "Choose an accessible folder containing valid Customizer settings, or a folder for new settings.")
-                return page(handler, message, 400)
             if isinstance(error, ConfigError) and str(error) == "invalid_instance":
                 return page(handler, "Enter an HTTPS instance URL, or use HTTP on localhost, "
                             "127.0.0.1 or [::1]. Include the deployment path and omit credentials, "

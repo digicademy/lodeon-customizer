@@ -1,0 +1,177 @@
+/* Desktop roles extend the editor theme for the package workspace. */
+:root {
+  --ui-accent-text: var(--lodeon-accent);
+  --ui-control-edge: color-mix(in srgb, var(--lodeon-stone) 90%, var(--lodeon-cloud));
+  --ui-heading-surface: var(--lodeon-cloud);
+  --ui-box-body: var(--lodeon-panel);
+  --ui-setting-box-spacing: 2.5rem;
+  --lodeon-border: color-mix(in srgb, var(--lodeon-stone) 65%, var(--lodeon-cloud));
+  --lodeon-muted: color-mix(in srgb, var(--lodeon-stone) 86%, var(--lodeon-ink));
+  --lodeon-focus: var(--lodeon-coral);
+}
+html[data-theme=night] {
+  --ui-control-edge: var(--lodeon-muted);
+  --ui-heading-surface: var(--lodeon-surface);
+  --ui-box-body: var(--lodeon-surface);
+  --lodeon-border: color-mix(in srgb, var(--lodeon-graphite) 70%, var(--lodeon-cloud));
+  --lodeon-muted: #a7a7a7;
+  --lodeon-focus: var(--lodeon-coral);
+}
+
+.kg-shell .kg-rail { display: flex; flex-direction: column; }
+.kg-shell .kg-rail [aria-current=page] { background: var(--lodeon-surface); color: var(--ui-accent-text); }
+.kg-rail h2 { font-size: 1.15rem; }
+.workspace-icon { width: 1.05rem; height: 1.05rem; flex: none; }
+.kg-crumb { gap: .55rem; flex-wrap: wrap; }
+.kg-crumb a:hover { text-decoration: underline; }
+.rail-build {
+  margin: auto .85rem 0;
+  padding: 1rem 0;
+  color: var(--lodeon-muted);
+  border-top: 1px solid var(--lodeon-border);
+  font-size: .76rem;
+  line-height: 1.6;
+}
+.rail-build strong, .rail-build span { display: block; }
+.rail-build strong { color: var(--lodeon-text); font-weight: 600; }
+.rail-build code { font-size: inherit; }
+.kg-rail .rail-build .rail-library-link {
+  display: inline-flex; align-items: center; gap: .4rem; width: fit-content;
+  margin-bottom: .45rem; color: var(--lodeon-text); font-size: .82rem; font-weight: 600; text-decoration: none;
+}
+.kg-rail .rail-build .rail-library-link:is(:hover, [aria-current="page"]) {
+  text-decoration: underline; text-underline-offset: .2em; color: var(--ui-accent-text);
+}
+.kg-page { width: 100%; max-width: 96rem; }
+.kg-page .kg-lead { margin: 8px 0 24px; max-width: 78ch; }
+.kg-page h2, .dialog-content h2 { font-size: 1.12rem; }
+.kg-footer small { font-size: .8rem; }
+.heading, .between, .tools, .titleline {
+  display: flex; align-items: center; gap: .65rem; flex-wrap: wrap;
+}
+.between, .heading { justify-content: space-between; }
+.titleline { gap: .6rem; }
+.tools + .tools { margin-top: .7rem; }
+.kg-page .heading :is(h2,h3) { margin: 0; }
+.editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1rem; }
+.fieldline { display: block; margin: .75rem 0; min-width: 0; }
+.fieldline .fl { display: flex; align-items: center; gap: .45rem; margin-bottom: .4rem; font-size: .86rem; font-weight: 650; }
+.fieldline :is(textarea,input,select) { width: 100%; }
+.fieldline textarea { resize: vertical; }
+.block { margin: 1.25rem 0; }
+.small { color: var(--lodeon-muted); font-size: .88rem; }
+.smallcode, code { font-size: .82rem; }
+
+#workspace .ui-section-heading {
+  border-inline-start: 3px solid var(--lodeon-coral);
+  background: var(--ui-heading-surface);
+}
+#workspace :has(> .ui-section-heading) { margin-block-end: var(--ui-setting-box-spacing); }
+.setting-box { min-width: 0; margin-top: 1rem; border: 1px solid var(--lodeon-border); background: var(--lodeon-panel); }
+.setting-box > header { display: flex; align-items: center; gap: .6rem; padding: .64rem 1rem; border-bottom: 1px solid var(--lodeon-border); }
+.setting-box > header h2 { margin: 0; }
+.ui-tile {
+  border: 1px solid var(--lodeon-border); background: var(--lodeon-panel);
+  color: var(--lodeon-text); cursor: pointer; text-decoration: none;
+}
+.ui-tile:is(:hover, :focus-visible) { border-color: var(--lodeon-accent); background: var(--lodeon-surface); }
+.ui-tile[aria-pressed="true"] { border-color: var(--lodeon-muted); background: var(--lodeon-surface); }
+.ui-list-row { color: var(--lodeon-text); background: var(--lodeon-panel); }
+.ui-list-row:is(:hover, :focus-visible) { background: var(--lodeon-surface); }
+.ui-list-row:is(:hover, :focus-visible) :is(b, strong) { text-decoration: underline; text-underline-offset: .18em; }
+.chip {
+  display: inline-flex; align-items: center; padding: .12rem .45rem; border: 1px solid var(--lodeon-border);
+  background: transparent; color: var(--lodeon-text); font-size: .73rem; font-weight: 600;
+}
+.chip.ui-filter { gap: .3rem; padding: .3rem .6rem; cursor: pointer; }
+.ui-filter:not(:disabled):hover { border-color: var(--lodeon-accent); }
+.chip.ui-filter[aria-pressed="true"] { border-color: var(--lodeon-muted); }
+.ui-filter[aria-pressed="true"]::before { content: "✓" / ""; }
+.ui-segment {
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem; padding: .35rem .72rem;
+  border: 1px solid var(--lodeon-border); font-size: .86rem; font-weight: 550; line-height: 1.4;
+  color: var(--lodeon-text); background: transparent;
+}
+.ui-segment + .ui-segment { margin-inline-start: -1px; }
+.ui-segment:is([aria-pressed="true"],[aria-selected="true"]) { color: var(--ui-accent-text); font-weight: 650; }
+.ui-segment:not(:disabled):hover { color: var(--ui-accent-text); }
+:is(.kg-shell, .workspace-dialog) .ui-segment[aria-pressed="true"] { position: relative; border-color: var(--ui-accent-text); }
+.ui-drop { border: 1px dashed var(--lodeon-muted); background: var(--ui-box-body); }
+.ui-drop.occupied, .ui-drop:has(> .placed-list) { border: 1px solid var(--lodeon-border); background: var(--lodeon-panel); }
+.ui-drop:is(.over, .drag-over) { border-color: var(--lodeon-accent); outline: 2px solid var(--lodeon-accent); outline-offset: -2px; }
+
+.info {
+  display: inline-grid; place-items: center; flex: none; width: 1.1rem; height: 1.1rem; padding: 0;
+  border: 1px solid var(--lodeon-muted); border-radius: 50%; color: var(--lodeon-muted);
+  background: var(--lodeon-control); font: 600 .72rem/1 Georgia, serif; vertical-align: middle;
+}
+.info:hover { color: var(--ui-accent-text); border-color: var(--lodeon-accent); }
+.workspace-dialog {
+  padding: 0; border: 1px solid var(--lodeon-border); margin: auto; width: min(44rem,95vw);
+  color: var(--lodeon-text); background: var(--lodeon-panel); max-height: 88dvh; overflow-y: auto;
+}
+.workspace-dialog:not([open]) { display: none; }
+.workspace-dialog::backdrop { background: color-mix(in srgb, var(--lodeon-ink) 45%, transparent); }
+.dialog-content { padding: 1.35rem 1.55rem; }
+.dialog-content h2 { font-weight: 700; }
+.dialog-content p { line-height: 1.55; }
+.dialog-content .ld-button { min-height: 2.25rem; padding: .35rem .9rem; }
+.dialog-content :is(input:not([type=checkbox]),select,textarea) {
+  display: block; padding: .5rem; border: 1px solid var(--lodeon-border); background: var(--lodeon-control); color: var(--lodeon-text);
+}
+.dialog-help-note {
+  margin-block: .6rem; padding: .65rem .85rem; border: 1px solid var(--lodeon-border); background: var(--ui-box-body);
+  color: var(--lodeon-text); font-size: .88rem;
+}
+.dialog-footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+.ui-close-mark, [data-help-close] svg { display: block; width: 12px; height: 12px; flex: 0 0 12px; pointer-events: none; }
+:is(#workspace, dialog) :is(.ui-close-control, [data-help-close]) {
+  display: inline-grid; place-items: center; align-self: center; box-sizing: border-box;
+  width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0;
+  border: 1px solid var(--ui-control-edge); color: var(--lodeon-text); background: transparent;
+}
+dialog:is(.workspace-dialog, #customizer-help) :is(.ui-close-control, [data-help-close]) { width: 28px; height: 28px; }
+dialog:is(.workspace-dialog, #customizer-help) :is(.ui-close-control, [data-help-close]):is(:hover, :focus) {
+  border-color: var(--ui-control-edge); color: var(--lodeon-text); background: var(--lodeon-surface); box-shadow: none;
+}
+dialog:is(.workspace-dialog, #customizer-help) :is(.ui-close-control, [data-help-close]):focus-visible {
+  outline: 2px solid var(--lodeon-muted); outline-offset: 2px;
+}
+:is(.kg-shell,.workspace-dialog) :is(.ld-button,.ld-icon-button,.ui-segment,.ui-filter),
+.customizer-topbar :is(.ld-button,.ld-icon-button,.instance-connection input),
+:is(.kg-page,.dialog-content) :is(.fieldline,.field) :is(input,select,textarea) { border-color: var(--ui-control-edge); }
+:is(#workspace, .workspace-dialog, .customizer-topbar) :is(.kg-primary,.ld-button.primary) {
+  color: var(--lodeon-white); background: var(--lodeon-coral); border-color: var(--lodeon-coral);
+}
+:is(#workspace, .workspace-dialog, .customizer-topbar) :is(.kg-primary,.ld-button.primary):not(:disabled):hover {
+  color: var(--lodeon-coral); background: var(--lodeon-control); border-color: var(--lodeon-coral);
+}
+:is(#workspace,.workspace-dialog,.customizer-topbar) :is(.kg-primary,.ld-button.primary):disabled {
+  opacity: 1; color: var(--lodeon-muted); background: var(--lodeon-surface); border-color: var(--lodeon-border);
+}
+.kg-shell .ld-button:not(:disabled):hover, .dialog-content .ld-button:not(:disabled):hover { border-color: var(--lodeon-accent); }
+.ld-button:not(:disabled):hover, .ld-icon-button:not(:disabled):hover { color: var(--ui-accent-text); }
+.customizer-topbar .ld-assistant-badge, .lib-status-line .ld-assistant-badge { background: transparent; }
+.kg-shell .kg-page :where(input:not([type=checkbox]),select,textarea) { background: var(--lodeon-control); }
+.kg-shell .kg-page input[type=checkbox], .dialog-content input[type=checkbox] { accent-color: var(--lodeon-accent); }
+:is(.kg-shell,.ld-topbar,dialog) :is(button,a,summary,input,select,textarea,[tabindex]):focus-visible {
+  outline: 2px solid var(--lodeon-focus); outline-offset: 2px;
+}
+:is(.kg-shell,dialog) :is(input,textarea)::placeholder { color: var(--lodeon-muted); opacity: 1; }
+
+@media (min-width: 48rem) {
+  .kg-shell .kg-rail { top: 4.125rem; }
+}
+@media (max-width: 48rem) {
+  .kg-body { display: block; }
+  .kg-rail { position: static; min-height: auto; }
+  .kg-rail nav { display: flex; flex-wrap: wrap; }
+  .kg-rail nav a { min-height: 2rem; }
+  .rail-build { display: flex; flex-wrap: wrap; gap: .55rem; align-items: baseline; margin: .45rem .35rem 0; padding: .45rem 0 0; }
+  .kg-rail .rail-build .rail-library-link { margin: 0 .3rem 0 0; }
+  .editor-grid { grid-template-columns: 1fr; }
+  .kg-crumb { padding: .3rem .8rem; }
+  .kg-page { padding: 1.1rem; }
+  .kg-page .kg-lead { margin-bottom: 1rem; }
+  .kg-footer { position: static; }
+}

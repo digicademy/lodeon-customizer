@@ -59,7 +59,8 @@ class TransportTest(unittest.TestCase):
         status, html = save(address)
         self.assertEqual(status, 200)
         self.assertIn("Instance saved.", html)
-        self.assertIn('href="/models/new"', html)
+        self.assertIn('href="/models"', html)
+        self.assertIn('href="/models/new"', request("GET", "/models")[1])
         for route in ("/model", "/model-key", "/models/remove", "/brokers/remove"):
             self.assertEqual(request("POST", route, origin=origin, form={"secret": "fixture"})[0], 403)
         self.assertEqual(yaml.safe_load(private.read_bytes())["instance"], address)
@@ -92,14 +93,14 @@ class TransportTest(unittest.TestCase):
         def share(grant):
             return request("POST", "/v1/instance-models", origin=origin, payload=shared, token=grant)
         self.assertEqual(share(token), (200, "{}"))
-        self.assertIn("Hosted model", request("GET", "/")[1])
-        self.assertNotIn(">Customized<", request("GET", "/")[1])
+        self.assertIn("Hosted model", request("GET", "/models")[1])
+        self.assertNotIn(">Customized<", request("GET", "/models")[1])
         revision = lambda: config_revision(config, config.read_bytes())
         form = {"profile": "worker", "temperature": "0", "topP": "", "revision": config_revision(private, private.read_bytes())}
         self.assertEqual(request("POST", "/instance-model", origin=origin, form=form)[0], 403)
         self.assertEqual(request("POST", "/instance-model", origin=local, form=form)[0], 303)
         self.assertEqual(json.loads(share(token)[1]), {"worker": {"temperature": 0}})
-        self.assertIn(">Customized<", request("GET", "/")[1])
+        self.assertIn(">Customized<", request("GET", "/models")[1])
         edit = request("GET", "/instance-models/edit/worker")[1]
         self.assertIn('name="reset" value="1"', edit)
         reset = {**form, "reset": "1", "temperature": "invalid"}
@@ -107,7 +108,7 @@ class TransportTest(unittest.TestCase):
         reset["revision"] = config_revision(private, private.read_bytes())
         self.assertEqual(request("POST", "/instance-model", origin=local, form=reset)[0], 303)
         self.assertEqual(share(token), (200, "{}"))
-        self.assertNotIn(">Customized<", request("GET", "/")[1])
+        self.assertNotIn(">Customized<", request("GET", "/models")[1])
         self.assertNotIn("instanceModelSettings", yaml.safe_load(private.read_bytes()))
         form["revision"] = config_revision(private, private.read_bytes())
         self.assertEqual(request("POST", "/instance-model", origin=local, form=form)[0], 303)
@@ -149,7 +150,11 @@ class TransportTest(unittest.TestCase):
         server.folder_preference = data / "preference"
         def switch(folder):
             return request("POST", "/folder", origin=local, form={"method": "load", "folder": str(folder), "current": str(server.data)})
-        self.assertEqual(switch(other)[0], 200)
+        browse = {"method": "browse", "folder": "", "current": str(server.data)}
+        with patch("lodeon_customizer.desktop.pick_folder", side_effect=["", str(other)]):
+            self.assertEqual(request("POST", "/folder", origin=local, form=browse), (204, ""))
+            self.assertEqual(server.data, data)
+            self.assertEqual(request("POST", "/folder", origin=local, form=browse)[0], 200)
         self.assertFalse(server.models.brokers)
         self.assertEqual(server.folder_preference.read_text(), str(other.resolve()))
         self.assertEqual(request("POST", "/broker", origin=local, form=broker)[0], 409)

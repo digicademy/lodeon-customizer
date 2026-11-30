@@ -1,6 +1,6 @@
 import { bindThemeToggle, initializeTheme, renderThemeToggleButton } from "./ui/theme";
 
-import { BookOpen, Check, CircleHelp, File, LayoutGrid, Lightbulb, Link, ListTree, Search, X } from "lucide";
+import { BookOpen, Check, CircleHelp, File, LayoutGrid, Lightbulb, Link, ListTree, Search } from "lucide";
 import { renderIcon } from "./ui/icons";
 
 const theme = initializeTheme();
@@ -19,10 +19,81 @@ document.addEventListener("DOMContentLoaded", () => {
   const help = document.querySelector<HTMLDialogElement>("#customizer-help")!;
   const helpButton = document.querySelector<HTMLButtonElement>("[data-help]")!;
   helpButton.innerHTML = renderIcon(CircleHelp);
-  help.querySelector("[data-help-close]")!.innerHTML = renderIcon(X);
   helpButton.addEventListener("click", () => help.showModal());
   help.addEventListener("close", () => helpButton.focus());
   help.addEventListener("click", event => { if (event.target === help) help.close(); });
+
+  const contextHelp = document.querySelector<HTMLDialogElement>("#context-help")!;
+  document.addEventListener("click", event => {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>("button");
+    if (!button) return;
+    if (button.hasAttribute("data-dialog-close")) {
+      button.closest("dialog")?.close();
+    } else if (button.dataset.dialogOpen) {
+      const dialog = document.getElementById(button.dataset.dialogOpen);
+      if (dialog instanceof HTMLDialogElement) dialog.showModal();
+    } else if (button.dataset.helpText) {
+      const owner = button.closest("dialog");
+      if (owner) {
+        const previous = owner.querySelector<HTMLElement>('[data-help-text][aria-expanded="true"]');
+        previous?.setAttribute("aria-expanded", "false");
+        owner.querySelector(".dialog-help-note")?.remove();
+        if (previous !== button) {
+          const note = document.createElement("p");
+          note.className = "dialog-help-note";
+          note.setAttribute("role", "status");
+          note.textContent = button.dataset.helpText;
+          (button.closest(".fieldline, .field") || button.parentElement)?.after(note);
+          button.setAttribute("aria-expanded", "true");
+        }
+      } else {
+        contextHelp.querySelector("h2")!.textContent = button.dataset.helpLabel || "About this setting";
+        contextHelp.querySelector("[data-help-body]")!.textContent = button.dataset.helpText;
+        contextHelp.showModal();
+      }
+    }
+  });
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>(".workspace-dialog")) {
+    dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+    const tips = dialog.querySelectorAll<HTMLElement>("[data-help-text]");
+    for (const tip of tips) {
+      tip.removeAttribute("aria-haspopup");
+      tip.setAttribute("aria-expanded", "false");
+    }
+    dialog.addEventListener("close", () => {
+      dialog.querySelector(".dialog-help-note")?.remove();
+      for (const tip of tips) tip.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  for (const form of document.querySelectorAll<HTMLFormElement>("form[data-workspace-save]")) {
+    const values = () => JSON.stringify(Array.from(new FormData(form).entries()));
+    const saved = values();
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    const check = () => {
+      if (values() === saved) window.removeEventListener("beforeunload", warn);
+      else window.addEventListener("beforeunload", warn);
+    };
+    form.addEventListener("input", check);
+    form.addEventListener("change", check);
+    form.addEventListener("submit", () => window.removeEventListener("beforeunload", warn));
+
+    const label = form.dataset.workspaceSave;
+    const save = document.querySelector<HTMLButtonElement>('button[form="instance-link"]');
+    const address = document.querySelector<HTMLInputElement>("#field-instance");
+    if (label && form.id && save && address) {
+      const instanceLabel = save.title;
+      const update = () => {
+        const instanceChanged = address.value !== address.defaultValue;
+        save.setAttribute("form", instanceChanged ? "instance-link" : form.id);
+        save.title = instanceChanged ? instanceLabel : label;
+        save.setAttribute("aria-label", save.title);
+      };
+      update();
+      address.addEventListener("input", update);
+    }
+  }
 
   const favicon = document.querySelector<HTMLLinkElement>("link[rel=icon]");
   if (favicon) {
@@ -53,39 +124,28 @@ document.addEventListener("DOMContentLoaded", () => {
       window.addEventListener("hashchange", selectSection);
     }
   }
-  const instance = shell && document.querySelector<HTMLInputElement>(".instance-url");
-  instance?.addEventListener("input", () => instance.form?.toggleAttribute("data-edited", instance.value !== instance.defaultValue));
-
-  const folder = document.querySelector<HTMLInputElement>("#field-folder");
-  const folderAction = document.querySelector<HTMLButtonElement>("[data-folder-action]");
-  if (folder && folderAction) {
-    const current = folder.form?.querySelector<HTMLInputElement>('[name="current"]')?.value;
-    folder.addEventListener("input", () => {
-      folderAction.textContent = folder.value === current ? "Reload configuration" : "Use folder";
-    });
-  }
-
-  const status = document.querySelector<HTMLElement>("[data-connection-status]");
-  if (!status) return;
+  const statuses = document.querySelectorAll<HTMLElement>("[data-connection-status]");
+  if (!statuses.length) return;
   let pending = false;
   async function refresh() {
-    if (!status || document.hidden || pending) return;
+    if (document.hidden || pending) return;
     pending = true;
-    let connected = false;
-    let label = "Disconnected";
+    let current: { connected: boolean, instance: string } | undefined;
     try {
       const reply = await fetch("/connection-status", { mode: "same-origin", cache: "no-store" });
       if (!reply.ok) throw Error();
-      const current = await reply.json();
-      connected = current.connected && current.instance === status.dataset.instance;
-      if (connected) label = "Connected";
+      current = await reply.json();
     } catch {
-      label = "Unavailable";
+      current = undefined;
     } finally {
       pending = false;
     }
-    status.dataset.state = connected ? "ready" : "checking";
-    if (status.textContent !== label) status.textContent = label;
+    for (const status of statuses) {
+      const connected = current?.connected && current.instance === status.dataset.instance;
+      const label = current ? (connected ? "Connected" : "Disconnected") : "Unavailable";
+      status.dataset.state = connected ? "ready" : "checking";
+      if (status.textContent !== label) status.textContent = label;
+    }
   }
   document.addEventListener("visibilitychange", refresh);
   window.setInterval(refresh, 3000);

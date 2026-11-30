@@ -60,8 +60,9 @@ async function main() {
     const quit = await bounds(header.getByRole("button", { name: "Quit Customizer" }));
     assert.equal(save.y, quit.y);
     assert.equal(save.height, quit.height);
-    assert.equal((await bounds(settings.getByRole("heading", {name: "Models", exact: true}))).y,
-                 (await bounds(settings.getByRole("heading", {name: "Local package"}))).y);
+    const tiles = settings.locator(".home-tiles .home-tile");
+    assert.equal(await tiles.count(), 3);
+    assert.equal((await bounds(tiles.nth(0))).y, (await bounds(tiles.nth(2))).y);
     await settings.locator("header").getByRole("textbox", { name: "Instance connection", exact: true }).fill(approved + "/lodeon/");
     await settings.getByRole("button", { name: "Save instance" }).click();
     await settings.getByText("Instance saved.").waitFor();
@@ -106,6 +107,7 @@ async function main() {
     }
     await assert.rejects(connect(blocked), /fetch|network|load failed/i);
     assert.deepEqual(await connect(allowed), [200, 0, 204]);
+    await settings.getByRole("navigation", {name: "Package", exact: true}).getByRole("link", {name: "Models", exact: true}).click();
     await settings.getByRole("link", { name: "Add model" }).click();
     await settings.getByLabel("Display name", { exact: true }).fill("Personal Ollama");
     await settings.getByLabel("Provider model name", { exact: true }).fill("fixture-model");
@@ -118,6 +120,7 @@ async function main() {
     await settings.locator("main").getByRole("status").waitFor();
     assert.deepEqual(await connect(allowed), [200, 1, 204]);
     await settings.goto(local);
+    await settings.getByRole("navigation", {name: "Package", exact: true}).getByRole("link", {name: "Brokers", exact: true}).click();
     await settings.getByRole("link", { name: "Add broker" }).click();
     await settings.getByRole("checkbox", { name: /Personal Ollama/ }).check();
     const pool = settings.locator("[data-pool]");

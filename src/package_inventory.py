@@ -18,7 +18,7 @@ def public_name(name):
             and (not name.startswith(".env.") or name == ".env.example"))
 
 
-def package_inventory(root):
+def package_inventory(root, *, file_kinds=None):
     files = set()
     issues = []
 
@@ -33,19 +33,21 @@ def package_inventory(root):
             if public_name(name) and not path.is_symlink() and path.is_file():
                 files.add(path.relative_to(root).as_posix())
 
-    return files, registered_files(root, files.__contains__, issues), issues
+    return files, registered_files(root, files.__contains__, issues, file_kinds=file_kinds), issues
 
 
-def registered_files(root, present, issues):
+def registered_files(root, present, issues, *, file_kinds=None):
     references = defaultdict(set)
 
-    def register(name, owner):
+    def register(name, owner, kind=None):
         if isinstance(name, str) and name:
             path = Path(name)
             if path.is_absolute() or ".." in path.parts or not all(public_name(part) for part in path.parts):
                 issues.append(f"{owner} references a path outside the public package.")
                 return
             references[name].add(owner)
+            if kind and file_kinds is not None:
+                file_kinds[name] = kind
 
     manifest = read_manifest(root / PACKAGE_MANIFEST_NAME)
     register(PACKAGE_MANIFEST_NAME, "Package identity")
@@ -77,7 +79,7 @@ def registered_files(root, present, issues):
                 if present(inherited):
                     name = inherited
             if name:
-                register(name, f"{owner} · {section}")
+                register(name, f"{owner} · {section}", "Prompt registry" if section == "prompts" else "Follow-up rule registry")
                 registries[name].add(section)
 
     for registry, sections in registries.items():
@@ -88,7 +90,8 @@ def registered_files(root, present, issues):
             for section in sections:
                 for key, entry in entries.get(section, {}).items():
                     if isinstance(entry, dict) and isinstance(entry.get("file"), str):
-                        register((Path(registry).parent / entry["file"]).as_posix(), f"{section} · {key}")
+                        register((Path(registry).parent / entry["file"]).as_posix(), f"{section} · {key}",
+                                 "Assistant prompt" if section == "prompts" else "Scenario feature")
         except (OSError, AttributeError, ConfigError, yaml.YAMLError):
             issues.append(f"Cannot read the registrations in {registry}.")
 

@@ -48,7 +48,7 @@ def render_instance(model, overrides, revision):
 <div class="fields">{"".join(fields)}</div></fieldset>
 <footer><button class="ld-button">Save settings</button>
 <button class="ld-button" type="submit" name="reset" value="1" formnovalidate>Reset settings</button>
-<a href="/">Back to settings</a></footer></form>'''
+<a href="/models">Back to models</a></footer></form>'''
 
 
 def save_sampling(config, form, models, check):

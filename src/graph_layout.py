@@ -3,8 +3,10 @@
 from html import escape
 from urllib.parse import quote
 
+from .workspace_ui import workspace_frame
 
-def graph_layout(key, label, content, active="overview"):
+
+def graph_layout(key, label, content, active="overview", *, server):
     graph = quote(key, safe="")
     design = f"/graphs/design/{graph}"
     resources = f"/graphs/resources/{graph}"
@@ -55,7 +57,7 @@ def graph_layout(key, label, content, active="overview"):
                 f'<hr><h3>{secondary}</h3><div class="kg-secondary">{links}</div>{hint}</div>')
     nav = (group("guided", steps, "Entire profile", entire, "<p>You can edit any section from the start.</p>") +
            group("authoring", authoring, "Entire configuration", config_links))
-    return (f'<div class="kg-shell"><div class="kg-crumb"><a href="/graphs">Knowledge Graphs</a><span>/</span>'
-            f'<a class="kg-graph-link" href="{design}">{escape(label)}</a></div><div class="kg-body">'
-            f'<nav class="kg-rail" aria-label="Graph profile"><h2>Graph profile</h2>{nav}</nav>'
-            f'<div class="kg-work"><span hidden id="kg-file-symbol"><span data-kg-icon="file"></span></span>{content}</div></div></div>')
+    section = f'<nav aria-label="Graph profile"><h3>Graph profile</h3>{nav}</nav>'
+    symbol = '<span hidden id="kg-file-symbol"><span data-kg-icon="file"></span></span>'
+    return workspace_frame(symbol + content, server=server, area=None, title=label,
+                           crumbs=(("Knowledge Graphs", "/graphs"),), graph_nav=section)

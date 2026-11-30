@@ -256,13 +256,9 @@ body { @apply bg-lodeon-surface; }
 
 /* The graph workspace uses the page proportions of the approved authoring views. */
 main:has(.kg-shell), .kg-shell { background:var(--lodeon-panel); }
-:root:not([data-theme=night]) .kg-shell {
-  --kg-ink:#20242a; --kg-accent:#b52424; --lodeon-text:#20242a; --lodeon-muted:#515a64;
-  --lodeon-border:#d6d9dc; --lodeon-surface:#f5f6f6; --lodeon-panel:#fff;
-}
 .kg-work { background:var(--lodeon-panel); }
 .kg-shell .kg-rail a { color:var(--lodeon-text); }
-.kg-shell .kg-rail [aria-current=page] { color:var(--kg-accent); border-color:#ee5656; }
+.kg-shell .kg-rail [aria-current=page] { color:var(--kg-accent); border-color:var(--lodeon-accent); }
 .kg-shell .kg-secondary a { color:var(--lodeon-muted); }
 .kg-rail [data-kg-menu=guided] > a { margin-block:0.45rem; min-height:2.55rem; }
 .kg-rail [data-kg-menu=authoring] > a { margin-block:.55rem; }
@@ -277,7 +273,7 @@ main:has(.kg-shell), .kg-shell { background:var(--lodeon-panel); }
 .kg-diagram .kg-edge { position:relative; width:3.25rem; }
 .kg-diagram .kg-edge small { position:absolute; top:2.75rem; white-space:nowrap; font-size:.8rem; }
 .kg-shell .kg-station { min-height:2.75rem; display:grid; place-content:center; }
-.kg-shell .kg-diagram .kg-station:is(:first-child,:last-child) { border-color:#ee5656; }
+.kg-shell .kg-diagram .kg-station:is(:first-child,:last-child) { border-color:var(--lodeon-accent); }
 .kg-table-scroll { max-height:12.25rem; }
 .kg-page .kg-table-scroll td:first-child { font-weight:600; }
 .kg-page .kg-lead { max-width:76rem; }
@@ -285,10 +281,6 @@ main:has(.kg-shell), .kg-shell { background:var(--lodeon-panel); }
 .kg-page #question-context h3 { margin-bottom:1rem; }
 body:has(.kg-shell) .customizer-topbar .ld-brand-wordmark { width:9.125rem;height:auto; }
 body:has(.kg-shell) .instance-connection { flex-basis:25rem; }
-body:has(.kg-shell) .customizer-topbar .ld-project-actions { visibility:hidden; }
-body:has(.kg-shell) .customizer-topbar:has(.instance-url:focus) .ld-project-actions,
-body:has(.kg-shell) .customizer-topbar .ld-project-actions:focus-within,
-body:has(.kg-shell) .customizer-topbar:has(.instance-connection[data-edited]) .ld-project-actions { visibility:visible; }
 @media(min-width:48rem) {
   .kg-rail { position:sticky; top:0; align-self:start; min-height:calc(100dvh - 6.875rem); }
   .kg-footer { position:sticky;bottom:0;z-index:1; }

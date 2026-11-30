@@ -1,0 +1,71 @@
+<div class="lib-page">
+  <section class="lib-palette">
+    <div data-lib-theme="day"><h2>Day colour palette</h2>
+      <ul class="lib-swatches">$day_swatches</ul>
+      <p>Box headers use Cloud (#FAFAFA). Their bodies, including nested panels, editing areas and code previews, are white (#FFFFFF).</p>
+    </div>
+    <div data-lib-theme="night"><h2>Night colour palette</h2>
+      <ul class="lib-swatches">$night_swatches</ul>
+      <p>Panels use dark surfaces. Slate distinguishes secondary areas and Graphite defines the borders.</p>
+    </div>
+    <p>Accent text, large counts, active navigation, the 3 px left edge of section headers and primary button fills all use the same Coral (#E25A5A). Amber Gold accents the wordmark.</p>
+  </section>
+  <div class="lib-grid">
+    <section class="lib-section" aria-labelledby="lib-lists"><h2 id="lib-lists">Lists and groups</h2>
+      <p>Coral picks out group titles, column labels and step numbers. Fine rules separate rows. Click anywhere on a scenario row to edit it.</p>
+      <p>Every panel with a grey header and a Coral stripe on the left has at least 2.5 rem of space below the whole panel. Ontology cards use the same spacing between files.</p>
+      <div class="sf-catalog"><section class="sf-feature" aria-labelledby="lib-feature-title">
+        <header class="sf-feature-head ui-section-heading"><div class="sf-feature-copy"><h3 id="lib-feature-title">Finding evidence</h3>
+          <small class="sf-feature-meta"><span>Package</span><span>Active</span></small></div></header>
+        <button class="ui-list-row sf-entry" type="button" data-library="scenario"><span class="sf-entry-copy"><strong id="lib-scenario-title">Search returns no results</strong>
+          <span>Ask the Assistant to try a different query.</span></span><span aria-hidden="true" class="sf-entry-arrow">›</span></button>
+      </section></div>
+    </section>
+    <section class="lib-section" aria-labelledby="lib-fields"><h2 id="lib-fields">Fields and actions</h2>
+      <p>A 3 px Coral line marks the open form. Descriptions and prompt text get a full-width field. Save uses a Coral button with white text. Secondary actions such as Cancel use outlined buttons.</p>
+      <form class="lib-form pw-editor" data-library-form><div class="fieldline"><div class="fl"><label for="lib-feature-input">Feature title</label>
+        $feature_help</div>
+        <input id="lib-feature-input" type="text" value="Searching for sources" required></div>
+        <div class="lib-actions"><button class="kg-primary" type="submit">Save title</button>
+          <button class="ld-button" type="reset">Cancel</button><span class="lib-feedback" role="status"></span></div>
+      </form>
+      <p>The <b>i</b> beside a label opens help for that field. The dialog’s 12 px × sits in a 28 px button. Its border and keyboard focus outline stay neutral, including when the dialog first opens.</p>
+    </section>
+    <section class="lib-section" aria-labelledby="lib-chips"><h2 id="lib-chips">Choices, filters and status</h2>
+      <p>Chips have a thin outline and a transparent background. Coral outlines the selected method. A check mark identifies each active filter, so several filters can be on at once. The Connected status uses a green outline.</p>
+      <div class="method-row"><strong>Request method</strong><div class="setting-choices" role="group" aria-label="Example request method">
+        <button type="button" class="ui-segment" data-library="method" aria-pressed="true">GET</button>
+        <button type="button" class="ui-segment" data-library="method" aria-pressed="false">POST</button>
+      </div></div>
+      <div class="lib-sample"><div class="cq-filters" role="group" aria-label="Question filters"><span>Question filters</span>
+        <button type="button" class="chip ui-filter" data-library="filter" aria-pressed="true">Chat suggestion</button>
+        <button type="button" class="chip ui-filter" data-library="filter" aria-pressed="false">Benchmark case</button></div>
+        <div class="lib-status-line"><strong>Instance connection</strong><span class="ld-assistant-badge" data-connection-status data-instance="$instance" data-state="$connection_state">$connection_label</span></div></div>
+    </section>
+    <section class="lib-section" aria-labelledby="lib-drag"><h2 id="lib-drag">Drag and drop</h2>
+      <p>A grip marks a movable item. An empty target has a dashed outline. Drag the model into the worker slot, or select it and click the slot. The occupied target has a solid outline.</p>
+      <div class="lib-drag" data-library-drag><div class="lib-drag-actions">
+        <button class="token" type="button" draggable="true" data-library="model" aria-pressed="false"><span>Local model</span></button></div>
+        <div class="ui-drop drop" data-lib-slot><strong>Worker</strong>
+          <button class="slot-target" type="button" data-library="slot">Drop model here</button>
+          <span class="placed-chip chip" hidden>Local model<button class="placed-remove ld-icon-button" type="button" data-library="unassign" aria-label="Remove Local model from Worker" title="Remove Local model from Worker">$remove_icon</button></span></div>
+        <span class="lib-sr" role="status"></span></div>
+    </section>
+  </div>
+  <section class="lib-section" aria-labelledby="lib-editors"><h2 id="lib-editors">Graph editors</h2>
+    <dl class="lib-editor-examples">
+      <div><dt>$query_builder</dt><dd>The Path designer shows one path on a dotted canvas, white in Day. Each node has a small outlined × clear of its label. Saving refreshes the separate Sparnatural preview, which keeps its own colours. Run query displays the results below the SPARQL.</dd></div>
+      <div><dt>$prompts</dt><dd>Each step has a table with Coral headings and row numbers. Drag a row to reorder it. Set its role and condition in the row. A usage chip opens the linked step. Its × removes that use.</dd></div>
+      <div><dt>$questions</dt><dd>Category chips sit directly below the question. Use the matching chips above the list to filter it.</dd></div>
+      <div><dt>$scenarios</dt><dd>The list groups scenarios by feature. In the editor, move condition and action cards by their grips or arrow buttons. The Gherkin preview updates alongside them, with Coral keywords on the panel surface.</dd></div>
+    </dl>
+  </section>
+  <section class="lib-tiles lib-section" aria-labelledby="lib-navigation"><h2 id="lib-navigation">Navigation tiles</h2>
+    <p>Home navigation tiles have a Coral left border. Each shows the number of models, brokers or graphs in the open package and opens that list. Models, Brokers and Knowledge Graphs use standalone cards under plain section headings.</p>
+    <p>The header keeps the instance URL, Save and Quit in place. The outlined connection status sits beside the theme switch and Help.</p>
+    <div class="home-tiles">
+      $models_tile
+      $graphs_tile
+    </div>
+  </section>
+</div>
