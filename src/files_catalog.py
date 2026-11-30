@@ -92,7 +92,7 @@ def catalog(root):
         visual = builders.get(key, {}).get("configFile")
         profile = profile_directory(key, (schema, visual)) + "/profile.yml"
         for path, kind in ((profile, "Query paths and classes"), (schema, "Generated Assistant schema"), (visual, "Generated query builder")):
-            register(path, kind, owner, design + "#paths", "Open Query Builder")
+            register(path, kind, owner, f"/graphs/query-builder/{graph_id}", "Open Query Builder")
         for path in context.get("ontologies", []):
             register(path, "Ontology", owner, f"/graphs/ontologies/{graph_id}", "Open Ontologies")
         register(graph.get("competencyQuestionsFile"), "Competency questions", owner, design + "#questions", "Open Questions")

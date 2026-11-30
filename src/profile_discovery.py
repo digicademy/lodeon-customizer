@@ -68,7 +68,7 @@ def declared_terms(model):
             "titles": titles}
 
 
-def query_endpoint(graph, query):
+def query_endpoint(graph, query, *, row_limit=50):
     try:
         parsed = parseQuery(query)
         if parsed[1].name not in {"SelectQuery", "AskQuery"}:
@@ -76,8 +76,8 @@ def query_endpoint(graph, query):
     except Exception:
         raise FormError("Enter a read-only SPARQL SELECT or ASK query.") from None
     result = read_result(graph["sparql"], query)
-    if "rows" in result:
-        result["rows"] = result["rows"][:50]
+    if row_limit is not None and "rows" in result:
+        result["rows"] = result["rows"][:row_limit]
     return result
 
 

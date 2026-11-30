@@ -1,24 +1,30 @@
 """Read and save the optional editable profile within one selected local package."""
 
 import json
-import os
 from difflib import unified_diff
 from hashlib import sha256
 from io import StringIO
 from itertools import islice
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
-import yaml
 from rdflib import Graph
 from rdflib.compare import isomorphic
 from rdflib.exceptions import ParserError
 from ruamel.yaml import YAML
 
-from .configuration import ConfigError, config_revision, load_configuration, update_settings
-from .graph_form import package_path
+from .configuration import ConfigError, config_revision, load_configuration
+from .import_source import local_path, mapping, resource_name
 from .model_form import FormError
+from .package_write import publish_files
 from .profile_compiler import compile_profile, new_source
+
+
+class DivergentOutputs(FormError):
+    """A reviewed save must explicitly replace these independently changed artifacts."""
+
+    def __init__(self, files):
+        super().__init__("Review the independently edited output before replacing it in the Query Builder.")
+        self.files = files
 
 
 def profile_directory(key, refs):
@@ -35,14 +41,27 @@ def profile_directory(key, refs):
 
 def profile_files(root, key, refs):
     base = profile_directory(key, refs)
-    return tuple(package_path(root, f"{base}/{name}", (Path(name).suffix,)) for name in
+    return tuple(local_path(root, f"{base}/{name}") for name in
                  ("profile.yml", "generated/assistant-schema.json", "generated/sparnatural.ttl"))
 
 
+def editable_source(original, schema):
+    source = mapping(original, "profile.yml")
+    # Existing package generators put the shape scope in their published output.
+    if schema and isinstance(source.get("defaults", {}), dict) and "shapeScope" not in source.get("defaults", {}):
+        try:
+            published = json.loads(schema)
+        except (ValueError, UnicodeError):
+            published = {}
+        if isinstance(published, dict) and published.get("format") == "lodeon-assistant-graph-schema" and "datasources" not in published:
+            source.setdefault("defaults", {})["shapeScope"] = "all"
+    return source
+
+
 def snapshot(root, key):
-    config = root / "config.yml"
+    config = local_path(root, "config.yml")
     raw = config.read_bytes()
-    doc = yaml.safe_load(raw) or {}
+    doc = mapping(raw, "config.yml")
     graph = doc.get("knowledgeGraph", {}).get("profiles", {}).get(key)
     if graph is None:
         raise FormError("This graph is no longer in the selected package.")
@@ -54,16 +73,7 @@ def snapshot(root, key):
     revision = sha256(config_revision(config, raw).encode())
     for data in content:
         revision.update(b"-" if data is None else sha256(data).digest())
-    source = yaml.safe_load(content[0]) if content[0] is not None else new_source(key, graph)
-    # Older package generators selected shape coverage in code. Carry the published
-    # convention into the editable source once, so subsequent rebuilds need only YAML.
-    if content[0] and content[1] and "shapeScope" not in source.get("defaults", {}):
-        try:
-            published = json.loads(content[1])
-        except (ValueError, UnicodeError):
-            published = {}
-        if isinstance(published, dict) and published.get("format") == "lodeon-assistant-graph-schema" and "datasources" not in published:
-            source.setdefault("defaults", {})["shapeScope"] = "all"
+    source = editable_source(*content[:2]) if content[0] is not None else new_source(key, graph)
     readonly = ""
     if content[0] is None and (any(data is not None for data in content[1:]) or (paths[0].parent / "model.json").exists()):
         readonly = "This graph has existing generated files or its own model. Use its package generator to edit them."
@@ -77,6 +87,28 @@ def snapshot(root, key):
     return dict(profile=source, graph=graph, revision=revision.hexdigest(), config_revision=config_revision(config, raw),
                 original=content, paths=paths, readonly=readonly, visual=bool(ttl_ref) or not schema_ref,
                 registered=(schema_ref, ttl_ref))
+
+
+def saved_files(root, state):
+    """Return the persisted source and actual graph artifacts, including independent registrations."""
+    files = []
+    refs = (None, *state["registered"])
+    for default, ref in zip(state["paths"], refs):
+        name = ref or default.relative_to(root).as_posix()
+        path = local_path(root, resource_name(name, (default.suffix,)))
+        try:
+            content = path.read_bytes().decode("utf-8") if path.exists() else None
+        except UnicodeError:
+            raise FormError(f"Cannot display {name} as UTF-8 text.") from None
+        files.append({"path": name, "content": content})
+    return files
+
+
+def registration_changed(root, state):
+    schema, visual = state["registered"]
+    _, schema_file, visual_file = state["paths"]
+    return schema != schema_file.relative_to(root).as_posix() or (
+        state["visual"] and visual != visual_file.relative_to(root).as_posix())
 
 
 def merge_edit(original, edited):
@@ -97,22 +129,6 @@ def merge_edit(original, edited):
     return edited
 
 
-def replace_bytes(path, content):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=path.parent, delete=False) as pending:
-        temp = Path(pending.name)
-        try:
-            pending.write(content)
-        except BaseException:
-            pending.close()
-            temp.unlink(missing_ok=True)
-            raise
-    try:
-        os.replace(temp, path)
-    finally:
-        temp.unlink(missing_ok=True)
-
-
 def equivalent_output(index, a, b):
     if a == b:
         return True
@@ -124,39 +140,63 @@ def equivalent_output(index, a, b):
         return False
 
 
+def source_bytes(old_source, source):
+    writer = YAML()
+    writer.preserve_quotes = True
+    if old_source and b"\r\n" in old_source and b"\n" not in old_source.replace(b"\r\n", b""):
+        writer.line_break = "\r\n"
+    encoding = "utf-8-sig" if old_source and old_source.startswith(b"\xef\xbb\xbf") else "utf-8"
+    original = writer.load(old_source.decode(encoding)) if old_source is not None else None
+    stream = StringIO()
+    writer.dump(merge_edit(original, source), stream)
+    return stream.getvalue().encode(encoding)
+
+
 def prepare_outputs(state, source):
     if state["readonly"]:
         raise FormError(state["readonly"])
-    if not source.get("classes"):
+    if not isinstance(source, dict) or not source.get("classes"):
         raise FormError("Add at least one class before saving a curated profile.")
     old_source, old_schema, old_ttl = state["original"]
-    schema, ttl = compile_profile(source)
-    writer = YAML()
-    writer.preserve_quotes = True
-    edited = merge_edit(writer.load(old_source.decode()) if old_source is not None else None, source)
-    stream = StringIO()
-    writer.dump(edited, stream)
-    values = [stream.getvalue().encode(), (json.dumps(schema, indent=2, ensure_ascii=False) + "\n").encode(), ttl.encode()]
-    if old_source and source == yaml.safe_load(old_source):
-        values[0] = old_source
-    baseline = compile_profile(state["profile"]) if old_source else (None, None)
+    generated = compile_profile(source)
+    schema, ttl = generated
+    values = [None, (json.dumps(schema, indent=2, ensure_ascii=False) + "\n").encode(), ttl.encode()]
+    previous_source = editable_source(old_source, old_schema) if old_source else None
+    if previous_source == source:
+        return [old if old is not None else new for old, new in zip(state["original"], values)], {}
+    values[0] = source_bytes(old_source, source)
+    baseline = None
     divergence = {}
-    for index, (old, generated, previous) in enumerate(zip((old_schema, old_ttl), (schema, ttl), baseline), 1):
+    for index, (old, new) in enumerate(zip((old_schema, old_ttl), generated), 1):
         if old is None:
             continue
         try:
             existing = json.loads(old) if index == 1 else old.decode()
         except (ValueError, UnicodeError):
             existing = None
-        if equivalent_output(index, existing, generated) or equivalent_output(index, previous, generated):
+        if equivalent_output(index, existing, new):
             values[index] = old
-        elif old_source and not equivalent_output(index, existing, previous):
+            continue
+        if previous_source is None:
+            continue
+        if baseline is None:
+            try:
+                baseline = compile_profile(previous_source)
+            except FormError:
+                # A corrected source can replace existing artifacts after the
+                # user compares their exact contents with the corrected output.
+                baseline = (None, None)
+        previous = baseline[index - 1]
+        if previous is None:
+            divergence[index] = None
+        elif equivalent_output(index, previous, new):
+            values[index] = old
+        elif not equivalent_output(index, existing, previous):
             divergence[index] = (json.dumps(previous, indent=2, ensure_ascii=False) + "\n" if index == 1 else previous).encode()
     return values, divergence
 
 
-def preview_outputs(root, state, source):
-    values, divergence = prepare_outputs(state, source)
+def reviewed_files(root, state, values, divergence, *, conflicts_only=False):
     def diff(before, after):
         lines = unified_diff((before or b"").decode(errors="replace").splitlines(),
                              after.decode(errors="replace").splitlines(), n=1, lineterm="")
@@ -167,14 +207,21 @@ def preview_outputs(root, state, source):
 
     files = []
     for i, (path, old, value) in enumerate(zip(state["paths"], state["original"], values)):
+        if conflicts_only and i not in divergence:
+            continue
         change = "Create" if old is None else "Keep" if old == value else "Update"
         baseline = divergence.get(i)
         files.append(dict(path=path.relative_to(root).as_posix(), change=change, divergent=i in divergence,
-                          existingDiff=diff(baseline, old) if i in divergence else "",
-                          diff=diff(baseline if i in divergence else old, value) if change != "Keep" else ""))
-    schema, visual = state["registered"]
-    registration_changed = schema != files[1]["path"] or (state["visual"] and visual != files[2]["path"])
-    return dict(files=files, visual=state["visual"], registrationChanged=registration_changed)
+                          existingDiff=diff(baseline, old) if baseline is not None else "",
+                          diff=diff(baseline if baseline is not None else old, value) if change != "Keep" else ""))
+        if i in divergence:
+            files[-1].update(existingContent=old.decode(errors="replace"), generatedContent=value.decode())
+    return files
+
+
+def preview_outputs(root, state, source):
+    files = reviewed_files(root, state, *prepare_outputs(state, source))
+    return dict(files=files, visual=state["visual"], registrationChanged=registration_changed(root, state))
 
 
 def save(root, key, revision, source, *, replace_divergent=False):
@@ -183,8 +230,7 @@ def save(root, key, revision, source, *, replace_divergent=False):
         raise ConfigError("config_changed")
     values, divergence = prepare_outputs(state, source)
     if divergence and not replace_divergent:
-        raise FormError("Review the independently edited output before replacing it from the connection editor.")
-    changed = []
+        raise DivergentOutputs(reviewed_files(root, state, values, divergence, conflicts_only=True))
     paths = state["paths"]
     def edit(doc):
         graph = doc["knowledgeGraph"]["profiles"][key]
@@ -192,21 +238,8 @@ def save(root, key, revision, source, *, replace_divergent=False):
         if state["visual"]:
             node = doc.setdefault("nodes", {}).setdefault("sparql", {}).setdefault("profiles", {}).setdefault(key, {})
             node["configFile"] = paths[2].relative_to(root).as_posix()
-    def publish(candidate):
-        load_configuration(candidate)
-        for path, previous, content in zip(paths, state["original"], values):
-            if (path.read_bytes() if path.exists() else None) != previous:
-                raise ConfigError("config_changed")
-            if previous != content:
-                replace_bytes(path, content)
-                changed.append((path, previous))
-    try:
-        update_settings(root / "config.yml", state["config_revision"], publish, edit)
-    except BaseException:
-        for path, previous in reversed(changed):
-            if previous is None:
-                path.unlink(missing_ok=True)
-            else:
-                replace_bytes(path, previous)
-        raise
+    changes = {path.relative_to(root).as_posix(): (old, new)
+               for path, old, new in zip(paths, state["original"], values)}
+    publish_files(root / "config.yml", state["config_revision"], changes, edit if registration_changed(root, state) else None,
+                  load_configuration)
     return snapshot(root, key)["revision"]

@@ -10,6 +10,8 @@ import yaml
 from lodeon_model_runtime.wire import validate_payload
 from .files_page import handle as files_page
 from .desktop import local_action, model_get, page
+from .query_builder_page import handle as handle_query_builder
+from .sparnatural_preview import handle as handle_sparnatural
 from .connection_page import graph_get, graph_post
 from .external_tools_page import tools_get
 from .ontology_page import handle as handle_ontologies
@@ -170,6 +172,12 @@ class ModelHandler(BaseHTTPRequestHandler):
                 or self.headers["Host"] not in self.server.hosts
             ):
                 raise ValueError("denied")
+            desktop_request = self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
+            if self.path.startswith("/graphs/query-builder/") and desktop_request:
+                return handle_query_builder(self)
+            if desktop_request and (self.path.startswith("/graphs/sparnatural/")
+                                    or self.command == "GET" and self.path == "/assets/query-builder/icons.css"):
+                return handle_sparnatural(self)
             if self.path.startswith("/graphs/resources/") and (
                 self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
             ):

@@ -27,6 +27,13 @@ from .profiles import LocalModels
 PERSONAL_SECTIONS = {"models": ("modelProfiles", "model"), "brokers": ("modelBrokers", "broker")}
 
 
+def compiled_ui():
+    ui = Path(__file__).resolve().parent
+    if not (ui / "desktop-theme.js").is_file() and not getattr(sys, "frozen", False):
+        return ui.parent / "build/ui/compiled"
+    return ui
+
+
 @cache
 def shell_assets():
     core_config, _ = resource_paths()
@@ -39,9 +46,7 @@ def shell_assets():
     def svg(name):
         return "data:image/svg+xml;base64," + b64encode((branding / name).read_bytes()).decode("ascii")
 
-    ui = Path(__file__).resolve().parent
-    if not (ui / "desktop-theme.js").is_file() and not getattr(sys, "frozen", False):
-        ui = ui.parent / "build/ui/compiled"
+    ui = compiled_ui()
     facts = "".join(f"<dt>{escape(k)}</dt><dd>{escape(v)}</dd>" for k, v in build_information().items())
     return dict(build_facts=facts, theme_script=(ui / "desktop-theme.js").read_text(encoding="utf-8"),
                 css=(ui / "desktop.css").read_text(encoding="utf-8"),
@@ -120,13 +125,13 @@ def model_page(handler, key="", *, message="", status=200, submitted=None):
     return send_editor(handler, content, status, title=title, area="models", footer=footer, error=message)
 
 
-def send_editor(handler, content, status, *, title, area, footer="", error="", scripts=()):
+def send_editor(handler, content, status, *, title, area, footer="", error="", scripts=(), allow_preview=False):
     script, digest = script_bundle(*scripts, "instance-form.js")
     if status >= 400:
         content = notice_html(error, status) + content
     html = layout(content + f'<script>{script}</script>', server=handler.server, area=area, title=title,
                   footer=footer, crumbs=(AREAS[area],) if area else ())
-    return send_html(handler, html, status, script_hash=digest)
+    return send_html(handler, html, status, script_hash=digest, allow_preview=allow_preview)
 
 
 @cache
@@ -180,7 +185,7 @@ def model_get(handler):
     return page(handler, "Model page not found.", 404)
 
 
-def send_html(handler, html, status=200, *, script_hash=None):
+def send_html(handler, html, status=200, *, script_hash=None, allow_preview=False):
     body = html.encode("utf-8")
     handler.send_response(status)
     handler.send_header("Content-Type", "text/html; charset=utf-8")
@@ -190,7 +195,9 @@ def send_html(handler, html, status=200, *, script_hash=None):
     script_policy = f"; script-src 'sha256-{theme_hash}'"
     if script_hash:
         script_policy += f" 'sha256-{script_hash}'"
-    handler.send_header("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" + script_policy)
+    preview_policy = "; frame-src 'self'" if allow_preview else ""
+    styles = "'unsafe-inline' 'self'" if allow_preview else "'unsafe-inline'"
+    handler.send_header("Content-Security-Policy", f"default-src 'none'; img-src data:; style-src {styles}; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" + script_policy + preview_policy)
     handler.send_header("Content-Length", str(len(body)))
     handler.end_headers()
     handler.wfile.write(body)

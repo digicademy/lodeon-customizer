@@ -4,14 +4,14 @@
 
 ## Current work package — deliver the approved Customizer
 
-**The complete interactive mockup was accepted on 29 November 2026. Steps 1–3 are accepted. Step 4 delivers Knowledge Graphs, Connection, Ontologies and External Tools for review. Step 5 is the Query Builder and its live Sparnatural view.**
+**The complete interactive mockup was accepted on 29 November 2026. Steps 1–4 are accepted. Step 5 delivers the graphical Query Builder and live Sparnatural for review. Step 6 extends authoring assistance to the shared model-selection workflow.**
 
 | Area | Position at handover |
 | --- | --- |
 | Interaction and visual design | Final English reference for every view, its controls and its behavior. |
-| Desktop views delivered for review | Shared shell, Home, Files, GUI library, Models, Brokers and the three imports accepted. Knowledge Graphs, Connection, Ontologies and External Tools are ready for review. |
+| Desktop views delivered for review | Shared shell, Home, Files, GUI library, Models, Brokers, the three imports, Knowledge Graphs, Connection, Ontologies and External Tools accepted. Query Builder is ready for review. |
 | Package foundation | The first three earlier steps were accepted for opening one package, importing into it and resolving inherited resources. Reuse the manifest, inventory, import, file-writing and conflict checks. |
-| Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. Step 3 connects model and broker cards, both model forms and the seven-task broker editor to the open package. Step 4 adds the graph cards, offline connection settings and per-file ontology editing. |
+| Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. Step 3 connects model and broker cards, both model forms and the seven-task broker editor to the open package. Step 4 adds the graph cards, offline connection settings and per-file ontology editing. Step 5 connects the editable path canvas, reviewed personal-model suggestions, generated package files and live Sparnatural. |
 | Connected Editor | Explicit Connect can also share this user’s graph summaries for local editing. Remembering that link across sessions, refreshing all relevant catalogs after saves and actually using a locally configured graph in the Editor remain open. |
 | Delivery | The local build and native release workflows exist. Desktop visual approval, real operations and native release evidence for this implementation are still due. |
 
@@ -92,6 +92,18 @@ All 27 desktop checks passed. In Chromium, the instance model list refreshed on 
 **External Tools** (`/graphs/tools/<id>`). Inspect an assignment, open its technical details and compare it with a graph that requests no tools. Only local package assignments supply names and fixed arguments. The current discovery response counts assignments and cannot establish the availability of an individual tool.
 
 All 29 desktop checks passed. Seven Core discovery and seven Editor connection tests passed. Chromium exercised the four views in Day and Night, compared them with the accepted reference at 1440 × 900 and checked narrow layouts at 360–390 px. The review covered explicit SPARQL tests, package and instance graph cards, two ontology formats, the selected term in the existing path editor, technical details, scope loss after disconnect and mobile navigation. The graphical Query Builder is due in Step 5. Live use of local graphs in the Editor and native archive acceptance are due in Steps 11–13.
+
+### Step 5 verification — 30 November 2026
+
+Open **Knowledge Graphs → a graph → Query Builder** (`/graphs/query-builder/<id>`). Use **Design Paths with AI** or choose **New path** in the **Path designer**. Place classes and values on the canvas, connect them, and edit a relationship to add intermediate, alternative or inverse steps. Open class, path and value settings for icons, translations, constraints and lookup behavior. **Designer settings** edits prefixes, defaults, shared lookups and Assistant guidance. New assistant-authoring instructions live in the desktop prompt registry.
+
+**Save** keeps the current canvas open, writes the editable source and both derived files in the open package, and refreshes **Try the Visual Query Builder** from saved Turtle. Compare independently edited output before replacing it. **Package files** opens the actual saved source, Assistant JSON or Turtle. Choose a path in Sparnatural, inspect its generated SPARQL and use **Run query** to see the endpoint result. Opening the designer loads local files.
+
+Chromium exercised graphical editing, a three-node path ending in a literal, class and lookup changes, deletion, and suggestion review. A real local Ollama `gemma4:12b` call turned a book-author question into a path using the linked ontology. Discard preserved the package. Accept and Save produced all three files. Inspection of 13 existing editable sources covered 195 classes and 554 paths. Core assembled a newly authored package and its registered `suggest_query_paths` tool returned a nested path with inverse and alternative steps. The RISM view was compared with the accepted mockup in Day and Night at 1440 × 900, with a separate 390 px layout check.
+
+All 30 desktop checks passed. In Chromium, opening Sparnatural and composing a query made zero requests to the graph endpoint. **Run query** posted the exact displayed SPARQL to a local RDF dataset. It returned the matching book and excluded the other book. A subsequent HTTP 503 cleared the old rows and showed the endpoint error. New profiles use a shape namespace ending in `#` so Sparnatural can derive legal column names. An existing custom namespace that produces invalid names can be adjusted under **Designer settings → Prefixes**.
+
+Step 6 owns the shared authoring-model choice, input review, cancellation and authorized instance-model invocation. Step 12 owns using a personal graph in a connected Editor. Native archive and cross-platform acceptance belong to Step 13.
 
 ## Earlier package-editor work and evidence
 

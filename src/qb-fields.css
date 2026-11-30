@@ -1,0 +1,47 @@
+.qbf-details{min-width:0;padding:.8rem 1rem;margin:.7rem 0 0;border:1px solid var(--lodeon-border);background:var(--lodeon-panel);color:var(--lodeon-text)}
+.qbf-inspector-heading{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-bottom:.6rem}
+.qbf-inspector-heading h3{margin:0;font-weight:650;font-size:1rem}
+.qbf-lookup-index{display:grid;justify-items:start;gap:.3rem}
+.qbf-lookup{display:block;width:100%;padding:.45rem 0;text-align:start;color:var(--lodeon-text);border-bottom:1px solid var(--lodeon-border)}
+.qbf-lookup:hover,.qbf-lookup:focus-visible{color:var(--ui-accent-text)}
+.qbf-lookup-choice{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.qbf-lookup-choice .qbf-control{flex:1 1 15rem}.qbf-lookup-choice .qbf-line{padding-top:.8rem}
+
+.qbf-tabs,.qbf-choices,.qbf-actions,.qbf-line,.qbf-icon-current,.qbf-caption{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .65rem}
+.qbf-tabs{gap:.3rem;border-bottom:1px solid var(--lodeon-border);margin-bottom:.8rem}
+.qbf-tab{padding:.4rem .55rem;font:inherit;font-size:.84rem;color:var(--lodeon-muted);border-bottom:2px solid transparent;background:transparent}
+.qbf-tab[aria-pressed=true]{color:var(--lodeon-text);font-weight:650;border-color:var(--lodeon-accent)}
+.qbf-control,.qbf-translations label,.qbf-line>label,.qbf-prefixes{display:grid;min-width:0;gap:.25rem;margin:.62rem 0}
+.qbf-caption{gap:.38rem;align-items:baseline;font-weight:600;font-size:.85rem}
+.qbf-details input:not([type=checkbox]),.qbf-details textarea,.qbf-details select{box-sizing:border-box;min-width:0;max-width:100%;width:100%;padding:.42rem .56rem;border:1px solid var(--lodeon-border);color:var(--lodeon-text);background:var(--lodeon-panel);font:inherit;font-size:.9rem}
+.qbf-details textarea{resize:vertical;line-height:1.45}
+.qbf-details .qbf-code{font-family:ui-monospace,monospace}
+.qbf-details .qbf-caption label,.qbf-details .qbf-translations label,.qbf-details .qbf-line>label{font-size:.85rem;font-weight:600}
+.qbf-details button{cursor:pointer}
+.qbf-flags{display:grid;gap:.42rem;margin:.85rem 0}
+.qbf-flags>div,.qbf-flags label,.qbf-check{display:flex;align-items:center;gap:.42rem;font-size:.88rem}
+.qbf-details input[type=checkbox]{width:1rem;height:1rem;min-height:0;margin:0;accent-color:var(--lodeon-accent)}
+.qbf-choices{gap:.35rem}.qbf-chip,.qbf-symbol{border:1px solid var(--lodeon-border);background:var(--lodeon-panel);color:var(--lodeon-text);padding:.27rem .5rem}
+.qbf-chip{background:transparent}
+.qbf-chip[aria-pressed=true]{outline:1px solid var(--lodeon-accent);outline-offset:-1px}
+.qbf-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.2rem .65rem}
+.qbf-icon{display:inline-block;flex:none;background:currentColor;mask:var(--qbf-icon) center/contain no-repeat;-webkit-mask:var(--qbf-icon) center/contain no-repeat}
+.qbf-icon-current{min-height:2.1rem;font-size:.86rem}
+.qbf-icon-picker,.qbf-proposal,.qbf-delete{padding:.65rem .75rem;border:1px solid var(--lodeon-border);background:var(--ui-box-body)}
+.qbf-symbols{display:flex;gap:.28rem;flex-wrap:wrap;margin:.4rem 0}
+.qbf-symbol{display:grid;place-items:center;width:2.05rem;height:2rem;padding:.35rem}
+.qbf-actions .kg-link,.qbf-remove{font-size:.8rem}
+.qbf-sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.36rem .55rem;max-height:13rem;overflow:auto;margin-top:.35rem}
+.qbf-actions{margin:.65rem 0 .2rem}
+.qbf-remove{margin-inline-start:auto;padding:.3rem .1rem;background:none;color:var(--lodeon-muted)}
+.qbf-translations section,.qbf-prefix{border-bottom:1px solid var(--lodeon-border);padding:.3rem 0}
+.qbf-translations .qbf-line{justify-content:space-between}
+.qbf-prefix{display:grid;grid-template-columns:minmax(3rem,.55fr) minmax(8rem,2fr) auto;align-items:center;gap:.3rem}
+.qbf-explain,.qbf-hint,.qbf-proposed>span{color:var(--lodeon-muted);font-size:.82rem;line-height:1.45}
+.qbf-proposal{margin-top:.6rem}
+.qbf-proposal>strong{font-size:.86rem}.qbf-proposed{margin:.45rem 0}.qbf-proposed>div{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.86rem}
+@media(max-width:600px){.qbf-prefix{grid-template-columns:minmax(3rem,1fr) minmax(6rem,2fr)}.qbf-prefix button{justify-self:start}.qbf-tab,.qbf-chip{font-size:.8rem}}
+
+.qbf-tabs .ui-segment { background: var(--lodeon-control); }
+.qbf-tabs .ui-segment:is([aria-pressed="true"], :hover) { background: var(--lodeon-surface); color: var(--lodeon-text); }
+.qbf-tabs .ui-segment[aria-pressed="true"] { box-shadow: inset 0 -2px var(--lodeon-accent); }

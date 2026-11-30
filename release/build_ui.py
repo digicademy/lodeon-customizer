@@ -23,7 +23,8 @@ def build_ui(core, root, work, python):
     # npm ci uses Core's lock, with only the packages required to render the desktop UI.
     lock_bytes = (editor / "package-lock.json").read_bytes()
     packages = json.loads(lock_bytes)["packages"]
-    tools = ("@tailwindcss/postcss", "@tailwindcss/typography", "esbuild", "lucide", "postcss", "tailwindcss")
+    tools = ("sparnatural", "jquery", "@fortawesome/free-solid-svg-icons", "@fortawesome/free-regular-svg-icons",
+             "@tailwindcss/postcss", "@tailwindcss/typography", "esbuild", "lucide", "postcss", "tailwindcss")
     deps = {name: packages["node_modules/" + name]["version"] for name in tools}
     source = json.loads((editor / "package.json").read_bytes())
     manifest = json.dumps({"private": True, "type": "module", "dependencies": deps,

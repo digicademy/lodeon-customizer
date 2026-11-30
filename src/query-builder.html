@@ -1,0 +1,19 @@
+<section class="kg-page qb-page" id="query-builder" data-state="$state">
+  $lead
+  $notice
+  <section class="qb-ai" aria-labelledby="qb-ai-title">
+    <div class="qb-titleline ui-section-heading">
+      <h2 id="qb-ai-title">Design Paths with AI</h2>
+      <div class="author-model"><button type="button" class="ld-button" id="qb-model" aria-haspopup="dialog">$spark <span>Authoring model</span> <strong></strong><span aria-hidden="true">⌄</span></button></div>
+    </div>
+    <form id="qb-ask-form"><label for="qb-ask">What should people be able to find?</label><div class="qb-ask-line"><input id="qb-ask" placeholder="Describe a question, or leave blank to explore possible paths"><button class="kg-primary" type="submit">Suggest paths</button></div></form>
+    <div id="qb-proposals" aria-live="polite"></div>
+  </section>
+  <div id="qb-designer"></div>
+  $preview
+  <section class="qb-outputs"><div class="qb-titleline ui-section-heading"><h2>Package files</h2><div>$buttons</div></div>
+    <p>Save writes the paths to <code>profile.yml</code>. The Assistant finds them in <code>assistant-schema.json</code> with <code>suggest_query_paths</code>. The Visual Query Builder uses <code>sparnatural.ttl</code>.</p>
+  </section>
+  <form id="qb-save" $save_context><input type="hidden" name="changes" value=""></form>
+  $dialogs
+</section>

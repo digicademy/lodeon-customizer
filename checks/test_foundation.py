@@ -16,6 +16,7 @@ from lodeon_customizer.model_form import FIELDS, FormError, key_revision, save_k
 from lodeon_customizer.execution import execute_model
 from lodeon_customizer.profiles import ConfigError, LocalModels
 from lodeon_customizer.profile_page import model_preview
+from lodeon_customizer.query_builder_assistance import propose
 
 SERVICE = UUID("866af3ff-f622-48e6-8660-25e10bac2fec")
 SENTINEL = "test-only-private-token"
@@ -202,6 +203,27 @@ class FoundationTest(unittest.TestCase):
             validate_payload("result", failure)
             with self.assertRaises(ValueError):
                 validate_payload("result", {**result, "error": failure["error"]})
+
+    def test_query_builder_suggestions_resolve_only_supplied_terms_and_select_lookups(self):
+        models = LocalModels.load(self.ollama, SERVICE, {"OLLAMA_BASE_URL": "http://localhost:11434"})
+        ontology = {"classes": [{"iri": "urn:Item", "label": "Item"}],
+                    "properties": [{"iri": "urn:title", "label": "Title", "kind": "literal"}]}
+        fields = {"action": "suggest", "profile": {}, "model": "local-gemma", "question": "What is the title?"}
+        candidate = {"label": "Title", "guidance": "Find the item title.", "from": "c1", "to": "v1", "predicates": ["p1"]}
+        query = "SELECT ?uri WHERE { ?item $property ?uri }"
+        replies = [{"paths": [candidate], "existing": []},
+                   {"paths": [{**candidate, "predicates": ["unknown"]}], "existing": []},
+                   {"queryString": "ASK {} # SELECT"}, {"queryString": query}]
+        responses = [SimpleNamespace(choices=[SimpleNamespace(message={"content": json.dumps(value)})]) for value in replies]
+        with patch("lodeon_customizer.execution._call_provider", side_effect=responses):
+            path, = propose(models, fields, ontology)["paths"]
+            self.assertEqual((path["path"], path["from"]["iri"], path["literal"]), (["urn:title"], "urn:Item", True))
+            with self.assertRaises(FormError):
+                propose(models, fields, ontology)
+            fields.update(action="inspect", kind="datasource", entry={"id": "item-title"})
+            with self.assertRaises(FormError):
+                propose(models, fields, ontology)
+            self.assertEqual(propose(models, fields, ontology), {"values": {"queryString": query}})
 
     def test_graph_authoring_sends_registered_instructions_and_separate_author_inputs(self):
         models = LocalModels.load(self.ollama, SERVICE, {"OLLAMA_BASE_URL": "http://localhost:11434"})

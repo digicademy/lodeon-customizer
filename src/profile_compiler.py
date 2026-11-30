@@ -1,9 +1,11 @@
 """Compile the package profile vocabulary to the two existing LODEON artifacts."""
 
+import math
 import re
 from urllib.parse import urlsplit
 
 from rdflib import Graph, Literal
+from rdflib.exceptions import ParserError
 
 from .model_form import FormError
 
@@ -26,7 +28,7 @@ KINDS = {"iri": "IRI", "blankOrIRI": "BlankNodeOrIRI", "literal": "Literal"}
 
 def new_source(key, profile):
     return {"schemaVersion": 1, "title": profile.get("label", key), "description": profile.get("description", ""),
-            "prefixes": {**PREFIXES, "lodeon": f"urn:lodeon:profile:{key}:"},
+            "prefixes": {**PREFIXES, "lodeon": f"urn:lodeon:profile:{key}#"},
             "defaults": {"defaultLabelProperty": "rdfs:label"}, "assistant": {"guidance": []},
             "datasources": [], "classes": [], "properties": []}
 
@@ -56,14 +58,21 @@ def path_values(path, prefixes):
         children = [path_values(item, prefixes) for item in value]
         join = " / " if kind == "sequence" else " | "
         collection = "( " + " ".join(item[2] for item in children) + " )"
-        turtle = collection if kind == "sequence" else f"[ sh:alternativePath {collection} ]"
-        return ({"type": kind, "items": [item[0] for item in children]}, join.join(item[1] for item in children),
+        if len(children) == 1:
+            turtle = children[0][2]
+        else:
+            turtle = collection if kind == "sequence" else f"[ sh:alternativePath {collection} ]"
+        texts = [f"({text})" if kind == "sequence" and isinstance(sub, dict) and sub["type"] == "alternative" else text
+                 for sub, text, _, _ in children]
+        return ({"type": kind, "items": [item[0] for item in children]}, join.join(texts),
                 turtle, "(" + join.join(item[3] for item in children) + ")")
     if kind == "raw" and isinstance(value, str) and value.startswith("<") and value.endswith(">"):
         term = "<" + iri(value[1:-1], {}) + ">"
         return {"type": "raw", "value": value}, term, term, term
     if kind == "inverse":
         sub, text, turtle, query = path_values(value, prefixes)
+        if isinstance(sub, dict) and sub["type"] in ("sequence", "alternative"):
+            text = f"({text})"
         return {"type": kind, "path": sub}, "^" + text, f"[ sh:inversePath {turtle} ]", "^" + query
     raise FormError("Invalid property path. Every step needs a predicate.")
 
@@ -85,6 +94,9 @@ def index(entries):
 
 
 def labels(default, translations=None):
+    if translations is not None and (not isinstance(translations, dict) or
+            not all(isinstance(k, str) and isinstance(v, str) for k, v in translations.items())):
+        raise FormError("Use a language code and a text value for each translation.")
     return ", ".join(Literal(str(v), lang=k).n3() for k, v in (translations or {"en": default}).items())
 
 
@@ -97,20 +109,50 @@ def check_keys(entry, allowed, owner):
 
 
 def compile_profile(source):
-    """Some published profiles expose fields on target/facet shapes as well as start shapes."""
-    if source.get("schemaVersion") != 1:
+    """Validate an authored draft and produce both artifacts, or a displayable edit error."""
+    try:
+        return _compile_profile(source)
+    except FormError:
+        raise
+    except KeyError as error:
+        raise FormError(f"The profile is missing a required setting: {error.args[0]}.") from None
+    except (TypeError, AttributeError, ValueError, SyntaxError, ParserError) as error:
+        raise FormError(f"Check the profile settings. {error}") from None
+
+
+def _compile_profile(source):
+    if not isinstance(source, dict) or type(source.get("schemaVersion")) is not int or source["schemaVersion"] != 1:
         raise FormError("This profile needs schemaVersion 1.")
     check_keys(source, "schemaVersion title description prefixes defaults assistant datasources classes properties", "Profile")
+    if not isinstance(source.get("title"), str) or not source["title"].strip():
+        raise FormError("Enter a title in Designer settings.")
     check_keys(source.get("defaults", {}), "defaultLabelProperty shapeScope", "Defaults")
     scope = source.get("defaults", {}).get("shapeScope", "start")
     if scope not in {"start", "all"}:
         raise FormError("Choose start classes or all classes as the shape scope.")
     all_shapes = scope == "all"
     check_keys(source.get("assistant", {}), "guidance", "Assistant")
+    guidance = source.get("assistant", {}).get("guidance", [])
+    if not isinstance(guidance, list) or not all(isinstance(note, str) for note in guidance):
+        raise FormError("Write each Assistant guidance note as a separate line of text.")
     prefixes = source["prefixes"]
+    if not isinstance(prefixes, dict) or not prefixes.get("lodeon"):
+        raise FormError("Declare the lodeon namespace for the generated shapes in Designer settings.")
     classes = index(source["classes"])
     fields = index(source["properties"])
     datasources = index(source.get("datasources", []))
+    for key, entry in (*classes.items(), *fields.items()):
+        for name in ("order", "minCount", "minInclusive", "maxInclusive"):
+            if name in entry and (type(entry[name]) not in (int, float)
+                                  or isinstance(entry[name], float) and not math.isfinite(entry[name])):
+                raise FormError(f"Enter a number for {name} in {key}.")
+        if "minCount" in entry and (type(entry["minCount"]) is not int or entry["minCount"] < 0):
+            raise FormError(f"Enter a non-negative whole number for minCount in {key}.")
+        if "minInclusive" in entry and "maxInclusive" in entry and entry["minInclusive"] > entry["maxInclusive"]:
+            raise FormError(f"The maximum must be at least the minimum for {key}.")
+        for name in ("visible", "deactivated", "optional", "negation"):
+            if name in entry and type(entry[name]) is not bool:
+                raise FormError(f"Choose true or false for {name} in {key}.")
     for entries in (classes, datasources, fields if all_shapes else {}):
         if len({shape(key) for key in entries}) != len(entries):
             raise FormError("Two IDs generate the same shape name. Give each a distinct ID.")
@@ -131,6 +173,8 @@ def compile_profile(source):
         if ds.get("type", "sparql") != "sparql":
             raise FormError(f"Unsupported datasource type in {key}.")
         query = ds["queryString"]
+        if not isinstance(query, str) or not query.strip():
+            raise FormError(f"Enter a SPARQL lookup query for {key}.")
         if all_shapes:
             query = query.rstrip() + "\n"
         statement(f"lodeon:{shape(key)}Datasource", [("a", "datasources:SparqlDatasource"),
@@ -194,7 +238,7 @@ def compile_profile(source):
             pairs.append(("sh:property", ref))
             attr = [("sh:path", ttl_path), ("sh:order", str(prop.get("order", order))),
                     ("sh:name", labels(row["label"], prop.get("labels"))), ("sh:nodeKind", "sh:" + KINDS[row["kind"]])]
-            if row["description"]:
+            if row["description"] or prop.get("descriptions"):
                 attr.append(("sh:description", labels(row["description"], prop.get("descriptions"))))
             for name, predicate in (("datatype", "sh:datatype"), ("class", "sh:class")):
                 if prop.get(name):
@@ -221,7 +265,7 @@ def compile_profile(source):
                   defaults={"defaultLabelProperty": default_label}, classes=class_rows,
                   startClasses=starts if all_shapes else sorted(starts, key=lambda c: c["order"]),
                   properties=prop_rows, propertiesBySource={k: [r for _, r, _ in v] for k,v in links.items()},
-                  guidance=source.get("assistant", {}).get("guidance", []))
+                  guidance=guidance)
     if not all_shapes:
         result.update(services=[], datasources=[dict(id=k, type=v.get("type", "sparql"), hasQueryString=bool(v["queryString"]),
                      hasQueryTemplate=False, labelProperty=None, labelPath=None) for k,v in datasources.items()])

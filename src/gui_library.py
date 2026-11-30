@@ -53,7 +53,7 @@ def library_page(handler):
         connection_state="ready" if connected else "offline", instance=escape(instance, quote=True),
         models_tile=notice_html(problem, 400) if problem else package_tile("models", len(models)),
         graphs_tile="" if problem else package_tile("graphs", len(graphs), description="Configure graph connections and Assistant guidance."),
-        query_builder=graph_link("Query Builder", graph_editor + "#paths"),
+        query_builder=graph_link("Query Builder", f"/graphs/query-builder/{first_graph}"),
         prompts=graph_link("Prompts", resources + "?kind=prompts"),
         questions=graph_link("Questions", graph_editor + "#questions"),
         scenarios=graph_link("Scenarios", resources + "?kind=rules"),

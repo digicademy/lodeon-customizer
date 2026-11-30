@@ -13,8 +13,8 @@ from ruamel.yaml import YAML
 from .configuration import ConfigError, config_revision
 from .import_source import local_path, mapping, resource_name
 from .model_form import FormError
-from .package_write import save_files
-from .profile_workspace import merge_edit, profile_directory, replace_bytes
+from .package_write import replace_bytes, save_files
+from .profile_workspace import merge_edit, profile_directory
 
 
 def parse(text):

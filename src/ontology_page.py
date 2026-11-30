@@ -71,7 +71,7 @@ def screen(handler, key, label, revision, graph, root, doc):
     available, issues = available_ontologies(root, doc)
     address = graph.get("sparql", {}).get("endpoint")
     data = {"terms": terms, "linked": linked, "available": available, "revision": revision, "endpoint": bool(address),
-            "designer": "/graphs/design/" + quote(key, safe=""), "label": label}
+            "designer": "/graphs/query-builder/" + quote(key, safe=""), "label": label}
     notice = "".join(f'<p class="small">{escape(issue)}</p>' for issue in issues)
     dialog = workspace_dialog("ontology-picker", "Choose an ontology",
              '<h3>From this package</h3>' + notice + '<div class="source-picker"></div>'

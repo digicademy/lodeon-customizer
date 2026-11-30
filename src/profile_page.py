@@ -9,13 +9,11 @@ from assistant.followups.evaluation import match_followup_rule
 from assistant.followups.validation import parse_followup_rules
 from html import escape
 from pathlib import Path
-from uuid import uuid4
 
 import yaml
 from ruamel.yaml.error import YAMLError
 
-from .authoring_prompts import authoring_system_prompt
-from .execution import execute_model
+from .authoring_model import authoring_call
 from .configuration import ConfigError
 from .graph_resources import GraphResources
 from .graph_resource_views import scenario_steps
@@ -29,26 +27,11 @@ from .question_portfolio import portfolio, public, save_question, section_text
 
 def model_preview(models, fields, action):
     model = fields["model"]
-    if model not in models.profile_ids:
-        raise FormError("Choose a model configured in this local package.")
     question, vocabulary = (fields[k].strip() for k in ("question", "vocabulary"))
     if not question:
         raise FormError("Enter the working question.")
-    offer, = models.catalog([model])["models"]
-    operation = str(uuid4())
     inputs = question + "\n\nVocabulary:\n" + vocabulary
-    instruction = authoring_system_prompt(action)
-
-    def call(text):
-        result = execute_model(models, model, operation_id=operation, connection_id="local-authoring",
-                               call_id=str(uuid4()), messages=[{"role":"system", "content":instruction},
-                                                              {"role":"user", "content":text}], tools=[],
-                               generation=offer["generation"], bounds={k: offer["limits"][k] for k in
-                               ("maxInputCharacters", "maxOutputTokens", "modelRequestTimeoutSeconds")})
-        content = result.get("completion", {}).get("content")
-        if not isinstance(content, str) or not content.strip():
-            raise FormError(f"The model returned no draft ({result.get('error', {}).get('code', 'empty response')}).")
-        return content.strip()
+    call = authoring_call(models, model, action)
 
     if action == "suggest-path":
         answer = call(inputs)

@@ -129,7 +129,7 @@
       const action = node("a", "Use this " + kind + " in Query Builder");
       action.className = "ld-button";
       const seed = new URLSearchParams({type: view.kind, iri: term.iri, label: termLabel(term), kind: term.kind});
-      action.href = data.designer + "#edit/new/" + seed;
+      action.href = data.designer + "#term?" + seed;
       if (dirty()) { action.target = "_blank"; action.rel = "noopener"; }
       detail.append(identity, action);
       target.append(detail);

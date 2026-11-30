@@ -14,7 +14,7 @@ from lodeon_customizer.graph_form import save_graph
 from lodeon_customizer.model_form import FormError
 from lodeon_customizer.model_review import evaluate_drafts
 from lodeon_customizer.profile_discovery import ontology_terms
-from lodeon_customizer.profile_workspace import preview_outputs, save, snapshot
+from lodeon_customizer.profile_workspace import DivergentOutputs, preview_outputs, save, saved_files, snapshot
 from lodeon_customizer.question_portfolio import portfolio, save_question
 
 
@@ -45,6 +45,7 @@ class ProfileDesignerTest(TestCase):
             self.assertEqual(key, "my-library")
             state = snapshot(root, key)
             self.assertFalse(any(path.exists() for path in state["paths"]))
+            self.assertEqual([file["content"] for file in saved_files(root, state)], [None] * 3)
             self.assertFalse(state["readonly"])
             self.assertNotIn("contextFiles", state["graph"])
             source = state["profile"]
@@ -61,6 +62,8 @@ class ProfileDesignerTest(TestCase):
             self.assertEqual(root / node["configFile"], artifacts[2])
             self.assertEqual(json.loads(artifacts[1].read_bytes())["properties"][0]["path"]["type"], "inverse")
             self.assertTrue(len(Graph().parse(artifacts[2])) > 0)
+            self.assertEqual([file["content"] for file in saved_files(root, reopened)],
+                             [p.read_text() for p in artifacts])
             with self.assertRaises(ConfigError):
                 save(root, key, state["revision"], source)
             original = [p.read_bytes() for p in artifacts]
@@ -70,17 +73,37 @@ class ProfileDesignerTest(TestCase):
             self.assertEqual([p.read_bytes() for p in artifacts], original)
             source = reopened["profile"]
             source["properties"][0]["label"] = "Revised"
+            artifacts[0].write_bytes(b"\xef\xbb\xbf# Author's note\r\n" + original[0].replace(b"\n", b"\r\n"))
             artifacts[2].write_bytes(original[2] + b"\n<urn:manual> <urn:holds> <urn:value> .\n")
             state = snapshot(root, key)
             review = preview_outputs(root, state, source)
             self.assertEqual([f["divergent"] for f in review["files"]], [False, False, True])
-            with self.assertRaises(FormError):
+            conflict = review["files"][2]
+            self.assertEqual(conflict["existingContent"], artifacts[2].read_text())
+            self.assertNotIn("<urn:manual>", conflict["generatedContent"])
+            before = [p.read_bytes() for p in (*artifacts, config)]
+            with patch("lodeon_customizer.profile_workspace.load_configuration", side_effect=ConfigError("config_changed")):
+                with self.assertRaises(ConfigError):
+                    save(root, key, state["revision"], source, replace_divergent=True)
+            self.assertEqual([p.read_bytes() for p in (*artifacts, config)], before)
+            with self.assertRaises(DivergentOutputs) as review_needed:
                 save(root, key, state["revision"], source)
+            self.assertEqual(review_needed.exception.files, [conflict])
             self.assertIn(b"<urn:manual>", artifacts[2].read_bytes())
             save(root, key, state["revision"], source, replace_divergent=True)
+            self.assertTrue(artifacts[0].read_bytes().startswith(b"\xef\xbb\xbf# Author's note\r\n"))
+            self.assertNotIn(b"\n", artifacts[0].read_bytes().replace(b"\r\n", b""))
             self.assertNotIn(b"<urn:manual>", artifacts[2].read_bytes())
             artifacts[0].unlink()
             self.assertTrue(snapshot(root, key)["readonly"])
+            independent = root / "graph-schema.json"
+            artifacts[1].rename(independent)
+            doc = yaml.safe_load(config.read_bytes())
+            doc["knowledgeGraph"]["profiles"][key]["contextFiles"]["assistantSchema"] = independent.name
+            config.write_text(yaml.safe_dump(doc))
+            state = snapshot(root, key)
+            self.assertTrue(state["readonly"])
+            self.assertEqual(saved_files(root, state)[1], {"path": independent.name, "content": independent.read_text()})
 
     def test_questions_round_trip_without_generating_or_replacing_graph_outputs(self):
         with TemporaryDirectory() as folder:

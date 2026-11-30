@@ -1,0 +1,22 @@
+.qb-live {min-width:0;margin-top:1rem;border:1px solid var(--lodeon-border);background:var(--lodeon-panel)}
+.qb-live header {padding:.85rem 1rem .65rem}
+.kg-page .qb-live h2,.kg-page .qb-live h3,.kg-page .qb-live p {margin:0}
+.qb-live header p {color:var(--lodeon-muted);font-size:.86rem}
+.qb-live [data-qb-live-host] {min-width:0;padding:0 .45rem}
+.qb-sparnatural-frame {display:block;width:100%;min-width:0;height:180px;border:0;background:var(--lodeon-panel)}
+.qb-live .qb-preview-status {padding:.7rem 1rem;color:var(--lodeon-muted)}
+.qb-preview-query {background:var(--ui-box-body);padding:.75rem 1rem;border-top:1px solid var(--lodeon-border)}
+.kg-page .qb-preview-query h3 {font-size:.86rem}
+.qb-preview-query pre {max-height:16rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:.35rem 0 0;font-size:.8rem}
+.qb-preview-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem .8rem;margin-top:.8rem}
+.qb-preview-actions .ld-button {display:inline-flex;align-items:center;gap:.4rem}
+.qb-preview-actions [data-qb-query-endpoint] {min-width:0;font-size:.8rem;overflow-wrap:anywhere;color:var(--lodeon-muted)}
+.qb-preview-query [data-qb-query-status]:not(:empty) {margin-top:.7rem;font-size:.86rem;font-weight:600}
+.qb-preview-query [data-qb-query-status][data-error] {color:var(--lodeon-danger)}
+.qb-preview-query [data-qb-query-results]:not(:empty) {max-height:22rem;overflow:auto;margin-top:.4rem;background:var(--lodeon-panel);border:1px solid var(--lodeon-border)}
+.qb-preview-query table {width:100%;border-collapse:separate;border-spacing:0;font-size:.8rem}
+.qb-preview-query :is(th,td) {text-align:left;vertical-align:top;padding:.4rem .6rem;white-space:normal;overflow-wrap:anywhere;min-width:6rem}
+.qb-preview-query th {position:sticky;top:0;background:var(--lodeon-surface);border-bottom:1px solid var(--lodeon-border);font-weight:600}
+.qb-preview-query tr+tr td {border-top:1px solid var(--lodeon-border)}
+.qb-preview-query output {display:block;padding:.4rem .6rem;font-weight:600}
+.qb-profile-icon {display:inline-block;width:1em;height:1em;vertical-align:-.12em;background:currentColor;mask-position:center;mask-size:contain;mask-repeat:no-repeat;flex:none}

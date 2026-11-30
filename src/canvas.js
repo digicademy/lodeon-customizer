@@ -220,6 +220,12 @@
         lastHash = "edit/new";
       }
     }
+    if (view === "question" && !id && termQuery) {
+      byId("wording").value = new URLSearchParams(termQuery).get("wording") || "";
+      byId("wording").dispatchEvent(new Event("input", {bubbles:true}));
+      history.replaceState(null, "", "#question");
+      lastHash = "question";
+    }
     if(view==="start") {
       clearSuggestion();
       questionList(byId("start-questions"),"",true);

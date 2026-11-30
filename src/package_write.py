@@ -1,9 +1,28 @@
 """Publish package resources and configuration together, with rollback on failure."""
 
-from .configuration import ConfigError, create_if_absent, update_settings
+import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from .configuration import ConfigError, config_revision, create_if_absent, update_settings
 from .import_source import local_path
-from .profile_workspace import replace_bytes
 from .profiles import LocalModels
+
+
+def replace_bytes(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as pending:
+        temp = Path(pending.name)
+        try:
+            pending.write(content)
+        except BaseException:
+            pending.close()
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def save_files(config, revision, files, edit, identity):
@@ -38,6 +57,14 @@ def publish_files(config, revision, files, edit, check):
         return check(candidate)
 
     try:
+        if edit is None:
+            original = config.read_bytes()
+            if config_revision(config, original) != revision:
+                raise ConfigError("config_changed")
+            result = publish(config)
+            if config.read_bytes() != original:
+                raise ConfigError("config_changed")
+            return result
         return update_settings(config, revision, publish, edit)
     except BaseException:
         for path, old, new in reversed(written):

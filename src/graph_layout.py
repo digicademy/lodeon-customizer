@@ -13,7 +13,7 @@ def graph_layout(key, label, content, active, *, server, footer=""):
     sections = (
         ("connection", "Connection", f"/graphs/edit/{graph}"),
         ("ontologies", "Ontologies", f"/graphs/ontologies/{graph}"),
-        ("query-builder", "Query Builder", design + "#paths"),
+        ("query-builder", "Query Builder", f"/graphs/query-builder/{graph}"),
         ("prompts", "Prompts", resources + "?kind=prompts"),
         ("questions", "Questions", design + "#questions"),
         ("rules", "Scenarios", resources + "?kind=rules"),

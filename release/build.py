@@ -119,6 +119,7 @@ def build(core, work, output, channel):
         info = build_information(core, channel, version)
         (package / "src/build-info.json").write_text(json.dumps(info), encoding="utf-8")
         desktop_assets = build_ui(core, ROOT, work / "ui", python)
+        shutil.copytree(desktop_assets / "sparnatural", package / "src/sparnatural")
         for filename in ("desktop.css", "desktop-theme.js"):
             shutil.copy2(desktop_assets / filename, package / "src" / filename)
         shutil.copy2(ROOT / "pyproject.toml", package)

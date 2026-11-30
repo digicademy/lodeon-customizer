@@ -4,3 +4,7 @@ prompts:
     file: suggest-path.md
   model-check:
     file: model-check.md
+  design-paths:
+    file: design-paths.md
+  suggest-path-setting:
+    file: suggest-path-setting.md

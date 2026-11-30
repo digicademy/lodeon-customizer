@@ -9,7 +9,7 @@ import yaml
 from .configuration import ConfigError, config_revision, package_settings
 from .files_catalog import CATEGORIES, EDITABLE, KINDS, catalog
 from .model_form import FormError
-from .profile_workspace import replace_bytes
+from .package_write import replace_bytes
 from .workspace_ui import area_icon, lead, workspace_footer
 
 PUBLIC_NOTE = "Provider keys and private Customizer settings stay outside the public package inventory."
