@@ -16,7 +16,9 @@ from lodeon_customizer.configuration import config_revision, data_directory, ini
 from lodeon_customizer.model_form import FIELDS, FormError, key_revision, save_key, save_model, values_for
 from lodeon_customizer.execution import execute_model
 from lodeon_customizer.profiles import ConfigError, LocalModels
-from lodeon_customizer.authoring_model import claim_review, generate_review, prepare_review
+from lodeon_customizer.authoring_model import claim_review, generate_review, invoke_personal, prepare_review
+from lodeon_customizer.authoring_selection import available_models
+from lodeon_customizer.grants import Grants
 from lodeon_customizer.profile_authoring import prepare_question_authoring
 from lodeon_customizer.profile_workspace import snapshot
 from lodeon_customizer.query_builder_assistance import prepare_query_authoring
@@ -250,23 +252,25 @@ class FoundationTest(unittest.TestCase):
         query = "SELECT ?item ?owner WHERE { ?item <urn:owner> ?owner }"
         responses = [SimpleNamespace(choices=[SimpleNamespace(message={"content": text})])
                      for text in (json.dumps(suggestion), query, query)]
-        offer, = models.catalog(models.profile_ids)["models"]
+        server = SimpleNamespace(models=models, grants=Grants(None, models.profile_ids))
+        model, = available_models(server)
         requests = {}
         scope = (self.root, "graph", "revision", models.revision)
         reviewed = []
         with patch("lodeon_customizer.execution._call_provider", side_effect=responses) as provider:
             for action in ("suggest-path", "model-check"):
                 task = prepare_question_authoring({**fields, "suggestion": action})
-                preview = prepare_review(requests, scope, offer, task)
+                preview = prepare_review(requests, scope, model, task)
                 token = preview["requestId"]
                 self.assertEqual(provider.call_count, len(reviewed))
                 reviewed.extend(call["messages"] for call in preview["calls"])
                 with self.assertRaises(FormError):
                     claim_review(requests, scope, token, "another-model")
-                request = claim_review(requests, scope, token, "local-gemma")
+                request = claim_review(requests, scope, token, model)
                 with self.assertRaises(FormError):
-                    claim_review(requests, scope, token, "local-gemma")
-                result = generate_review(models, token, request, lambda: None)
+                    claim_review(requests, scope, token, model)
+                result = generate_review(request, lambda messages: invoke_personal(models, model["id"], messages, token),
+                                         lambda: None)
                 self.assertEqual(result.pop("model"), preview["model"])
                 if action == "suggest-path":
                     self.assertEqual(result["steps"], ["owner"])
@@ -284,7 +288,8 @@ class FoundationTest(unittest.TestCase):
 
     def test_authoring_request_is_revoked_by_switch_cancel_and_changed_package(self):
         models = LocalModels.load(self.ollama, SERVICE, {"OLLAMA_BASE_URL": "http://localhost:11434"})
-        server = SimpleNamespace(data=self.root, models=models, authoring_requests={}, authoring_choices={},
+        server = SimpleNamespace(data=self.root, models=models, grants=Grants(None, models.profile_ids),
+                                 authoring_requests={}, authoring_choices={},
                                  settings_lock=RLock(), folder_warning="")
         handler = SimpleNamespace(path="/graphs/query-builder/test", command="POST", server=server,
                                   _reply=lambda status, data: (status, data))

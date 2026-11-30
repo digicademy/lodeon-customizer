@@ -23,6 +23,7 @@ function createGraphAuthoring({state, post, onSelection}) {
   const send = review.querySelector("[data-author-send]");
   let active = null;
   let choosing = false;
+  let rosterRequest = 0;
 
   const element = (tag, text) => {
     const node = document.createElement(tag);
@@ -40,11 +41,9 @@ function createGraphAuthoring({state, post, onSelection}) {
     const label = selected()?.label || (state.model ? "Model unavailable" : "Manual editing");
     for (const name of document.querySelectorAll("[data-author-name]")) name.textContent = label;
   }
-  function choose() {
-    if (chooser.open) return;
-    errorNote.hidden = true;
+  function drawChoices() {
     list.replaceChildren();
-    if (!state.models.length) list.append(element("p", "Add a personal model under Models to request suggestions."));
+    if (!state.models.length) list.append(element("p", "Add a model under Models or connect a workbench that shares its models."));
     for (const row of [...state.models, {id:"", label:"Manual editing"}]) {
       const button = element("button", "");
       button.type = "button";
@@ -55,7 +54,7 @@ function createGraphAuthoring({state, post, onSelection}) {
       copy.className = "rowcopy";
       let detail = row.id ? sourceLabel(row) : "Draw and write directly";
       if (row.provider) detail += " · " + row.provider;
-      if (row.id && state.models.some(other => other.id !== row.id && other.label === row.label)) detail += " · " + row.id;
+      if (row.id && state.models.some(other => other.id !== row.id && other.label === row.label)) detail += " · " + (row.profileId || row.id);
       if (row.available === false) detail += " · Unavailable";
       copy.append(element("strong", row.label), element("small", detail));
       button.append(copy, element("span", row.id === state.model ? "✓" : ""));
@@ -76,7 +75,27 @@ function createGraphAuthoring({state, post, onSelection}) {
       });
       list.append(button);
     }
+  }
+  async function choose() {
+    if (chooser.open) return;
+    const seq = ++rosterRequest;
+    errorNote.hidden = true;
+    list.replaceChildren(element("p", "Loading available models…"));
     chooser.showModal();
+    try {
+      const roster = await post("authoring-models");
+      if (!chooser.open || seq !== rosterRequest) return;
+      const before = selected()?.id;
+      Object.assign(state, roster);
+      chooserLabels();
+      if (before !== selected()?.id) onSelection?.();
+      drawChoices();
+    } catch (error) {
+      if (!chooser.open || seq !== rosterRequest) return;
+      list.replaceChildren();
+      errorNote.textContent = error.message;
+      errorNote.hidden = false;
+    }
   }
 
   function cancelTicket(task) {
@@ -99,6 +118,10 @@ function createGraphAuthoring({state, post, onSelection}) {
   function showInput(prepared) {
     const model = prepared.model;
     recipient.textContent = "Send to " + model.label + " · " + sourceLabel(model) + (model.provider ? " · " + model.provider : "");
+    const disclosure = review.querySelector("[data-author-instance]");
+    disclosure.hidden = model.source !== "instance";
+    if (!disclosure.hidden) disclosure.textContent = "Your workbench at " + model.instance +
+      " will send these messages to its model provider. Its trace settings may record them.";
     messages.replaceChildren();
     for (const [index, call] of prepared.calls.entries()) {
       if (prepared.calls.length > 1) messages.append(element("h3", (index + 1) + ". " + call.label));
@@ -135,6 +158,7 @@ function createGraphAuthoring({state, post, onSelection}) {
       const task = {model, resolve, reject, controller:new AbortController()};
       active = task;
       recipient.textContent = model.label + " · " + sourceLabel(model);
+      review.querySelector("[data-author-instance]").hidden = true;
       messages.replaceChildren();
       send.disabled = true;
       progress.textContent = "Preparing the input for review…";

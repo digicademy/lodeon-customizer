@@ -4,6 +4,8 @@ import json
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +21,79 @@ from lodeon_customizer.profiles import LocalModels
 
 
 class TransportTest(unittest.TestCase):
+    def test_reviewed_graph_call_only_reaches_the_chosen_editor(self):
+        origin = "https://lodeon.example"
+        models = SimpleNamespace(origin=origin, profile_ids=(), brokers={}, instance_settings={})
+        with ModelService(("127.0.0.1", 0), models) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                def post(route, body, token=None):
+                    headers = {"Origin": origin, "Content-Type": "application/json"}
+                    if token:
+                        headers["Authorization"] = "Bearer " + token
+                    with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=3)) as conn:
+                        conn.request("POST", "/v1/" + route, json.dumps(body) if body is not None else None, headers)
+                        response = conn.getresponse()
+                        content = response.read()
+                        return response.status, json.loads(content) if content else None
+
+                next_call = "graph-authoring/next"
+                result = "graph-authoring/result"
+                models_only = post("connect", {"models": True})[1]["grant"]
+                self.assertEqual(post(next_call, {}, models_only)[0], 403)
+                self.assertEqual(post(result, {"callId": "x", "content": "x"}, models_only)[0], 403)
+                model = {"id": "worker", "label": "Worker", "provider": "ollama", "sampling": {}}
+
+                def connect():
+                    status, pair = post("connect", {"models": True, "knowledgeGraphs": []})
+                    self.assertEqual(status, 200)
+                    self.assertEqual(post("instance-models", {"models": [model]}, pair["grant"])[0], 200)
+                    return pair
+
+                owner = connect()
+                other = connect()
+                self.assertEqual(server.grants.authoring_models(), (None, {}))
+                with patch("lodeon_customizer.grants.AUTHORING_POLL_SECONDS", 0):
+                    self.assertEqual(post(next_call, {}, owner["grant"])[0], 204)
+                    self.assertEqual(server.grants.authoring_models(), (owner["connectionId"], {"worker": model}))
+
+                messages = [{"role": "system", "content": "Suggest a path."}, {"role": "user", "content": "Terms"}]
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    def begin():
+                        return pool.submit(server.grants.invoke_authoring, owner["connectionId"], "worker",
+                                           messages, "review", threading.Event())
+
+                    future = begin()
+                    with patch("lodeon_customizer.grants.AUTHORING_POLL_SECONDS", 0):
+                        self.assertEqual(post(next_call, {}, other["grant"])[0], 204)
+                        self.assertEqual(server.grants.authoring_models()[0], other["connectionId"])
+                        self.assertEqual(server.grants.authoring_models(owner["connectionId"])[0], owner["connectionId"])
+                    status, call = post(next_call, {}, owner["grant"])
+                    self.assertEqual(status, 200)
+                    self.assertEqual(call, {"callId": call["callId"], "modelProfileId": "worker", "messages": messages})
+                    reply = {"callId": call["callId"], "content": "Candidate"}
+                    self.assertEqual(post(result, reply, other["grant"])[0], 410)
+                    self.assertEqual(post(result, {**reply, "toolCalls": []}, owner["grant"])[0], 400)
+                    with patch("lodeon_customizer.grants.AUTHORING_POLL_SECONDS", 0):
+                        self.assertEqual(post(next_call, {}, owner["grant"])[0], 204)
+                    self.assertEqual(post(result, reply, owner["grant"])[0], 204)
+                    self.assertEqual(future.result(timeout=2), "Candidate")
+                    self.assertEqual(post(result, reply, owner["grant"])[0], 410)
+
+                    future = begin()
+                    _, call = post(next_call, {}, owner["grant"])
+                    server.grants.cancel_authoring("review")
+                    with self.assertRaisesRegex(ValueError, "cancelled"):
+                        future.result(timeout=2)
+                    self.assertEqual(post(result, {"callId": call["callId"], "content": "Late"}, owner["grant"])[0], 410)
+                    future = begin()
+                    post(next_call, {}, owner["grant"])
+                    self.assertEqual(post("disconnect", None, owner["grant"])[0], 204)
+                    with self.assertRaisesRegex(ValueError, "no longer available"):
+                        future.result(timeout=2)
+            finally:
+                server.shutdown()
+
     def test_save_local_instance_and_connect_from_its_origin(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

@@ -7,6 +7,19 @@ import time
 from dataclasses import dataclass, field
 from uuid import uuid4
 
+from .model_form import FormError
+
+
+AUTHORING_POLL_SECONDS = 15
+# A connected tab keeps one long poll open, including during inference.
+AUTHORING_LEASE_SECONDS = AUTHORING_POLL_SECONDS * 3
+AUTHORING_ERRORS = {
+    "denied": "The instance no longer permits this model for graph authoring.",
+    "connection_failed": "The connected Editor could not reach the instance.",
+    "timeout": "The instance model timed out.",
+    "model_failed": "The instance model returned no usable draft.",
+}
+
 
 def graph_roster(items):
     """Accept public graph metadata from the connected tab only."""
@@ -30,6 +43,18 @@ def graph_roster(items):
 
 
 @dataclass
+class AuthoringCall:
+    request_id: str
+    model_id: str
+    messages: list
+    cancelled: threading.Event
+    id: str = field(default_factory=lambda: uuid4().hex)
+    delivered: bool = False
+    content: str | None = None
+    error: str | None = None
+
+
+@dataclass
 class Grant:
     origin: str
     models_allowed: bool
@@ -38,13 +63,16 @@ class Grant:
     connection: str = field(default_factory=lambda: uuid4().hex)
     instance_models: dict | None = None
     instance_graphs: dict | None = None
+    authoring_until: float = 0
+    authoring_call: AuthoringCall | None = None
+    authoring_polling: bool = False
     used: set = field(default_factory=set)
     cancelled: set = field(default_factory=set)
 
 
 class Grants:
     def __init__(self, origin, profiles, *, calls=1024, tokens=2**31, lifetime=86400):
-        self.lock = threading.RLock()
+        self.lock = threading.Condition()
         self.origin = origin
         self.profiles = frozenset(profiles)
         self.calls = calls
@@ -78,7 +106,104 @@ class Grants:
 
     def share_models(self, origin, token, models):
         with self.lock:
-            self.get(origin, token).instance_models = models
+            grant = self.get(origin, token)
+            if grant.authoring_call and grant.authoring_call.model_id not in models:
+                grant.authoring_call.error = "denied"
+            grant.instance_models = models
+            self.lock.notify_all()
+
+    def authoring_models(self, preferred_connection=None):
+        """Keep the graph's chosen tab while it receives calls, otherwise show the newest receiver."""
+        with self.lock:
+            now = time.monotonic()
+            receivers = {g.connection: g.instance_models for g in self.active.values()
+                         if g.models_allowed and g.instance_graphs is not None and g.instance_models is not None
+                         and min(g.authoring_until, g.ends) > now}
+            connection = preferred_connection if preferred_connection in receivers else next(reversed(receivers), None)
+            return connection, receivers.get(connection, {})
+
+    def invoke_authoring(self, connection_id, profile_id, messages, request_id, cancelled):
+        with self.lock:
+            grant = next((g for g in self.active.values() if g.connection == connection_id), None)
+            if grant is None or not grant.models_allowed or grant.instance_graphs is None:
+                raise FormError("Reconnect the Editor to use this instance model.")
+            if grant.authoring_call is not None:
+                raise FormError("The connected Editor is handling another suggestion. Try again when it finishes.")
+            call = AuthoringCall(request_id, profile_id, messages, cancelled)
+            grant.authoring_call = call
+            self.lock.notify_all()
+            try:
+                while True:
+                    if cancelled.is_set() or grant.authoring_call is not call:
+                        raise FormError("The authoring request was cancelled.")
+                    remaining = min(grant.ends, grant.authoring_until) - time.monotonic()
+                    if remaining <= 0 or not self.origin or profile_id not in (grant.instance_models or {}):
+                        raise FormError("The instance model is no longer available. Reconnect the Editor or choose another model.")
+                    if call.error:
+                        raise FormError(AUTHORING_ERRORS[call.error])
+                    if call.content is not None:
+                        return call.content
+                    self.lock.wait(remaining)
+            finally:
+                if grant.authoring_call is call:
+                    grant.authoring_call = None
+                self.lock.notify_all()
+
+    def cancel_authoring(self, request_id):
+        with self.lock:
+            for grant in self.active.values():
+                call = grant.authoring_call
+                if call and call.request_id == request_id:
+                    call.cancelled.set()
+                    grant.authoring_call = None
+            self.lock.notify_all()
+
+    def next_authoring(self, origin, token):
+        with self.lock:
+            grant = self.get(origin, token)
+            if not grant.models_allowed or grant.instance_graphs is None:
+                raise ValueError("denied")
+            if grant.authoring_polling:
+                raise ValueError("busy")
+            now = time.monotonic()
+            if grant.authoring_call and grant.authoring_until <= now:
+                grant.authoring_call.error = "connection_failed"
+                self.lock.notify_all()
+            grant.authoring_until = now + AUTHORING_LEASE_SECONDS
+            deadline = min(grant.ends, now + AUTHORING_POLL_SECONDS)
+            grant.authoring_polling = True
+            try:
+                while True:
+                    self.get(origin, token)
+                    call = grant.authoring_call
+                    if (call and not call.delivered and not call.error and not call.cancelled.is_set()
+                            and call.model_id in (grant.instance_models or {})):
+                        call.delivered = True
+                        return {"callId": call.id, "modelProfileId": call.model_id, "messages": call.messages}
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        return None
+                    self.lock.wait(remaining)
+            finally:
+                grant.authoring_polling = False
+
+    def finish_authoring(self, origin, token, body):
+        with self.lock:
+            grant = self.get(origin, token)
+            if not grant.models_allowed or grant.instance_graphs is None:
+                raise ValueError("denied")
+            if (not isinstance(body, dict) or set(body) not in ({"callId", "content"}, {"callId", "error"})
+                    or not isinstance(body["callId"], str)
+                    or ("content" in body and (not isinstance(body["content"], str) or not body["content"].strip()))
+                    or ("error" in body and body["error"] not in AUTHORING_ERRORS)):
+                raise ValueError("invalid_request")
+            call = grant.authoring_call
+            if (not call or call.id != body["callId"] or not call.delivered or call.cancelled.is_set()
+                    or call.content is not None or call.error or call.model_id not in (grant.instance_models or {})
+                    or grant.authoring_until <= time.monotonic()):
+                raise ValueError("closed")
+            call.content, call.error = body.get("content"), body.get("error")
+            self.lock.notify_all()
 
     def connected(self):
         with self.lock:
@@ -104,7 +229,9 @@ class Grants:
         with self.lock:
             for token, grant in self.active.items():
                 if grant.connection == connection:
+                    grant.authoring_until = 0
                     del self.active[token]
+                    self.lock.notify_all()
                     return
             raise ValueError("denied")
 
@@ -112,6 +239,7 @@ class Grants:
         with self.lock:
             self.origin = None
             self.active.clear()
+            self.lock.notify_all()
 
     def claim(self, origin, token, payload, max_tokens=None):
         with self.lock:

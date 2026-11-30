@@ -4,12 +4,12 @@
 
 ## Current work package — deliver the approved Customizer
 
-**The complete interactive mockup was accepted on 29 November 2026. Steps 1–5 are accepted. Step 6 delivers the personal-model authoring workflow for review. Using an instance model for package authoring still needs agreement on the hosted call and its permitted inputs.**
+**The complete interactive mockup was accepted on 29 November 2026. Steps 1–5 and the personal-model authoring workflow are accepted. Step 6 now also supports authoring with an authorized instance model and is ready for final review. Step 7 covers Prompts.**
 
 | Area | Position at handover |
 | --- | --- |
 | Interaction and visual design | Final English reference for every view, its controls and its behavior. |
-| Desktop views delivered for review | Shared shell, Home, Files, GUI library, Models, Brokers, the three imports, Knowledge Graphs, Connection, Ontologies, External Tools and Query Builder accepted. The shared authoring-model chooser and input review for personal models are ready for review. |
+| Desktop views delivered for review | Shared shell, Home, Files, GUI library, Models, Brokers, the three imports, Knowledge Graphs, Connection, Ontologies, External Tools, Query Builder and personal-model input review accepted. Authoring with an instance model is ready for review. |
 | Package foundation | The first three earlier steps were accepted for opening one package, importing into it and resolving inherited resources. Reuse the manifest, inventory, import, file-writing and conflict checks. |
 | Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. Step 3 connects model and broker cards, both model forms and the seven-task broker editor to the open package. Step 4 adds the graph cards, offline connection settings and per-file ontology editing. Step 5 connects the editable path canvas, reviewed personal-model suggestions, generated package files and live Sparnatural. |
 | Connected Editor | Explicit Connect can also share this user’s graph summaries for local editing. Remembering that link across sessions, refreshing all relevant catalogs after saves and actually using a locally configured graph in the Editor remain open. |
@@ -115,7 +115,11 @@ All 31 desktop checks passed. A Chromium check compared both reviewed messages f
 
 In the Query Builder, local Ollama `gemma4:12b` proposed a book-to-author path. The reviewer discarded and then accepted the candidate. The model returned an empty reply for the path description. The same draft stayed open while the reviewer switched to `ministral-3:14b`, applied its description and saved the package. Chromium also verified cancellation before and during inference, Day and Night, and the review dialog at 390 px.
 
-**Decision pending for instance models.** The connected Editor currently shares a roster. The proposed extension would relay only the reviewed authoring messages to an instance model the user may invoke, after **Send to model**. It would require both model and graph customization permissions. The instance and its model provider would receive these messages, subject to the instance’s trace settings. The call would have no tools or access to package files. Hosted implementation and verification await agreement on this boundary. Step 7 covers the Prompts view.
+### Step 6 — instance authoring models, 30 November 2026
+
+**Approved and implemented.** Connect through **Settings → Customize Workbench**, then choose an **Instance model** in the graph’s **Authoring model** dialog. Keeping the Editor tab open makes its permitted concrete models available. The input review identifies the instance, provider, and messages. **Send to model** authorizes forwarding that input. Each call uses the existing Editor session and the instance’s model permissions, limits and trace settings. Both model and graph customization must be enabled. Reference queries and test records for the local comparison stay on the computer.
+
+In Chromium, a signed-in Editor and the Customizer opened a graph that existed only in the local package. A personal model had the same ID and label as the instance model. Cancelling the input review sent zero calls. After confirmation the Core received precisely the displayed messages and called the chosen Ollama `ministral-3:14b` once, with no tools or hosted KG. The reviewer opened its book-to-author path on the canvas, accepted it and saved the package. Disconnecting made the selected instance model unavailable. Full trace `1796046004063-90ceb77e4332` records the provider exchange. All 32 desktop checks, 14 focused Editor tests, the Editor production build and 683 Core API tests passed. The paired SPARQL comparison also retained the personal-model workflow. The next review is **Step 7 — Prompts**.
 
 ## Earlier package-editor work and evidence
 

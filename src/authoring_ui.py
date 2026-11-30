@@ -17,7 +17,7 @@ def authoring_dialogs():
                                '<div class="author-model-list"></div><p data-author-error role="alert" hidden></p>',
                                '<button type="button" class="ld-button" data-dialog-close>Close</button>')
     review = workspace_dialog("author-input-dialog", "Review model input",
-                              '<p data-author-recipient></p><div data-author-messages></div>'
+                              '<p data-author-recipient></p><p data-author-instance hidden></p><div data-author-messages></div>'
                               '<p data-author-progress role="status"></p>',
                               cancel + '<button type="button" class="ld-button primary" data-author-send disabled>Send to model</button>')
     return chooser + review

@@ -4,8 +4,8 @@ import json
 from html import escape
 from urllib.parse import unquote, urlsplit
 
-from .authoring_model import claim_review, generate_review, prepare_review
-from .authoring_selection import authoring_state, choose_model
+from .authoring_model import claim_review, generate_review, invoke_personal, prepare_review
+from .authoring_selection import active_model, authoring_state, choose_model
 from .configuration import ConfigError
 from .authoring_ui import authoring_dialogs, model_control
 from .desktop import page, send_editor
@@ -81,11 +81,9 @@ def submission(handler):
 
 
 def prepare_request(server, root, key, state, scope, fields):
-    model = fields.get("model")
-    models = server.models
-    selection = authoring_state(server, root, key)["model"]
-    if model != selection or model not in models.profile_ids:
-        raise FormError("Choose an available personal authoring model first.")
+    model = active_model(server, root, key)
+    if not model or fields.get("model") != model["id"]:
+        raise FormError("This model is unavailable. Open Authoring model to choose an available model.")
     suggestion = fields.get("suggestion")
     if suggestion in {"suggest-path", "model-check"}:
         task = prepare_question_authoring(fields)
@@ -98,8 +96,14 @@ def prepare_request(server, root, key, state, scope, fields):
         task = prepare_query_authoring(fields, terms)
     else:
         raise FormError("Choose a graph authoring action.")
-    offer, = models.catalog([model])["models"]
-    return prepare_review(server.authoring_requests, scope, offer, task)
+    return prepare_review(server.authoring_requests, scope, model, task)
+
+
+def cancel_review(server, token):
+    request = server.authoring_requests.pop(token)
+    request.cancelled.set()
+    if request.model["source"] == "instance":
+        server.grants.cancel_authoring(token)
 
 
 def handle(handler):
@@ -119,7 +123,7 @@ def handle(handler):
                 if action == "cancel":
                     request = server.authoring_requests.get(token)
                     if request and request.scope[:3] == (root, key, fields["revision"]):
-                        del server.authoring_requests[token]
+                        cancel_review(server, token)
                     return handler._reply(200, {"cancelled": True})
             state = snapshot(root, key)
             if fields is None:
@@ -133,13 +137,15 @@ def handle(handler):
                 return handler._reply(200, saved_files(root, state)[index])
             models = server.models
             scope = (root, key, state["revision"], models.revision)
+            if action == "authoring-models":
+                return handler._reply(200, authoring_state(server, root, key))
             if action == "choose-model":
                 old = authoring_state(server, root, key)["model"]
                 choice = choose_model(server, root, key, fields["model"])
                 if choice["model"] != old:
                     for token, review in tuple(server.authoring_requests.items()):
                         if review.scope[:2] == scope[:2]:
-                            del server.authoring_requests[token]
+                            cancel_review(server, token)
                 return handler._reply(200, choice)
             if action == "save":
                 if state["readonly"]:
@@ -155,8 +161,9 @@ def handle(handler):
                 return handler._reply(200, prepare_request(server, root, key, state, scope, fields))
             if action != "generate":
                 raise FormError("Choose a reviewed authoring request.")
-            selection = authoring_state(server, root, key)["model"]
-            request = claim_review(server.authoring_requests, scope, token, selection)
+            model = active_model(server, root, key)
+            request = claim_review(server.authoring_requests, scope, token, model)
+            grants = server.grants
 
         def check_current():
             with server.settings_lock:
@@ -164,11 +171,16 @@ def handle(handler):
                         or snapshot(root, key)["revision"] != state["revision"]):
                     raise ConfigError("config_changed")
                 if (server.authoring_requests.get(token) is not request
-                        or authoring_state(server, root, key)["model"] != request.model["id"]):
+                        or active_model(server, root, key) != request.model):
                     raise FormError("The authoring request was cancelled. The draft was preserved.")
 
+        def invoke(messages):
+            if model["source"] == "instance":
+                return grants.invoke_authoring(model["connectionId"], model["profileId"], messages, token, request.cancelled)
+            return invoke_personal(models, model["id"], messages, token)
+
         try:
-            result = generate_review(models, token, request, check_current)
+            result = generate_review(request, invoke, check_current)
             return handler._reply(200, result)
         finally:
             with server.settings_lock:

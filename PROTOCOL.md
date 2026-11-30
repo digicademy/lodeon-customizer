@@ -46,6 +46,8 @@ instance. The existing browser evidence and its limits are in the roadmap.
 | GET `/v1/catalog` | Local bearer grant | `200 {revision, models}` |
 | GET `/v1/targets` | Local bearer grant | Models, broker summaries and optional default |
 | POST `/v1/instance-models` | Grant and `{models: [{id, label, provider, sampling}]}` from the current authorized instance status | Per-model sampling overrides for those IDs. Sampling accepts only optional temperature and topP. The connected tab can repeat this exchange with its authorized instance roster to refresh saved overrides. An empty result clears its previous overrides. The roster expires with its grant. |
+| POST `/v1/graph-authoring/next` | Local bearer grant and `{}` from the connected Editor. Requires both model and graph permissions. | One reviewed `{callId, modelProfileId, messages}` request, or 204 after an idle poll. |
+| POST `/v1/graph-authoring/result` | Same local grant and `{callId, content}` or `{callId, error}`. | 204 on completion. Only the grant which received the call may complete it, once. |
 | POST `/v1/broker` | Grant and `{target, revision}` | Selected broker policy and member offers |
 | POST `/v1/invoke` | Grant and invocation | One terminal result envelope |
 | POST `/v1/cancel` | Grant and `{operationId, callId, connectionId}` | `204` after recording cancellation |
@@ -65,6 +67,14 @@ the authorized roster or its permission changes. Disconnecting or expiry
 removes the roster from the desktop view. A local contribution can override the shared label and description alone.
 Testing the endpoint requires a locally supplied address. Editing a published
 graph’s source files requires importing its package.
+
+### Graph authoring with an instance model
+
+The Editor starts receiving requests when its connection allows both model and graph customization and it can offer a concrete instance model. Each tab has its own grant. A 15-second long poll renews its availability, including while a provider call is in progress. Disconnect revokes the grant immediately. If polling stops, its authoring availability expires within 45 seconds. The desktop lists the receiving tab’s models and binds a reviewed request to that tab and model. A new connection requires a fresh choice for that instance model.
+
+**Send to model** makes one pair of reviewed text messages available for delivery. The Editor posts `{modelId, messages}` to its own `/api/assistant/graph-authoring` using its existing authentication. Core checks its effective permissions and model access again, runs the selected concrete model with the hosted limits and returns its text. The Editor returns only the text or one of `denied`, `timeout`, `model_failed` and `connection_failed` to loopback. The two-call SPARQL comparison uses the same reviewed recipient for each call. Cancelling discards pending or late replies. A call already dispatched to the provider can still finish.
+
+The hosted input consists of one system instruction and one user message. There is no hosted KG selection, graph file access, tool invocation or model-supplied endpoint. The reference query and test records for local evaluation stay in the desktop process. The instance's ordinary trace settings apply to the forwarded messages and model reply.
 
 ## Fields crossing each boundary
 

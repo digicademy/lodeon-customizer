@@ -1,7 +1,8 @@
-"""Prepare graph-authoring messages for review and run the confirmed personal model."""
+"""Bind reviewed graph-authoring messages to their recipient until sent or cancelled."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from threading import Event
 from time import monotonic
 from uuid import uuid4
 
@@ -27,9 +28,10 @@ class AuthoringRequest:
     decode: Callable[[list[str]], dict]
     created: float
     started: bool = False
+    cancelled: Event = field(default_factory=Event)
 
 
-def prepare_review(requests, scope, offer, task):
+def prepare_review(requests, scope, model, task):
     # Normally the dialog releases its draft on send, close or navigation. Reclaim
     # abandoned, unsent previews too if the browser was killed while reviewing one.
     now = monotonic()
@@ -39,7 +41,6 @@ def prepare_review(requests, scope, offer, task):
     instruction = authoring_system_prompt(task.prompt)
     calls = [{"label": label, "messages": [{"role": "system", "content": instruction},
                                            {"role": "user", "content": text}]} for label, text in task.inputs]
-    model = {"source": "personal", "id": offer["target"]["profileId"], "label": offer["label"], "provider": offer["provider"]}
     request_id = uuid4().hex
     requests[request_id] = AuthoringRequest(scope, model, calls, task.decode, now)
     return {"requestId": request_id, "model": model, "calls": calls}
@@ -47,7 +48,7 @@ def prepare_review(requests, scope, offer, task):
 
 def claim_review(requests, scope, request_id, selected_model):
     request = requests.get(request_id)
-    if request is None or request.scope != scope or request.model["id"] != selected_model or request.started:
+    if request is None or request.scope != scope or request.model != selected_model or request.started:
         raise FormError("This request is no longer available. Review a new suggestion request.")
     if monotonic() - request.created >= REVIEW_LIFETIME:
         del requests[request_id]
@@ -70,11 +71,11 @@ def invoke_personal(models, model, messages, operation_id):
     return content.strip()
 
 
-def generate_review(models, request_id, request, check_current):
+def generate_review(request, invoke, check_current):
     replies = []
     for call in request.calls:
         check_current()
-        replies.append(invoke_personal(models, request.model["id"], call["messages"], request_id))
+        replies.append(invoke(call["messages"]))
     result = request.decode(replies)
     check_current()
     return {**result, "model": request.model}

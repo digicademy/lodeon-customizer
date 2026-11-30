@@ -27,6 +27,8 @@ from .instance_form import read_catalog
 ROUTES = {
     "connect": "POST",
     "instance-models": "POST",
+    "graph-authoring/next": "POST",
+    "graph-authoring/result": "POST",
     "catalog": "GET",
     "targets": "GET",
     "broker": "POST",
@@ -34,7 +36,7 @@ ROUTES = {
     "cancel": "POST",
     "disconnect": "POST",
 }
-BODY = {"connect", "instance-models", "broker", "invoke", "cancel"}
+BODY = {"connect", "instance-models", "graph-authoring/next", "graph-authoring/result", "broker", "invoke", "cancel"}
 STATUS = {
     "denied": 403,
     "invalid_request": 400,
@@ -288,6 +290,12 @@ class ModelHandler(BaseHTTPRequestHandler):
                 installed = read_catalog(body)
                 grants.share_models(origin, token, installed)
                 result = {k: v for k, v in models.instance_settings.items() if k in installed and v}
+            elif route == "graph-authoring/next":
+                _closed(body, set())
+                result = grants.next_authoring(origin, token)
+            elif route == "graph-authoring/result":
+                grants.finish_authoring(origin, token, body)
+                result = None
             elif route == "catalog":
                 result = models.catalog(grant.profiles.intersection(models.profile_ids))
             elif route == "targets":
@@ -303,9 +311,14 @@ class ModelHandler(BaseHTTPRequestHandler):
             else:
                 result = self._call(route, body, origin, token, grant, grants, models)
             return self._reply(204 if result is None else 200, result, origin=origin)
+        except (BrokenPipeError, ConnectionResetError):
+            return
         except (ValueError, TypeError, RecursionError) as error:
             code = str(error) if str(error) in STATUS else "invalid_request"
-            self._reply(STATUS[code], {"error": {"code": code}}, origin=origin)
+            try:
+                self._reply(STATUS[code], {"error": {"code": code}}, origin=origin)
+            except (BrokenPipeError, ConnectionResetError):
+                return
 
     def _call(self, route, body, origin, token, grant, grants, models):
         fields = (
