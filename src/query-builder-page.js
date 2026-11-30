@@ -20,6 +20,7 @@
   const status = byId("footnote"), review = byId("qb-review");
   const ask = byId("qb-ask-form"), suggestions = byId("qb-proposals");
   let editSequence = 0, requestSequence = 0, reviewedProfile = null, saving = false;
+  let proposalReview = null;
   function report(message, error = false) {
     status.textContent = message;
     status.classList.toggle("error", Boolean(error));
@@ -36,7 +37,7 @@
     state: state.authoring, post,
     onSelection() {
       requestSequence++;
-      suggestions.replaceChildren();
+      dismissSuggestions();
       drawSelection();
     }
   });
@@ -54,33 +55,80 @@
     onChange:dirty, report, onSelectModel:author.choose,
     onQuestion: wording => window.open("/graphs/design/" + encodeURIComponent(state.key) + "#question//" +
       new URLSearchParams({wording}), "_blank", "noopener"),
-    onSuggest: (kind, entry) => infer("setting", {kind, entry})
+    onSuggest: (kind, entry) => infer("setting", {kind, entry}),
+    onSuggestionUsed: entry => removeAddedSuggestions([entry])
   });
   savedSource = JSON.stringify(designer.getProfile());
-  function showSuggestions(result) {
+  function dismissSuggestions() {
+    proposalReview = null;
+    suggestions.replaceChildren();
+  }
+  function removeAddedSuggestions(entries) {
+    if (!proposalReview) return;
+    const added = new Set(entries);
+    proposalReview.paths = proposalReview.paths.filter(path => !added.has(path));
+    for (const entry of added) proposalReview.selected.delete(entry);
+    if (!proposalReview.paths.length && !proposalReview.existing.length) dismissSuggestions();
+    else showSuggestions();
+  }
+  function showSuggestions() {
+    if (!proposalReview) return;
+    const {paths, existing, model, selected} = proposalReview;
     const section = make("div", null, "qb-suggestions"), head = make("div", null, "qb-titleline");
-    head.append(make("h3", result.paths.length ? "Suggested paths" : "Matching paths"),
-      button("Dismiss", () => suggestions.replaceChildren()));
-    section.append(head, make("p", "Suggested by " + result.model, "qb-muted"));
-    const list = make("div", null, "qb-suggestion-list");
-    function add(entry, candidate) {
-      const row = make("div", null, "qbg-row"), copy = make("div");
+    head.append(make("h3", paths.length ? "Suggested paths" : "Matching paths"), button("Dismiss", dismissSuggestions));
+    section.append(head, make("p", "Suggested by " + model, "qb-muted"));
+    function diagram(entry) {
+      const copy = make("span", null, "qbg-diagram"), graphic = make("span");
       copy.append(make("strong", entry.label || entry.id, "qbg-heading"));
-      const graph = make("div");
-      graph.innerHTML = designer.graphic(entry);
-      copy.append(graph);
-      const open = () => candidate ? designer.openSuggestion(entry, result.model) : designer.openPath(entry.id);
-      row.append(copy, button(candidate ? "Open on canvas" : "Edit path", open, "ld-button qbg-edit"));
-      list.append(row);
+      graphic.innerHTML = designer.graphic(entry);
+      copy.append(graphic);
+      return copy;
     }
-    for (const candidate of result.paths) add(candidate, true);
-    const properties = designer.getProfile().properties;
-    for (const id of result.existing) {
-      const path = properties.find(p => p.id === id);
-      if (path) add(path, false);
+    if (paths.length) {
+      const list = make("div", null, "qb-suggestion-list");
+      const apply = button("", () => {
+        const entries = paths.filter(path => selected.has(path));
+        if (designer.addSuggestions(entries)) {
+          removeAddedSuggestions(entries);
+          report(entries.length === 1 ? "Added 1 path to the Path designer. Save when ready."
+            : `Added ${entries.length} paths to the Path designer. Save when ready.`);
+        }
+      }, "ld-button kg-primary");
+      function updateAction() {
+        apply.textContent = selected.size ? `Add selected paths (${selected.size})` : "Add selected paths";
+        apply.disabled = !selected.size;
+      }
+      for (const path of paths) {
+        const row = make("div", null, "qbg-row"), label = make("label", null, "qbg-choice");
+        const check = make("input");
+        check.type = "checkbox"; check.checked = selected.has(path);
+        check.setAttribute("aria-label", path.label);
+        check.addEventListener("change", () => {
+          if (check.checked) selected.add(path);
+          else selected.delete(path);
+          updateAction();
+        });
+        label.append(check, diagram(path));
+        row.append(label, button("Open on canvas", () => designer.openSuggestion(path, model), "ld-button qbg-edit"));
+        list.append(row);
+      }
+      updateAction();
+      section.append(list, apply);
     }
-    if (!list.childElementCount) section.append(make("p", "No matching path. Try a class or relationship name used in this graph."));
-    section.append(list); suggestions.replaceChildren(section);
+    const properties = new Map(designer.getProfile().properties.map(p => [p.id, p]));
+    const matches = existing.map(id => properties.get(id)).filter(Boolean);
+    if (matches.length) {
+      if (paths.length) section.append(make("h4", "Matching paths in the designer"));
+      const list = make("div", null, "qb-suggestion-list");
+      for (const path of matches) {
+        const row = make("div", null, "qbg-row");
+        row.append(diagram(path), button("Edit path", () => designer.openPath(path.id), "ld-button qbg-edit"));
+        list.append(row);
+      }
+      section.append(list);
+    }
+    if (!paths.length && !matches.length) section.append(make("p", "No matching path. Try a class or relationship name used in this graph."));
+    suggestions.replaceChildren(section);
   }
   ask.addEventListener("submit", async event => {
     event.preventDefault();
@@ -89,7 +137,11 @@
     btn.disabled = true;
     try {
       const result = await infer("paths", {question:byId("qb-ask").value.trim()});
-      if (seq === requestSequence) { showSuggestions(result); report("Review the proposed paths before saving."); }
+      if (seq === requestSequence) {
+        proposalReview = {...result, selected:new Set()};
+        showSuggestions();
+        report(result.paths.length ? "Select the paths to add to the Path designer." : "Path search complete.");
+      }
     } catch (error) { if (seq === requestSequence) report(error.message, error.name !== "AbortError"); }
     finally { btn.disabled = false; }
   });
@@ -125,7 +177,7 @@
     if (saving) return;
     saving = true;
     const designerHost = byId("qb-designer");
-    designerHost.inert = true; ask.inert = true; byId("qb-confirm").disabled = true;
+    designerHost.inert = true; ask.inert = true; suggestions.inert = true; byId("qb-confirm").disabled = true;
     try {
       const response = await post("save", {profile, replace});
       if (response.conflicts) { reviewedProfile = profile; compare(response.conflicts); return; }
@@ -137,12 +189,12 @@
       refreshed.innerHTML = response.preview;
       page.querySelector(".qb-live").replaceWith(refreshed.content.querySelector(".qb-live"));
       window.dispatchEvent(new Event("qb-preview-saved"));
-      suggestions.replaceChildren();
+      showSuggestions();
       requestSequence++;
       report("Saved to this package.");
     } catch (error) { report(error.message, true); }
     finally {
-      saving = false; designerHost.inert = false; ask.inert = false; byId("qb-confirm").disabled = false;
+      saving = false; designerHost.inert = false; ask.inert = false; suggestions.inert = false; byId("qb-confirm").disabled = false;
       pending.dispatchEvent(new Event("change", {bubbles:true}));
     }
   }

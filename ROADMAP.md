@@ -121,6 +121,10 @@ In the Query Builder, local Ollama `gemma4:12b` proposed a book-to-author path. 
 
 In Chromium, a signed-in Editor and the Customizer opened a graph that existed only in the local package. A personal model had the same ID and label as the instance model. Cancelling the input review sent zero calls. After confirmation the Core received precisely the displayed messages and called the chosen Ollama `ministral-3:14b` once, with no tools or hosted KG. The reviewer opened its book-to-author path on the canvas, accepted it and saved the package. Disconnecting made the selected instance model unavailable. Full trace `1796046004063-90ceb77e4332` records the provider exchange. All 32 desktop checks, 14 focused Editor tests, the Editor production build and 683 Core API tests passed. The paired SPARQL comparison also retained the personal-model workflow. The next review is **Step 7 — Prompts**.
 
+The path suggestion list also supports selecting several proposals from one reply. **Add selected paths** adds them to the shared draft for individual editing in the **Path designer**. **Save** writes the draft and keeps the remaining proposals available on the open page. An existing match opens its path directly.
+
+In Chromium, a reviewer selected two of three proposals from a fixed model reply, renamed one and saved both together. The third stayed available after saving. Reopening the package restored both accepted paths and the edited label. The saved YAML, Assistant JSON and Sparnatural Turtle were checked.
+
 ## Earlier package-editor work and evidence
 
 The first three steps of the following sequence were accepted. Later work verified individual authoring workflows in the earlier desktop design. The active delivery sequence above replaces its screen layout and step numbering. The records below identify reusable behavior and prior evidence.

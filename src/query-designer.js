@@ -287,7 +287,7 @@ function builderOpen(designer, id = '') {
   builderRender(designer);
   return true;
 }
-function builderCandidateProperty(designer, candidate) {
+function builderCandidateProperty(designer, candidate, startIris) {
   const x = designer.graph;
   function useClass(term, role) {
     const known = x.classes.find((c) => builderExpand(x, c.iri) === term.iri);
@@ -314,7 +314,7 @@ function builderCandidateProperty(designer, candidate) {
     kind: candidate.literal ? 'literal' : 'iri'
   };
   if (candidate.literal) property.datatype = candidate.to.iri;
-  else property.target = useClass(candidate.to, 'target');
+  else property.target = useClass(candidate.to, startIris?.has(candidate.to.iri) ? 'start' : 'target');
   if (candidate.guidance) property.description = candidate.guidance;
   return property;
 }
@@ -322,6 +322,7 @@ function builderOpenCandidate(designer, candidate, model) {
   if (designer.options.readonly || !builderCanLeave(designer)) return;
   const before = {
     model,
+    suggestion: candidate,
     graph: designer.graph,
     changed: designer.changed,
     layouts: structuredClone(designer.canvasDrafts),
@@ -346,8 +347,10 @@ function builderAction(designer, action, value) {
   } else if (action === 'keep' && designer.candidate) {
     const issue = canvasDraftIssue(designer);
     if (issue) return designer.options.report(issue);
+    const suggestion = designer.candidate.suggestion;
     delete designer.candidate;
     builderChanged(designer);
+    designer.options.onSuggestionUsed?.(suggestion);
   } else if (action === 'delete-path') {
     if (designer.pathId && !designer.candidate) designer.deletePathId = designer.pathId;
   } else if (action === 'cancel-delete') delete designer.deletePathId;
@@ -424,6 +427,26 @@ function createPathDesigner(host, options) {
         designer.host.scrollIntoView({ block: 'start' });
     },
     openSuggestion: (candidate, modelLabel) => builderOpenCandidate(designer, candidate, modelLabel),
+    addSuggestions: (entries) => {
+      if (options.readonly || !entries.length) return false;
+      if (designer.candidate) {
+        options.report('Choose Use path or Discard on the canvas before adding selected paths.');
+        return false;
+      }
+      if (!builderCanLeave(designer)) return false;
+      builderLeaveDrawing(designer);
+      designer.pathFilter = '';
+      const startIris = new Set(entries.map((entry) => entry.from.iri));
+      const firstAdded = designer.graph.properties.length;
+      for (const entry of entries) {
+        const path = builderCandidateProperty(designer, entry, startIris);
+        designer.graph.properties.push(path);
+      }
+      builderChanged(designer);
+      builderRender(designer);
+      designer.host.querySelectorAll('[data-qb-act="path"]')[firstAdded]?.focus();
+      return true;
+    },
     graphic: (candidate) => {
       if ('source' in candidate) return builderPathGraphic(designer, candidate);
       const node = (term) => ({
