@@ -1,0 +1,425 @@
+/* In the open graph, choose a model call and edit its ordered prompts in place. */
+.kg-page:has(.pw-workspace), .kg-page:has(.pw-library) {
+  container: pw-page / inline-size;
+}
+.pw-head, .pw-lib-head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+.pw-head > .ld-button, .pw-lib-head > .ld-button {flex: none}
+.pw-workspace {
+  display: grid;
+  grid-template-columns: minmax(11rem, .8fr) minmax(0, 3.2fr);
+  align-items: start;
+  gap: clamp(1rem, 2.4vw, 2rem);
+}
+.pw-nav {
+  min-width: 0;
+  padding-inline-end: .85rem;
+  border-inline-end: 1px solid var(--lodeon-border);
+}
+.kg-page .pw-nav h2 {
+  margin: 0 0 1rem;
+  font-size: 1rem;
+  line-height: 1.3;
+  font-weight: 650;
+}
+.pw-nav section + section {margin-block-start: 1rem}
+.kg-page .pw-nav h3 {
+  margin: 0 0 .3rem;
+  font-size: .79rem;
+  color: var(--lodeon-muted);
+  font-weight: 600;
+}
+.pw-nav .pw-jump {
+  display: block;
+  width: 100%;
+  padding: .37rem .6rem;
+  border: 0;
+  border-inline-start: 3px solid transparent;
+  background: transparent;
+  color: var(--lodeon-text);
+  font-size: .88rem;
+  line-height: 1.3;
+  text-align: start;
+}
+.pw-nav .pw-jump:hover, .pw-nav .pw-jump:focus-visible {background: var(--lodeon-surface)}
+.pw-nav .pw-jump[aria-current=page] {
+  background: var(--lodeon-panel);
+  border-inline-start-color: var(--lodeon-accent);
+  color: var(--ui-accent-text);
+  font-weight: 650;
+}
+.pw-content {min-width: 0; container: pw-chain / inline-size}
+.kg-page .pw-chain-head h2, .kg-page .pw-lib-head h2 {margin: 0; font-size: 1.13rem}
+.pw-chain-head p {
+  max-width: 66ch;
+  margin: .3rem 0 1rem;
+  color: var(--lodeon-text);
+  font-size: .9rem;
+  line-height: 1.5;
+}
+.pw-columns, .pw-row {
+  display: grid;
+  grid-template-columns: 1.8rem 1.4rem minmax(0, 1fr) 6.75rem 4.5rem minmax(7.5rem, .72fr) 2.25rem;
+  align-items: center;
+  gap: .5rem;
+  padding: .45rem .5rem;
+}
+.pw-columns {
+  border-block: 1px solid var(--lodeon-border);
+  background: var(--lodeon-surface);
+  color: var(--ui-accent-text);
+  font-size: .78rem;
+  font-weight: 600;
+}
+.kg-page ol.pw-rows {margin: 0; padding: 0; list-style: none}
+.pw-step {
+  position: relative;
+  margin: 0;
+  border-block-end: 1px solid var(--lodeon-border);
+  background: var(--lodeon-panel);
+}
+.pw-step.pw-before {box-shadow: inset 0 3px var(--lodeon-accent)}
+.pw-step.pw-after {box-shadow: inset 0 -3px var(--lodeon-accent)}
+.pw-row .pw-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0;
+  color: var(--lodeon-muted);
+  border: 0;
+  cursor: grab;
+  background: transparent;
+}
+.pw-row .pw-grip:active {cursor: grabbing}
+.pw-row .pw-grip:hover {color: var(--lodeon-text)}
+.pw-number, .pw-origin, .pw-fixed-condition {font-size: .82rem; color: var(--lodeon-muted)}
+.pw-number {font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ui-accent-text)}
+.pw-row .pw-title {
+  min-width: 0;
+  padding: .23rem 0;
+  text-align: start;
+  color: var(--lodeon-text);
+  overflow-wrap: anywhere;
+  font-size: .9rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.pw-title:hover, .pw-title:focus-visible {text-decoration: underline; text-underline-offset: .18em}
+.pw-row select.pw-condition {
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 2rem;
+  border: 1px solid var(--lodeon-border);
+  border-radius: 0;
+  padding: .2rem .35rem;
+  background-color: var(--lodeon-control);
+  color: var(--lodeon-text);
+  font: inherit;
+  font-size: .81rem;
+  field-sizing: content;
+}
+.pw-row select.pw-condition[data-conditional=true] {
+  border-color: var(--lodeon-muted);
+}
+.pw-remove {justify-self: end}
+.pw-editor, .pw-new {
+  min-width: 0;
+  padding: .85rem 1rem;
+  background: var(--lodeon-panel);
+  border: 1px solid var(--lodeon-border);
+  border-inline-start: 3px solid var(--lodeon-coral);
+}
+.pw-step > .pw-editor {margin: 0 .5rem .65rem 2.8rem}
+.pw-source, .pw-variables, .pw-uses, .pw-hint {
+  color: var(--lodeon-muted);
+  font-size: .81rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.pw-source code, .pw-library code, .pw-new code {overflow-wrap: anywhere}
+.pw-editor .pw-uses {margin: .7rem 0}
+.pw-use-label {font-weight: 600; color: var(--lodeon-text)}
+.pw-help-label {display: inline-flex; align-items: center; gap: .35rem; max-width: 100%}
+.pw-help-label > .info {flex: none}
+.pw-columns .pw-help-label, .pw-lib-columns .pw-help-label {white-space: nowrap}
+.pw-help-label > .info:focus-visible, .pw-lib-actions > .info:focus-visible {
+  outline: 2px solid var(--lodeon-accent);
+  outline-offset: 2px;
+}
+.pw-use-label.pw-help-label {margin-block-end: .2rem}
+.pw-use-list, .pw-use-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .4rem;
+}
+.pw-use-picker {margin-block-start: .4rem}
+.pw-use-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.8rem;
+  padding-inline-start: .45rem;
+  border: 1px solid var(--lodeon-border);
+  background: transparent;
+  color: var(--lodeon-text);
+}
+.pw-use-chip:has(.pw-use-remove) {column-gap: .25rem; padding-inline-end: .12rem}
+.pw-use-chip .pw-use-remove {
+  display: grid;
+  place-items: center;
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.pw-use-chip .pw-use-open {
+  min-width: 0;
+  padding: .15rem .05rem;
+  color: inherit;
+  text-align: start;
+}
+.pw-use-open:hover, .pw-use-open:focus-visible {color: var(--ui-accent-text)}
+.pw-use-remove:disabled {opacity: .45}
+.pw-use-remove:enabled:hover, .pw-use-remove:focus-visible {color: var(--ui-accent-text)}
+.pw-use-add, .pw-use-picker .ld-button {min-height: 1.8rem; padding: .2rem .5rem; font-size: .81rem}
+.pw-use-unavailable {display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .45rem; flex-basis: 100%}
+.pw-use-unavailable small {overflow-wrap: anywhere}
+.pw-vars {margin: .65rem 0; font-size: .82rem; min-width: 0}
+.pw-var-list {display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .4rem}
+.pw-var-list code {overflow-wrap: anywhere}
+.pw-var-picker {
+  margin-block: .4rem;
+  padding: .55rem .65rem;
+  background: var(--lodeon-panel);
+  border: 1px solid var(--lodeon-border);
+}
+.pw-var-picker p {margin: 0 0 .3rem; color: var(--lodeon-muted)}
+.pw-vars .pw-var-mode {display: flex; align-items: center; gap: .4rem; margin: .35rem 0; font-size: .82rem; font-weight: 400}
+.pw-vars .pw-var-mode input[type=checkbox] {flex: none; width: auto; margin: 0}
+.pw-var-picker > div {display: flex; align-items: center; flex-wrap: wrap; gap: .2rem .6rem; padding: .2rem 0}
+.pw-var-picker > div + div {border-block-start: 1px solid var(--lodeon-border)}
+.pw-var-picker .pw-var-row {min-height: 1.75rem; padding: .2rem .45rem; font-size: .82rem; text-align: start}
+.pw-var-picker code {overflow-wrap: anywhere}
+.pw-var-picker small {color: var(--lodeon-muted)}
+.pw-var-note:not(:empty) {display: block; margin-block: .3rem; font-weight: 600; color: var(--ui-accent-text)}
+.pw-editor > small, .pw-new > small, .pw-editor .pw-proposal small {
+  display: block;
+  color: var(--lodeon-muted);
+  font-size: .8rem;
+}
+.pw-editor h3, .pw-assist h3, .pw-new h3 {
+  font-size: .95rem; font-weight: 650; margin: 0;
+}
+.pw-field, .pw-lib-search {
+  display: grid;
+  gap: .28rem;
+  min-width: 0;
+  font-size: .85rem;
+  font-weight: 600;
+}
+.pw-editor :is(textarea, input:not([type=checkbox])), .pw-new :is(textarea, input:not([type=checkbox])), .pw-picker input,
+.pw-library input:not([type=checkbox]), .pw-add-options input {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: .44rem .6rem;
+  border: 1px solid var(--lodeon-border);
+  border-radius: 0;
+  background: var(--lodeon-control);
+  color: var(--lodeon-text);
+  font: inherit;
+  font-weight: 400;
+  font-size: .9rem;
+}
+.pw-editor textarea, .pw-new textarea {resize: vertical; line-height: 1.5}
+.pw-editor header, .pw-actions, .pw-compose, .pw-assist header, .pw-lib-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem .65rem;
+}
+.pw-editor header, .pw-assist header {justify-content: space-between}
+.pw-actions, .pw-lib-actions, .pw-field {margin-block: .55rem}
+.pw-step > .pw-actions {padding-inline: .6rem}
+.pw-assist {margin-top: .65rem; padding-top: .65rem; border-top: 1px solid var(--lodeon-border)}
+.pw-assist .author-model {margin: 0}
+.pw-compose {align-items: end}
+.pw-compose > .pw-field {flex: 1 1 12rem; margin-bottom: 0}
+.pw-proposal {
+  margin-top: .65rem;
+  background: var(--lodeon-panel);
+  border: 1px solid var(--lodeon-border);
+  padding: .65rem .8rem;
+}
+#pw-dialog [data-pw-dialog-actions] {display: inline-flex; gap: .5rem; flex-wrap: wrap}
+.pw-proposal blockquote {color: var(--lodeon-text)}
+.pw-proposal small {color: var(--lodeon-muted); font-size: .81rem}
+.pw-content > .ld-button, .pw-add {margin-block-start: .8rem}
+.kg-page .pw-add h3 {margin: 0; font-size: 1rem}
+.pw-add-options {display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0}
+.pw-add-options [aria-pressed=true] {border-color: var(--lodeon-accent)}
+.pw-new {margin-top: .65rem}
+.pw-picker .pw-field {margin: .65rem 0; max-width: 30rem}
+.pw-pick-list {max-height: 18rem; overflow-y: auto; border-block-start: 1px solid var(--lodeon-border)}
+.pw-pick {
+  display: block;
+  width: 100%;
+  padding: .4rem .65rem;
+  border-block-end: 1px solid var(--lodeon-border);
+  text-align: start;
+  font-size: .86rem;
+}
+.pw-pick:hover, .pw-pick:focus-visible {background: var(--lodeon-surface)}
+.pw-library {min-width: 0}
+.pw-lib-head {align-items: center; margin-block-end: .7rem}
+.pw-lib-head small {color: var(--lodeon-muted); font-size: .83rem; font-weight: 500}
+.pw-lib-search {max-width: 34rem; margin: .8rem 0}
+.pw-lib-list {border-block-start: 1px solid var(--lodeon-border); background-color: var(--lodeon-panel)}
+.pw-lib-columns, .pw-library .pw-lib-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) minmax(0, 1.7fr) 4.5rem;
+  align-items: start;
+  gap: .45rem 1rem;
+  width: 100%;
+  padding: .6rem .65rem;
+  border-block-end: 1px solid var(--lodeon-border);
+  color: var(--lodeon-text);
+  text-align: start;
+}
+.pw-lib-columns {background: var(--lodeon-surface); color: var(--ui-accent-text); font-size: .78rem; font-weight: 600}
+.pw-lib-select {align-self: start; text-align: start; overflow-wrap: anywhere; padding-block: .15rem}
+.pw-lib-select:hover, .pw-lib-select:focus-visible {text-decoration: underline; text-underline-offset: .18em}
+.pw-lib-row .pw-use-label {display: none}
+.pw-lib-row > .pw-origin {padding-block-start: .2rem}
+.pw-library .pw-lib-row[hidden], .pw-pick[hidden] {display: none}
+.pw-lib-uses {padding-inline-start: 1rem; margin-block: .7rem; overflow-wrap: anywhere}
+.kg-page .pw-nav .pw-step-label {margin: 1.2rem 0 .65rem}
+.pw-extra-summary, .pw-step-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem .65rem;
+  margin: 0 0 .75rem;
+}
+.pw-extra-summary > span, .pw-step-meta > span, .pw-step-meta > small {
+  color: var(--lodeon-muted);
+  font-size: .82rem;
+}
+.pw-step-meta > small {margin-inline-start: auto}
+.pw-extra-summary {margin-top: .8rem}
+.pw-source {display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .6rem}
+.pw-source .ld-button, .pw-extra-summary .ld-button, .pw-step-meta .ld-button {min-height: 1.8rem; padding: .2rem .55rem; font-size: .82rem}
+.pw-source .ld-button {margin-inline-start: auto}
+.pw-help-body {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: .8rem;
+  margin-block-start: .75rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.pw-help-body :is(.pw-turn-steps,.pw-step-defaults) {
+  list-style: decimal outside;
+  padding-inline-start: 1.5rem;
+}
+.pw-help-body li {padding-inline-start: .2rem}
+.pw-help-body li + li, .pw-turn-others > div + div {margin-block-start: .65rem}
+.pw-help-body li::marker, .pw-help-body dt {font-weight: 600}
+.pw-help-body li > strong {
+  display: block;
+}
+.pw-help-body li > strong {font-weight: 600}
+.pw-turn-others {
+  border-block-start: 1px solid var(--lodeon-border);
+  padding-block-start: .65rem;
+}
+.pw-turn-others dd {margin: 0}
+.pw-api-example {background: var(--lodeon-panel); padding: .65rem .95rem; border: 1px solid var(--lodeon-border); border-inline-start: 3px solid var(--lodeon-coral)}
+.pw-api-example > div + div {margin-top: .55rem; padding-top: .55rem; border-block-start: 1px solid var(--lodeon-border)}
+.pw-api-example dd {margin: .18rem 0 0; line-height: 1.5}
+.pw-api-example dd strong {color: var(--lodeon-text); font-weight: 700}
+.pw-help-body #pw-role-example > p {margin-block-start: .65rem}
+.pw-help-body .pw-actions {display: flex; flex-wrap: wrap; gap: .5rem; margin: 0}
+.pw-help-body [data-act="pwork-role-example"] {max-width: 100%; white-space: normal}
+.pw-help-body [data-act="pwork-role-example"][aria-pressed=true] {
+  border-color: var(--lodeon-accent);
+  font-weight: 600;
+}
+.pw-help-body .pw-step-defaults li + li {margin-block-start: .25rem}
+.pw-base-picker, .pw-empty {padding: .8rem; margin: 0 0 .75rem; border: 1px solid var(--lodeon-border)}
+.pw-base-picker p, .pw-empty {font-size: .88rem; color: var(--lodeon-muted)}
+.pw-base-picker input {width: min(100%,30rem)}
+.pw-base-picker h3, .pw-base-picker h4 {font-size: .9rem; margin: .5rem 0}
+.pw-use-readonly {border: 1px solid var(--lodeon-border); padding: .2rem .5rem; color: var(--lodeon-text)}
+.pw-use-readonly:hover {color: var(--ui-accent-text); border-color: var(--lodeon-accent)}
+@container pw-page (max-width: 43rem) {
+  .pw-lib-columns {display: flex; flex-wrap: wrap}
+  .pw-lib-columns > span:first-child {display: none}
+  .pw-library .pw-lib-row {grid-template-columns: minmax(0,1fr) auto; gap: .3rem .55rem}
+  .pw-lib-select {grid-column: 1; grid-row: 1}
+  .pw-lib-row > .pw-origin {grid-column: 2; grid-row: 1}
+  .pw-lib-row .pw-uses {grid-column: 1 / -1; min-width: 0}
+  .pw-lib-row .pw-use-label {display: block; font-size: .76rem}
+  .pw-workspace {grid-template-columns: minmax(0, 1fr); gap: 1rem}
+  .pw-nav {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(9rem, 100%), 1fr));
+    gap: .55rem .65rem;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--lodeon-border);
+    padding: 0 0 .8rem;
+  }
+  .kg-page .pw-nav h2 {grid-column: 1 / -1; margin: 0}
+  .pw-nav section + section {margin-block-start: 0}
+}
+@container pw-chain (max-width: 39rem) {
+  .pw-columns {display: flex; flex-wrap: wrap; gap: .45rem 1rem}
+  .pw-columns > span:empty {display: none}
+  .pw-rows {border-block-start: 1px solid var(--lodeon-border)}
+  .pw-row {
+    grid-template-columns: 1.65rem 1.2rem minmax(0,1fr) auto;
+    grid-template-areas:
+      "grip number title remove"
+      ".    .      role role"
+      ".    .      origin origin"
+      ".    .      condition condition";
+    gap: .18rem .35rem;
+  }
+  .pw-grip {grid-area: grip}
+  .pw-number {grid-area: number}
+  .pw-title {grid-area: title}
+  .pw-step-role {grid-area: role; display: flex; align-items: center; gap: .4rem}
+  .pw-step-role::before {content: "Message role"; font-size: .82rem; color: var(--lodeon-muted)}
+  .pw-origin {grid-area: origin}
+  .pw-row .pw-origin::before {content: "Source · "}
+  .pw-condition, .pw-fixed-condition {grid-area: condition}
+  .pw-remove {grid-area: remove}
+  .pw-step > .pw-editor {margin: 0 0 .5rem}
+  .pw-editor {padding-inline: .7rem}
+}
+
+.pw-placement-role {
+  width: auto;
+  max-width: 100%;
+  min-height: 2rem;
+  padding: .2rem .35rem;
+  border: 1px solid var(--lodeon-border);
+  border-radius: 0;
+  background-color: var(--lodeon-control);
+  color: var(--lodeon-text);
+  font: inherit;
+  font-size: .81rem;
+}

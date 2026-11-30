@@ -11,6 +11,7 @@ from .graph_resources import GraphResources
 from .import_source import local_path
 from .package_inventory import package_inventory
 from .profile_workspace import profile_directory
+from .prompt_workbench import rule_prompt_ids
 
 CATEGORIES = {
     "Package configuration": ("Package identity", "Package configuration", "Git exclusions"),
@@ -87,6 +88,7 @@ def catalog(root):
         graph_id = quote(key, safe="")
         design = f"/graphs/design/{graph_id}"
         resources = f"/graphs/resources/{graph_id}?"
+        prompts = f"/graphs/prompts/{graph_id}"
         context = graph.get("contextFiles", {})
         schema = context.get("assistantSchema")
         visual = builders.get(key, {}).get("configFile")
@@ -98,19 +100,19 @@ def catalog(root):
         register(graph.get("competencyQuestionsFile"), "Competency questions", owner, design + "#questions", "Open Questions")
         prompt_registry = graph.get("promptRegistryFile", runtime)
         rules_registry = graph.get("followupRegistryFile", assistant.get("followupRegistryFile", defaults["followupRegistryFile"]))
-        register(prompt_registry, "Prompt registry", owner, resources + "kind=prompts", "Open Prompts")
+        register(prompt_registry, "Prompt registry", owner, prompts, "Open Prompts")
         register(prompt_registry, "Prompt registry", owner, resources + "kind=rules", "Open Scenarios")
         register(rules_registry, "Follow-up rule registry", owner, resources + "kind=rules", "Open Scenarios")
 
         state = GraphResources(root, key)
-        rule_ids = {binding["prompt"] for binding in state.rule_prompts.values()}
+        rule_ids = rule_prompt_ids(state)
         for prompt, item in state.items["prompts"].items():
             if item.path not in items:
                 continue
             if prompt in rule_ids:
                 register(item.path, "Rule instruction", owner)
             elif items[item.path].kind != "Broker routing prompt":
-                register(item.path, "Assistant prompt", owner, resources + urlencode({"kind":"prompts", "id":prompt}), "Edit in Prompts")
+                register(item.path, "Assistant prompt", owner, prompts + "?" + urlencode({"id":prompt}), "Edit in Prompts")
         for feature, item in state.items["rules"].items():
             register(item.path, "Scenario feature", owner, resources + urlencode({"kind":"rules", "id":feature}), "Open feature in Scenarios")
         for scenario, binding in state.rule_prompts.items():

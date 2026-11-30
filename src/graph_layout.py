@@ -14,7 +14,7 @@ def graph_layout(key, label, content, active, *, server, footer=""):
         ("connection", "Connection", f"/graphs/edit/{graph}"),
         ("ontologies", "Ontologies", f"/graphs/ontologies/{graph}"),
         ("query-builder", "Query Builder", f"/graphs/query-builder/{graph}"),
-        ("prompts", "Prompts", resources + "?kind=prompts"),
+        ("prompts", "Prompts", f"/graphs/prompts/{graph}"),
         ("questions", "Questions", design + "#questions"),
         ("rules", "Scenarios", resources + "?kind=rules"),
         ("search", "Search", f"/graphs/details/{graph}#search"),

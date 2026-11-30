@@ -79,6 +79,7 @@ class GraphResources:
         self.files = {}
         self.items = {"prompts": {}, "rules": {}, "queries": {}}
         self.issues = []
+        self.policy_issues = []
         self.registries = {}
         self.instance_paths = {}
         self.instance_prompts = None
@@ -220,7 +221,7 @@ class GraphResources:
         explicit = graph if self.graph.get("promptRegistryFile") or self.graph.get("followupRegistryFile") else instance
         for scenario in explicit.get("rulePrompts", {}):
             if scenario not in scenarios:
-                self.issues.append(f"The prompt registry references an unknown scenario: {scenario}.")
+                self.policy_issues.append(f"The prompt registry references an unknown scenario: {scenario}.")
         routers = {
             key: broker["router"]["prompt"] for key, broker in self.defaults.get("modelBrokers", {}).items()
             if broker.get("router", {}).get("prompt")
@@ -229,10 +230,11 @@ class GraphResources:
         try:
             validate_prompt_uses(policy, scenarios, routers, self.graph.get("promptRegistryFile") or self.defaults["promptRegistryFile"])
         except ConfigResolverError as error:
-            self.issues.append(f"{error.variables.get('path')} ({error.variables.get('reason')}).")
+            self.policy_issues.append(f"{error.variables.get('path')} ({error.variables.get('reason')}).")
         for key in {self.system_prompt, *routers.values()}:
             if key in prompts and prompts[key].text is not None and not prompts[key].text.strip():
-                self.issues.append(f"The selected prompt {key} is empty.")
+                self.policy_issues.append(f"The selected prompt {key} is empty.")
+        self.issues.extend(self.policy_issues)
         if self.system_prompt in prompts:
             prompts[self.system_prompt].uses.append("System prompt")
         for step, assignments in self.steps.items():

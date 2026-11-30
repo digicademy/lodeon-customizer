@@ -4,12 +4,12 @@
 
 ## Current work package — deliver the approved Customizer
 
-**The complete interactive mockup was accepted on 29 November 2026. Steps 1–5 and the personal-model authoring workflow are accepted. Step 6 now also supports authoring with an authorized instance model and is ready for final review. Step 7 covers Prompts.**
+**The complete interactive mockup was accepted on 29 November 2026. Steps 1–6 are accepted, including batch selection of suggested paths. Step 7, Prompts, is ready for review. Step 8 covers Questions.**
 
 | Area | Position at handover |
 | --- | --- |
 | Interaction and visual design | Final English reference for every view, its controls and its behavior. |
-| Desktop views delivered for review | Shared shell, Home, Files, GUI library, Models, Brokers, the three imports, Knowledge Graphs, Connection, Ontologies, External Tools, Query Builder and personal-model input review accepted. Authoring with an instance model is ready for review. |
+| Desktop views delivered for review | Shared shell, Home, Files, GUI library, Models, Brokers, the three imports, Knowledge Graphs, Connection, Ontologies, External Tools, Query Builder and authoring with personal or authorized instance models accepted. Prompts is ready for review. |
 | Package foundation | The first three earlier steps were accepted for opening one package, importing into it and resolving inherited resources. Reuse the manifest, inventory, import, file-writing and conflict checks. |
 | Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. Step 3 connects model and broker cards, both model forms and the seven-task broker editor to the open package. Step 4 adds the graph cards, offline connection settings and per-file ontology editing. Step 5 connects the editable path canvas, reviewed personal-model suggestions, generated package files and live Sparnatural. |
 | Connected Editor | Explicit Connect can also share this user’s graph summaries for local editing. Remembering that link across sessions, refreshing all relevant catalogs after saves and actually using a locally configured graph in the Editor remain open. |
@@ -26,6 +26,8 @@ Use the open package and the current authorized instance for actual data. Exampl
 Implement the reference through the shared desktop shell and reusable HTML controls. Build a tile, panel, table, field, help dialog or action button once when the first delivered view needs it. Use the same markup on subsequent screens. Keep shared spacing, color roles and interaction states in the desktop stylesheet compiled with the Editor's Tailwind, icons and theme. Bind JavaScript to actions and state on those components. Keep domain behavior such as path drawing in the owning view. Compare the rendered result with the archived reference in Day and Night.
 
 Model assistance starts with the existing authoring actions in Step 1. The desktop owns their system instructions in `src/authoring-prompts/registry.yml` and its adjacent Markdown. Each new assisted view registers its instructions there and presents actual output for review before a package write. Step 6 extends this foundation with the approved model selection, input review and execution workflow, including the separately authorized instance-model path.
+
+Whenever one reply offers independent suggestions, let the author select one or several and apply them to the draft together. Keep the remaining suggestions available while their editing context still applies. The author saves the package explicitly.
 
 ### Implementation and review
 
@@ -124,6 +126,14 @@ In Chromium, a signed-in Editor and the Customizer opened a graph that existed o
 The path suggestion list also supports selecting several proposals from one reply. **Add selected paths** adds them to the shared draft for individual editing in the **Path designer**. **Save** writes the draft and keeps the remaining proposals available on the open page. An existing match opens its path directly.
 
 In Chromium, a reviewer selected two of three proposals from a fixed model reply, renamed one and saved both together. The third stayed available after saving. Reopening the package restored both accepted paths and the edited label. The saved YAML, Assistant JSON and Sparnatural Turtle were checked.
+
+### Step 7 — Prompts
+
+Open **Knowledge Graphs → a graph → Prompts**. Edit the base wording or add a citation instruction in **Final answer**. Add a second use through the chips in **All prompts**, then change the role or condition for just one use. Save and reopen. The editor shows the effective Markdown source and protects shared files when restoring or deleting a graph-specific definition. Instructions reserved for a scenario belong with that scenario. **Suggest wording** lets the author review the model input and select multiple editable additions for the draft.
+
+The bundled Core assembler and prompt renderer verified the package registration, conditional inclusion, message roles, file provenance and the independent tool test. All 36 desktop tests passed. Chromium exercised the RISM view in Day and Night and at 390 px. A reviewer created and reordered an instruction, changed its role and condition, then selected two of three additions from a controlled reply. Saving kept the third available on screen. Reopening restored the chosen text, position, role and condition from the package.
+
+A separate real local Ollama call with `ministral-3:14b` returned editable suggestions. One suggestion misinterpreted a permitted variable. The registry check can verify where a variable is available, while the author judges whether its use makes sense. The extracted macOS arm64 app passed launch, setup, restart and provider invocation. The next implementation step is **8 — Questions**.
 
 ## Earlier package-editor work and evidence
 

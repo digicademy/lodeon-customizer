@@ -97,12 +97,12 @@ def resource_view(state, kind, item, *, edit=False, create=False, scenario=0, dr
             "This query template is selected by a follow-up action.")
     crumb = ("New prompt" if prompt else "New scenario") if create else ("Edit scenario" if rule else "Edit local prompt" if editing else "Instruction")
     html = header(kind, heading, crumb, copy)
-    if origin and prompt and not edit:
+    if origin and prompt:
         parent = state.items["rules"].get(origin)
         if parent and ("prompts",key) in parent.references and parent.text and not parent.problem:
             from_rules = parse_followup_rules(parent.text, source_path=parent.path)
             if 0 <= scenario < len(from_rules) and state.rule_prompts.get(from_rules[scenario].id, {}).get("prompt") == key:
-                html = header(kind, from_rules[scenario].scenario_name, "Opened from a follow-up rule",
+                html = header("rules", from_rules[scenario].scenario_name, "Scenario instruction",
                               "You opened the instruction used by the selected scenario. Read the inherited wording or customize it for this graph.")
     revision = state.digest.hexdigest()
     if item and not rule:
@@ -188,7 +188,8 @@ def resource_view(state, kind, item, *, edit=False, create=False, scenario=0, dr
         action += f'<button form="resource-form" class="kg-primary">{label}</button>'
     elif item and state.can_customize(kind,item):
         label = "Customize for this graph" if item.origin == "Inherited from Core" else "Edit for this graph"
-        action = f'<a class="kg-primary" href="{link(kind,key,edit=1,scenario=scenario)}">{label}</a>'
+        parent_link = {"fromRule": origin} if origin and prompt else {}
+        action = f'<a class="kg-primary" href="{link(kind,key,edit=1,scenario=scenario,**parent_link)}">{label}</a>'
     else:
         action = f'<a class="ld-button" href="{link(kind)}">Back to list</a>'
     if selected:

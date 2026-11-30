@@ -24,6 +24,7 @@ def handle(handler):
     edit = query.get("edit") == ["1"]
     create = query.get("new") == ["1"]
     scenario = int(query.get("scenario", ["0"])[0]) if query.get("scenario", ["0"])[0].isdecimal() else 0
+    origin = query.get("fromRule", [None])[0]
     submitted = None
     if handler.command == "POST":
         if handler.headers.get_all("Origin") != ["http://" + handler.headers["Host"]]:
@@ -58,11 +59,14 @@ def handle(handler):
                     except FormError as error:
                         status, notice = 400, str(error)
                     else:
-                        return redirect(handler, url.path + "?" + urlencode({"kind": kind, "id": selected, "saved": "1"}))
+                        target = {"kind": kind, "id": selected, "saved": "1"}
+                        if origin:
+                            target.update(fromRule=origin, scenario=scenario)
+                        return redirect(handler, url.path + "?" + urlencode(target))
                 elif query.get("saved") == ["1"]:
                     notice = "Saved for this graph."
                 body = resource_view(state, kind, item, edit=edit, scenario=scenario, draft=draft,
-                                     test=query.get("test")==["1"], origin=query.get("fromRule",[None])[0])
+                                     test=query.get("test")==["1"], origin=origin)
             elif create and kind in ("prompts", "rules"):
                 body = resource_view(state, kind, None, create=True)
             else:
@@ -78,7 +82,7 @@ def handle(handler):
         except (KeyError, TypeError, AttributeError, ValueError, OSError) as error:
             status = 400
             notice = str(error) if isinstance(error, FormError) else "Cannot read the selected package resource."
-        active = "rules" if kind == "rules" else "prompts"
+        active = "rules" if kind in ("rules", "queries") or origin else "prompts"
         content = f'<div id="resource-screen" data-kind="{escape(kind)}" data-id="{escape(selected or "")}" data-create="{int(create)}">' + notice_html(notice,status) + body + '</div>'
         script = Path(__file__).with_name("resource-editor.js").read_text(encoding="utf-8")
         frame = graph_layout(key, label, content, active, server=handler.server)

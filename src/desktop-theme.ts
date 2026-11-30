@@ -116,7 +116,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (location.pathname.startsWith("/graphs/design/")) {
         if (section === "resource") {
           const query = new URLSearchParams(decodeURIComponent(location.hash.slice("#resource/".length)));
-          view = query.get("kind") === "rules" ? "rules" : "prompts";
+          view = query.get("kind") === "prompts" && !query.has("fromRule") ? "prompts" : "rules";
         } else {
           view = ["questions", "question"].includes(section) ? "questions" : "query-builder";
         }

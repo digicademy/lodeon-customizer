@@ -48,7 +48,9 @@ def publish_files(config, revision, files, edit, check):
             for directory in reversed(missing):
                 directory.mkdir()
                 created_dirs.append(directory)
-            if old is None:
+            if new is None:
+                path.unlink()
+            elif old is None:
                 if not create_if_absent(path, new):
                     raise ConfigError("config_changed")
             else:
@@ -68,7 +70,9 @@ def publish_files(config, revision, files, edit, check):
         return update_settings(config, revision, publish, edit)
     except BaseException:
         for path, old, new in reversed(written):
-            if path.is_file() and path.read_bytes() == new:
+            if new is None:
+                create_if_absent(path, old)
+            elif path.is_file() and path.read_bytes() == new:
                 if old is None:
                     path.unlink()
                 else:

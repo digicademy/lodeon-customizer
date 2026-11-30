@@ -8,3 +8,5 @@ prompts:
     file: design-paths.md
   suggest-path-setting:
     file: suggest-path-setting.md
+  suggest-prompt-wording:
+    file: suggest-prompt-wording.md

@@ -299,7 +299,7 @@ class FoundationTest(unittest.TestCase):
         revision = snapshot(self.root, "test")["revision"]
 
         def post(action, **fields):
-            with patch("lodeon_customizer.query_builder_page.submission",
+            with patch("lodeon_customizer.graph_authoring_page.submission",
                        return_value={"action": action, "revision": revision, **fields}):
                 return handle_authoring(handler)
 

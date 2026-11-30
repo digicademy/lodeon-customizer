@@ -1,5 +1,5 @@
-function graphAuthoringPost(graphKey, getRevision) {
-  const url = "/graphs/query-builder/" + encodeURIComponent(graphKey);
+function graphAuthoringPost(graphKey, getRevision, view = "query-builder") {
+  const url = "/graphs/" + view + "/" + encodeURIComponent(graphKey);
   return async (action, fields = {}, options = {}) => {
     const response = await fetch(url, {
       method: "POST", headers: {"Content-Type":"application/json"},
@@ -182,7 +182,9 @@ function createGraphAuthoring({state, post, onSelection}) {
   review.addEventListener("cancel", event => { event.preventDefault(); cancel(); });
   review.addEventListener("close", () => { if (!review.open) cancel(); });
   window.addEventListener("pagehide", cancel);
-  for (const button of document.querySelectorAll("[data-author-choose]")) button.addEventListener("click", choose);
+  document.addEventListener("click", event => {
+    if (event.target.closest("[data-author-choose]")) choose();
+  });
   chooserLabels();
   return {choose, selected, request, cancel, sourceLabel};
 }
