@@ -22,6 +22,8 @@ Graph imports include the registered graph and Node settings, profile authoring 
 
 **Customize for this graph** opens inherited wording for editing. Add the instruction or rule to your draft, then choose **Save to local package** in **Review changes**. This writes the Markdown or Gherkin and its graph-specific registration. A shared registry is forked beside its original so its relative references still resolve. A graph’s first follow-up registry retains the runtime query-template directory, rule order and limits. Opening or cancelling a draft leaves the package untouched.
 
+The prompt registry uses `systemPrompt` to select the base instruction. Each of the seven model steps can have an ordered list in `steps`, with a message role and an optional condition per entry. A graph can change the wording of an inherited instruction while keeping its uses. Replacing one step list changes that step. Explicitly selecting a graph system prompt starts a fresh set of additions and scenario bindings. The independent tool-calling probe keeps its own list. `rulePrompts` binds a scenario to the instruction and role used when it fires. The separate follow-up registry uses `chain` for the order of Gherkin feature files.
+
 | File | Purpose |
 | --- | --- |
 | `lodeon.package.yml` | Core package manifest with the ID and version. |
@@ -49,6 +51,12 @@ Open **Knowledge Graphs → Questions and connections** beside an existing graph
 3. When the package has a personal model, **Choose model and review input** shows what a path suggestion will send. Inspect the suggested route and its source before accepting it. **Try a model** compares two independent SPARQL drafts for the same question. Optional constructed Turtle records and a reference SELECT let you compare missing and unexpected rows locally. These inputs stay with the reviewer.
 4. **Review changes** lists the effects and destination files. **Save to local package** writes to the open folder. Questions are stored in their Markdown portfolio. Edited connections go into `profile.yml` and generate `assistant-schema.json` and `sparnatural.ttl`. Review any independently edited output before replacing it. **Vocabulary & search** opens the detailed class, property and search settings.
 
+### Where authoring suggestions get their instructions
+
+The Customizer ships its own [authoring prompt registry](src/authoring-prompts/registry.yml). Its two entries point to English Markdown files beside the registry. `suggest-path.md` asks for a path using the submitted graph terms. `model-check.md` asks for a SPARQL draft and is used for both runs of the comparison. Edit these files when changing how the **desktop authoring action** works. Register the Markdown for each new suggestion action here when implementing its view.
+
+For each call, the app sends the chosen instruction as a **system** message. The question and the graph information selected for the action form the **user** message. In the second comparison call this message also contains the proposed guidance. A suggestion is a draft for review. The open package's own prompt registry controls the Assistant when somebody later uses that graph in LODEON. The desktop authoring instructions ship inside the app and stay out of that package.
+
 ## Instance settings and connections
 
 The Customizer stores temperature and Top P overrides in `instanceModelSettings` in `.data/customizer.yml`, keyed by the saved instance URL and model ID. **Reset settings** removes that model’s overrides. The connected tab refreshes its effective values when Model information opens, while it is visible, or when the window regains focus. Changes to the personal model or broker catalog require reconnection.
@@ -59,15 +67,15 @@ The hosted instance owns orchestration, tools, SPARQL and final synthesis. The c
 
 A broker that chooses among candidate models uses the prompt ID in its
 `router.prompt` field. For example, for `router.prompt: choose-worker`,
-add this entry to `data/runtime/prompts/registry.yml`. If you set
-`assistant.promptRegistryFile`, use that path relative to `data/` instead.
+add this entry to `runtime/prompts/registry.yml` in the open package.
+If you set `assistant.promptRegistryFile`, use that package-relative path.
 
 ```yaml
 schemaVersion: 1
 prompts:
   choose-worker:
     file: broker/choose-worker.md
-    variables: [task, question, conversation_context, language, tools, evidence, candidates, objective]
+    variables: [task, question, candidates, objective]
 ```
 
 Create `broker/choose-worker.md` beside that registry, for example:
@@ -77,6 +85,7 @@ Select one model for {{task}}. The user's question is {{question}}.
 Choose from {{candidates}} according to {{objective}}. Return only its ID.
 ```
 
+Declare exactly the placeholders used in the Markdown. The broker form does this when you save.
 Save the local settings or restart to load the files. Selecting that broker
 for an operation shares this template with the instance. The model list shows
 only public summaries. The router sees the rendered prompt and Core checks

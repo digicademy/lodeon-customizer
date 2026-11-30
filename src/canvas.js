@@ -166,7 +166,7 @@
       for(const path of draft.files)files.add(path);
       const rule=draft.kind==="rules";
       change(resources,rule ? "Follow-up behavior" : draft.label,rule ? draft.label :
-        (draft.workflow ? "Adds this instruction in "+draft.workflow.chain+" at position "+(draft.workflow.position+1)+"." : "Updates the wording available to this graph."),
+        (draft.workflow ? "Adds this instruction to "+draft.stepLabel+" at position "+(draft.workflow.position+1)+"." : "Updates the wording available to this graph."),
         rule ? "Review conditions →" : "Review wording →","#"+resourceHash(draft.query));
     }
     byId("behavior-files").hidden=!files.size;

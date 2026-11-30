@@ -10,10 +10,12 @@ from uuid import UUID
 
 import yaml
 from lodeon_model_runtime.wire import effective_limits, validate_payload
+from lodeon_customizer.authoring_prompts import authoring_system_prompt
 from lodeon_customizer.configuration import config_revision, data_directory, initialize
 from lodeon_customizer.model_form import FIELDS, FormError, key_revision, save_key, save_model, values_for
 from lodeon_customizer.execution import execute_model
 from lodeon_customizer.profiles import ConfigError, LocalModels
+from lodeon_customizer.profile_page import model_preview
 
 SERVICE = UUID("866af3ff-f622-48e6-8660-25e10bac2fec")
 SENTINEL = "test-only-private-token"
@@ -200,6 +202,26 @@ class FoundationTest(unittest.TestCase):
             validate_payload("result", failure)
             with self.assertRaises(ValueError):
                 validate_payload("result", {**result, "error": failure["error"]})
+
+    def test_graph_authoring_sends_registered_instructions_and_separate_author_inputs(self):
+        models = LocalModels.load(self.ollama, SERVICE, {"OLLAMA_BASE_URL": "http://localhost:11434"})
+        fields = {"model": "local-gemma", "question": "Who owns the item?",
+                  "vocabulary": '[{"id": "owner", "label": "Owner"}]', "guidance": "Use the owner relation."}
+        suggestion = {"steps": ["owner"], "label": "Item owners", "guidance": "Follow the owner relation."}
+        query = "SELECT ?item ?owner WHERE { ?item <urn:owner> ?owner }"
+        responses = [SimpleNamespace(choices=[SimpleNamespace(message={"content": text})])
+                     for text in (json.dumps(suggestion), query, query)]
+        with patch("lodeon_customizer.execution._call_provider", side_effect=responses) as provider:
+            self.assertEqual(model_preview(models, fields, "suggest-path")["steps"], ["owner"])
+            self.assertEqual(model_preview(models, fields, "model-check"), {"baseline": query, "guided": query})
+        inputs = fields["question"] + "\n\nVocabulary:\n" + fields["vocabulary"]
+        for call, action, user_text in zip(provider.call_args_list, ("suggest-path", "model-check", "model-check"),
+                                           (inputs, inputs, inputs + "\n\nGuidance:\n" + fields["guidance"]), strict=True):
+            self.assertEqual(call.args[0]["messages"], [
+                {"role": "system", "content": authoring_system_prompt(action)},
+                {"role": "user", "content": user_text},
+            ])
+        self.assertNotEqual(authoring_system_prompt("suggest-path"), authoring_system_prompt("model-check"))
 
     def test_bounds_are_enforced_before_provider_execution(self):
         models = LocalModels.load(

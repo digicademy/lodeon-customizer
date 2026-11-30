@@ -15,6 +15,7 @@ from uuid import uuid4
 import yaml
 from ruamel.yaml.error import YAMLError
 
+from .authoring_prompts import authoring_system_prompt
 from .execution import execute_model
 from .configuration import ConfigError, config_revision
 from .graph_resources import GraphResources
@@ -39,8 +40,9 @@ def model_preview(models, fields, action):
     offer, = models.catalog([model])["models"]
     operation = str(uuid4())
     inputs = question + "\n\nVocabulary:\n" + vocabulary
+    instruction = authoring_system_prompt(action)
 
-    def call(instruction, text):
+    def call(text):
         result = execute_model(models, model, operation_id=operation, connection_id="local-authoring",
                                call_id=str(uuid4()), messages=[{"role":"system", "content":instruction},
                                                               {"role":"user", "content":text}], tools=[],
@@ -52,10 +54,7 @@ def model_preview(models, fields, action):
         return content.strip()
 
     if action == "suggest-path":
-        answer = call('Suggest a path for this question using one connection or an ordered sequence of connected entries '
-                      'from the vocabulary. Return only a JSON object with "steps" (array of exact IDs), "label" '
-                      '(short path name) and "guidance" (explain the path to the Assistant). '
-                      'Return an empty steps array if no path applies.', inputs)
+        answer = call(inputs)
         try:
             # Guidance is prose. Models may include literal line breaks in this JSON string.
             response = json.loads(answer.strip().removeprefix("```json").removeprefix("```").removesuffix("```"), strict=False)
@@ -70,8 +69,7 @@ def model_preview(models, fields, action):
     guidance = fields["guidance"].strip()
     if not guidance:
         raise FormError("Enter the revised guidance.")
-    instruction = "Write a read-only SPARQL query draft for the user's question using the supplied vocabulary."
-    drafts = {"baseline":call(instruction,inputs), "guided":call(instruction,inputs + "\n\nGuidance:\n" + guidance)}
+    drafts = {"baseline": call(inputs), "guided": call(inputs + "\n\nGuidance:\n" + guidance)}
     records, reference = fields.get("records", "").strip(), fields.get("reference", "").strip()
     if records and reference:
         drafts["evaluation"] = evaluate_drafts(records, reference, drafts)

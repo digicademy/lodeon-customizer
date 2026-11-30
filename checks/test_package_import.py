@@ -10,8 +10,9 @@ from zipfile import ZipFile
 
 import httpx
 import yaml
-from resolver.resource_schemas import BROKER_ROUTING_VARIABLES
 
+from lodeon_customizer import broker_form
+from lodeon_customizer.configuration import config_revision, load_configuration
 from lodeon_customizer.folders import load_folder
 from lodeon_customizer.http_service import ModelService
 from lodeon_customizer.import_source import open_source
@@ -41,13 +42,16 @@ class PackageImportTest(TestCase):
         self.fixture("book.ttl", "# visual\r\n")
         self.fixture("terms.ttl", "# ontology")
         self.fixture("questions.md", "# questions")
-        self.fixture("instructions/registry.yml", "prompts: {help: {file: help.md, variables: []}}")
+        self.fixture("instructions/registry.yml", yaml.safe_dump({
+            "schemaVersion": 1, "prompts": {"help": {"file": "help.md"}},
+            "steps": {"chat": [{"prompt": "help", "role": "system"}], "finalSynthesis": []},
+        }))
         self.fixture("instructions/help.md", "Help")
         self.fixture("rules/registry.yml", "rules: {find: {file: files/find.feature}}")
         self.fixture("rules/files/find.feature", 'Feature: Find\n  Scenario: Search\n    Then execute tool "run_sparql" with query template "queries/find.sparql"\n')
         self.fixture("rules/queries/find.sparql", "SELECT * WHERE { ?s ?p ?o }\r\n")
         self.fixture("runtime/prompts/registry.yml", yaml.safe_dump({"schemaVersion": 1, "prompts": {
-            "choose": {"file": "router.md", "variables": sorted(BROKER_ROUTING_VARIABLES)}}}))
+            "choose": {"file": "router.md", "variables": ["candidates"]}}}))
         self.fixture("runtime/prompts/router.md", "Choose from {{candidates}}.")
         self.fixture(".env", "PRIVATE=secret-from-env")
         self.fixture("notes.txt", "unrelated")
@@ -153,3 +157,43 @@ class PackageImportTest(TestCase):
         with open_source(str(self.source), self.dest) as source, self.assertRaisesRegex(ValueError, "missing"):
             make_plan(source, self.dest, "graphs", ["graph/book"])
         self.assertEqual(self.config.read_bytes(), saved)
+
+    def test_router_import_preserves_active_assistant_instructions(self):
+        doc = yaml.safe_load((self.source / "config.yml").read_bytes())
+        for key, file in (("assistant-guidance", "router.md"), ("choose", "chat/assistant-guidance.md")):
+            with self.subTest(key=key):
+                doc["assistant"]["modelBrokers"]["mixed"]["router"]["prompt"] = key
+                self.fixture("config.yml", yaml.safe_dump(doc))
+                self.fixture("runtime/prompts/registry.yml", yaml.safe_dump({
+                    "schemaVersion": 1, "prompts": {key: {"file": file}},
+                }))
+                self.fixture("runtime/prompts/" + file, "Choose one model.")
+                with open_source(str(self.source), self.dest) as source, self.assertRaisesRegex(ValueError, "separate routing prompt"):
+                    make_plan(source, self.dest, "models", ["broker/mixed"])
+                self.assertFalse((self.dest / "runtime").exists())
+
+    def test_existing_shared_static_prompt_can_be_reused_and_read(self):
+        name = "runtime/prompts/registry.yml"
+        words = "Consider the available evidence."
+        entry = {"file": "router.md"}
+        self.fixture(name, yaml.safe_dump({"schemaVersion": 1, "prompts": {"choose": entry}}))
+        self.fixture("runtime/prompts/router.md", words)
+        registry = self.dest / name
+        registry.parent.mkdir(parents=True)
+        registry.write_text(yaml.safe_dump({"schemaVersion": 1, "prompts": {"choose": entry},
+            "steps": {"chat": [{"prompt": "choose", "role": "system"}]}}))
+        (registry.parent / "router.md").write_text(words)
+        with open_source(str(self.source), self.dest) as source:
+            make_plan(source, self.dest, "models", ["broker/mixed", "model/worker"]).apply(self.identity)
+        assistant = yaml.safe_load(self.config.read_bytes())["assistant"]
+        form = broker_form.values_for("mixed", assistant["modelBrokers"]["mixed"], assistant["defaultModel"])
+        form.update(label="Renamed", revision=config_revision(self.config, self.config.read_bytes()))
+        broker_form.save_broker(self.config, form, load_configuration)
+        _, _, _, content, stamp = broker_form.prompt_files(self.config, "choose")
+        self.assertEqual(content, words)
+        before = registry.read_bytes()
+        broker_form.save_prompt(self.config, "choose", content, stamp)
+        with self.assertRaisesRegex(ValueError, "separate routing prompt"):
+            broker_form.save_prompt(self.config, "choose", "Different wording.", stamp)
+        self.assertEqual(registry.read_bytes(), before)
+        self.assertEqual((registry.parent / "router.md").read_text(), words)

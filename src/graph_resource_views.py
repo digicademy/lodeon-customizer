@@ -5,7 +5,9 @@ from html import escape
 from urllib.parse import urlencode
 
 from assistant.followups.validation import parse_followup_rules
-from resolver.resource_schemas import PROMPT_CHAIN_CONDITIONS
+from resolver.prompt_policy import STEP_FACTS
+
+from .form_fields import select_options
 
 WORKFLOWS = {"chat": "Initial research", "synthesisContinuation": "Continue research", "finalSynthesis": "Final answer",
              "proposalRetry": "Retry a proposal", "starterSuggestions": "First suggestions",
@@ -44,7 +46,10 @@ def listing(state, kind):
     html = header(kind, LABELS[kind], "From this graph and Core", copy)
     html += f'<div class="kg-between"><h2>{"Registered instructions" if prompt else "Scenarios"}</h2><a class="ld-button" href="{link(kind,new=1)}">+ New {"instruction" if prompt else "rule"}</a></div><div class="kg-list">'
     keys = dict.fromkeys(([] if prompt else state.chain) + sorted(state.items[kind]))
+    rule_only = {binding["prompt"] for binding in state.rule_prompts.values()}
     for key in keys:
+        if prompt and key in rule_only:
+            continue
         item = state.items[kind].get(key)
         if not item:
             continue
@@ -53,10 +58,6 @@ def listing(state, kind):
             target = link(kind, key, **({"scenario":i} if rules else {}))
             html += f'<a href="{target}"><strong>{escape(label)}</strong><small>{escape(item.origin)}</small></a>'
     return html + '</div></div>'
-
-
-def choices(options):
-    return "".join(f'<option value="{escape(k)}">{escape(v)}</option>' for k, v in options)
 
 
 def scenario_steps(content, rule):
@@ -100,7 +101,7 @@ def resource_view(state, kind, item, *, edit=False, create=False, scenario=0, dr
         parent = state.items["rules"].get(origin)
         if parent and ("prompts",key) in parent.references and parent.text and not parent.problem:
             from_rules = parse_followup_rules(parent.text, source_path=parent.path)
-            if 0 <= scenario < len(from_rules) and any(a.value == key for a in from_rules[scenario].actions):
+            if 0 <= scenario < len(from_rules) and state.rule_prompts.get(from_rules[scenario].id, {}).get("prompt") == key:
                 html = header(kind, from_rules[scenario].scenario_name, "Opened from a follow-up rule",
                               "You opened the instruction used by the selected scenario. Read the inherited wording or customize it for this graph.")
     revision = state.digest.hexdigest()
@@ -118,25 +119,30 @@ def resource_view(state, kind, item, *, edit=False, create=False, scenario=0, dr
             variables = (item.entry.get("variables", ()) if item else
                          sorted({v for registered in state.items["prompts"].values() for v in registered.entry.get("variables", ())}))
             if variables:
-                html += '<details class="kg-variables"><summary class="kg-link">Markdown · Insert variable</summary><label>Available variable<select data-variable><option value="">Choose a variable…</option>' + choices((v,v) for v in variables) + '</select></label></details>'
+                html += '<details class="kg-variables"><summary class="kg-link">Markdown · Insert variable</summary><label>Available variable<select data-variable><option value="">Choose a variable…</option>' + select_options((v,v) for v in variables) + '</select></label></details>'
         if create and prompt:
-            data = escape(json.dumps(state.chains),quote=True)
-            options = choices((k, WORKFLOWS.get(k,k)) for k in state.chains)
-            html += (f'<h2>When should the Assistant receive it?</h2><div class="kg-choice-pair" data-chains="{data}">'
-                     f'<fieldset><legend>Add to a workflow</legend><strong data-workflow-name></strong><p data-workflow-use></p><details><summary class="kg-link" data-placement>Choose position →</summary><label>Workflow<select name="chain"><option value="">Register for later use</option>{options}</select></label><label>Position<select name="position"></select></label>'
-                     f'<label>Role<select name="role"><option value="system">System</option><option value="user">User</option></select></label>'
-                     f'<label>Condition<select name="when"><option value="">Always</option>{choices((v,v) for v in sorted(PROMPT_CHAIN_CONDITIONS))}</select></label></details></fieldset><fieldset><legend>Effect on this graph</legend><p data-effect></p></fieldset></div>'
+            data = escape(json.dumps(state.steps), quote=True)
+            facts = escape(json.dumps({step: sorted(values) for step, values in STEP_FACTS.items()}), quote=True)
+            options = select_options((k, WORKFLOWS.get(k,k)) for k in state.steps)
+            html += (f'<h2>When should the Assistant receive it?</h2><div class="kg-choice-pair" data-steps="{data}" data-facts="{facts}">'
+                     f'<fieldset><legend>Add to a step</legend><strong data-workflow-name></strong><p data-workflow-use></p><details><summary class="kg-link" data-placement>Choose position →</summary><label>Step<select name="step"><option value="">Register for later use</option>{options}</select></label><label>Position<select name="position"></select></label>'
+                     f'<label>Message role<select name="role"><option value="system">System</option><option value="user">User</option></select></label>'
+                     f'<label>Condition<select name="when"><option value="">Always</option></select></label></details></fieldset><fieldset><legend>Effect on this graph</legend><p data-effect></p></fieldset></div>'
                      '<p class="kg-note">Other uses: select it from a follow-up rule or register it for later.</p>')
         html += '</form>'
     if rule and (selected or create):
         html += f'<div class="kg-between kg-new-rule"><a class="ld-button" href="{link("rules",new=1)}">+ New rule</a></div>' if not create else ""
         steps = scenario_steps(content, selected) if selected else {"conditions": [], "actions": []}
         info = {**steps, "create":create,"scenario":scenario,
-                "name":heading,"prompts":sorted(state.items["prompts"])}
+                "name":heading}
         html += (f'<div class="kg-rule-columns" data-scenario="{escape(json.dumps(info), quote=True)}">'
                  '<section><h2>When all of these conditions match</h2><div data-rule-conditions></div></section>'
                  '<section><h2>Then take this action</h2><div data-rule-actions></div></section></div>')
         if selected:
+            binding = state.rule_prompts.get(selected.id)
+            if binding:
+                target = link("prompts", binding["prompt"], fromRule=key, scenario=scenario)
+                html += f'<p><a class="kg-link" href="{target}">Read or edit this scenario’s instruction →</a> &nbsp; {escape(binding["role"].title())}</p>'
             html += '<h3>Where does this apply?</h3>'
             if key in state.chain:
                 html += f'<p>This scenario is checked when follow-ups are evaluated. Its file is at position {state.chain.index(key)+1} in this graph’s follow-up order.</p>'
@@ -152,13 +158,13 @@ def resource_view(state, kind, item, *, edit=False, create=False, scenario=0, dr
                 continue
             html += f'<p><a class="kg-link" href="{link(group,ref)}">{"Read or edit this instruction" if group=="prompts" else "Open query template"} →</a> &nbsp; {escape(ref)}</p>'
         if prompt:
-            for chain, sequence in state.chains.items():
+            for step_id, sequence in state.steps.items():
                 for position, step in enumerate(sequence):
                     if step.get("prompt") != key:
                         continue
-                    html += (f'<h3>Where this text is used</h3><p>{escape(WORKFLOWS.get(chain,chain))} &nbsp;/&nbsp; '
+                    html += (f'<h3>Where this text is used</h3><p>{escape(WORKFLOWS.get(step_id,step_id))} &nbsp;/&nbsp; '
                              f'{escape(step["role"].title())} message &nbsp;/&nbsp; {escape(step.get("when","Always"))}</p>'
-                             '<details><summary class="kg-link">Open the ordered workflow →</summary><ol>')
+                             '<details><summary class="kg-link">Open the ordered step →</summary><ol>')
                     for entry in sequence:
                         target = entry["prompt"]
                         html += f'<li><a href="{link("prompts",target)}">{escape(target)}</a></li>'
@@ -173,8 +179,9 @@ def resource_view(state, kind, item, *, edit=False, create=False, scenario=0, dr
                 elif not prompt or " · position " not in use:
                     chain, sep, rest = use.partition(" · ")
                     html += f'<p>{escape(WORKFLOWS.get(chain,chain)+sep+rest)}</p>'
-        references = "".join(f'<li><a href="{link(group,ref)}">{escape(ref)}</a></li>' for group,ref in item.references)
-        html += f'<details><summary class="kg-link">Source and registration</summary><ul>{references}</ul><p>{escape(item.origin)} · <code>{escape(item.path)}</code></p><code>{escape(item.registry)}</code></details>'
+        references = "".join(f'<li><a href="{link(group,ref)}">{escape(ref)}</a></li>' for group,ref in item.references
+                             if not selected or group != "prompts")
+        html += f'<details><summary class="kg-link">Source and registration</summary><ul>{references}</ul><p>{escape(item.origin)} · <code>{escape(item.path)}</code></p><p>{escape(item.registration)} · <code>{escape(item.registry)}</code></p></details>'
     if editing:
         action = ('<button type="button" class="ld-button" data-preview-prompt>Preview model text</button>' if prompt else "")
         label = "Add prompt to draft" if create and prompt else "Save wording to draft" if prompt else "Save rule to draft"
@@ -188,5 +195,5 @@ def resource_view(state, kind, item, *, edit=False, create=False, scenario=0, dr
         action = f'<a class="ld-button" href="{link(kind,key,scenario=scenario,test=1)}">Try conditions</a>' + action
     note = ("New local Markdown file and prompt registration" if prompt else "New local follow-up rule") if create else item.path
     if selected and key in state.chain:
-        note = f"Graph rule · File {state.chain.index(key)+1} in this chain"
+        note = f"Graph rule · File {state.chain.index(key)+1} in follow-up order"
     return html + footer(note, action)

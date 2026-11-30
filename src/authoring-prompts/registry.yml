@@ -1,0 +1,6 @@
+schemaVersion: 1
+prompts:
+  suggest-path:
+    file: suggest-path.md
+  model-check:
+    file: model-check.md

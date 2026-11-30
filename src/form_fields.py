@@ -3,6 +3,14 @@
 from html import escape
 
 
+def select_options(options, *, selected=None):
+    rows = []
+    for value, label in options:
+        state = " selected" if value == selected else ""
+        rows.append(f'<option value="{escape(value, quote=True)}"{state}>{escape(label)}</option>')
+    return "".join(rows)
+
+
 def field_help(name, label, explanation):
     return (f'<details class="field-help"><summary aria-label="Help for {escape(label, quote=True)}">'
             '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" '
@@ -25,8 +33,7 @@ def form_field(name, label, explanation, *, value="", kind="text", options=None,
     else:
         heading = f'<label for="field-{key}">{caption}</label>'
         if options is not None:
-            choices = "".join(f'<option value="{escape(k, quote=True)}"{" selected" if current == k else ""}>{escape(v)}</option>'
-                              for k, v in options.items())
+            choices = select_options(options.items(), selected=current)
             element = f'<select class="ld-metadata-input" {control} {attrs}>{choices}</select>'
         elif kind == "textarea":
             element = f'<textarea class="ld-metadata-input ld-metadata-textarea" {control} {attrs}>{escape(current)}</textarea>'

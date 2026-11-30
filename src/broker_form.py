@@ -8,12 +8,16 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from resolver.configuration_schema import validate_delegated_broker
+from resolver.contracts import PACKAGE_MANIFEST_NAME
 from resolver.errors import ConfigResolverError
-from resolver.resource_schemas import BROKER_ROUTING_VARIABLES, valid_broker_routing_prompt, validate_prompt_registry
+from resolver.prompt_policy import compose_prompt_policy
+from resolver.resource_schemas import BROKER_ROUTING_VARIABLES, PROMPT_VARIABLE_PATTERN, valid_broker_routing_prompt
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
-from .configuration import ConfigError, config_revision, load_configuration, update_settings
+from .configuration import (ConfigError, assigned_prompt_ids, config_revision, effective_prompt_registry,
+                            load_configuration, package_settings, read_manifest, registered_routing_prompt, update_settings)
+from .import_source import local_path, mapping, resource_name
 from .form_fields import DEFAULT_HELP, field_help, form_field
 from .model_form import FormError
 
@@ -87,6 +91,11 @@ def save_broker(config, form, check):
         if not form["original"] and (key in brokers or key in assistant.get("modelProfiles", {})):
             raise FormError("That profile ID is already in use.")
         entry = brokers.setdefault(key, {})
+        prompt_id = policy["router"]["prompt"]
+        previously_routed = any(task.get("strategy") == "routed" for task in entry.get("tasks", {}).values())
+        if any(task["strategy"] == "routed" for task in policy["tasks"].values()):
+            if not previously_routed or entry.get("router", {}).get("prompt") != prompt_id:
+                prompt_files(config, prompt_id, assign=True)
         if "description" not in policy:
             entry.pop("description", None)
         entry.update(policy)
@@ -168,25 +177,62 @@ def _local_path(root, relative, extensions):
     return path
 
 
-def prompt_files(config, prompt):
+def check_routing_prompt_owner(config, name, registry, prompt, target, removals, *, changes_text):
+    def check(policy, graph_definitions, graph_path):
+        rule_ids = {entry["prompt"] for entry in policy["rulePrompts"].values()}
+        for key in assigned_prompt_ids(policy):
+            entry = policy["prompts"].get(key, {})
+            directory = graph_path.parent if key in graph_definitions else Path(name).parent
+            same_assignment = key == prompt and key not in graph_definitions
+            same_file = entry.get("file") and (config.parent / directory / entry["file"]).resolve() == target.resolve()
+            if (key == prompt and key in rule_ids) or (changes_text and (same_assignment or same_file)):
+                raise FormError(f"The Assistant already uses {key}. Choose a separate routing prompt ID and Markdown file.")
+
+    check(compose_prompt_policy(registry), {}, Path(name))
+    graphs = package_settings(config).get("knowledgeGraph", {}).get("profiles", {})
+    paths = {graph["promptRegistryFile"] for graph in graphs.values() if graph.get("promptRegistryFile")}
+    for path in paths - {name}:
+        graph_file = local_path(config.parent, resource_name(path, (".yml", ".yaml")))
+        if graph_file.is_file():
+            try:
+                local = mapping(graph_file.read_bytes(), path)
+                overlay = effective_prompt_registry(config.parent, path, local, removals, graph=True)
+            except ConfigResolverError as error:
+                raise FormError(f"Check the graph prompt registry {path} ({error.variables.get('reason', 'invalid registry')}).") from None
+            definition = overlay.get("prompts", {}).get(prompt, {})
+            if set(definition.get("variables", [])) - BROKER_ROUTING_VARIABLES:
+                raise FormError(f"The graph registry {path} uses {prompt} with variables unavailable to a router.")
+            check(compose_prompt_policy(registry, overlay), overlay.get("prompts", {}), Path(path))
+
+
+def prompt_files(config, prompt, *, assign=False, replacement=None):
     if not ID.fullmatch(prompt):
         raise FormError("Choose a valid routing prompt ID.")
-    registry = _local_path(config.parent, load_configuration(config)["assistant"]["promptRegistryFile"], {".yml", ".yaml"})
+    name = load_configuration(config)["assistant"]["promptRegistryFile"]
+    registry = _local_path(config.parent, name, {".yml", ".yaml"})
     raw = registry.read_bytes() if registry.exists() else b""
     try:
-        doc = YAML().load(raw.decode()) if raw else {"schemaVersion": 1, "prompts": {}, "chains": {}}
-        validate_prompt_registry({**doc, "chains": {}})
+        doc = YAML().load(raw.decode()) if raw else {"schemaVersion": 1}
+        if not isinstance(doc, dict):
+            raise FormError("Check the local prompt registry.")
+        manifest = read_manifest(config.parent / PACKAGE_MANIFEST_NAME)
+        effective = effective_prompt_registry(config.parent, name, doc, manifest.removals)
     except (ConfigResolverError, TypeError, ValueError, YAMLError):
         raise FormError("Check the local prompt registry.") from None
-    entry = doc["prompts"].get(prompt)
-    if entry and not BROKER_ROUTING_VARIABLES.issubset(entry["variables"]):
+    entry = effective.get("prompts", {}).get(prompt)
+    if entry and set(entry.get("variables", [])) - BROKER_ROUTING_VARIABLES:
         raise FormError("This prompt ID is already used by a different kind of prompt.")
     target = _local_path(config.parent, registry.parent / (entry["file"] if entry else f"broker/{prompt}.md"), {".md"})
-    content = target.read_bytes() if target.is_file() else b""
+    raw_content = target.read_bytes() if target.is_file() else b""
+    content = raw_content.decode("utf-8")
     if not entry and target.exists():
         raise FormError("An unregistered file already uses this prompt path. Choose another prompt ID.")
-    stamp = hashlib.sha256(raw).digest() + hashlib.sha256(content).digest()
-    return registry, doc, target, content.decode("utf-8"), config_revision(target, stamp)
+    registered = entry and registered_routing_prompt(content, entry)
+    if assign or (replacement is not None and (replacement != content or not registered)):
+        check_routing_prompt_owner(config, name, effective, prompt, target, manifest.removals,
+                                   changes_text=not assign or not registered)
+    stamp = hashlib.sha256(raw).digest() + hashlib.sha256(raw_content).digest()
+    return registry, doc, target, content, config_revision(target, stamp)
 
 
 def _write(path, contents):
@@ -201,20 +247,29 @@ def _write(path, contents):
 
 
 def save_prompt(config, prompt, content, revision):
-    registry, doc, target, _, stamp = prompt_files(config, prompt)
+    registry, doc, target, previous, stamp = prompt_files(config, prompt, replacement=content)
     if stamp != revision:
         raise ConfigError("config_changed")
     if not valid_broker_routing_prompt(content):
         raise FormError("Enter prompt text using the supported broker variables.")
-    if prompt not in doc["prompts"]:
-        doc["prompts"][prompt] = {"file": target.relative_to(registry.parent).as_posix(), "variables": sorted(BROKER_ROUTING_VARIABLES)}
-        stream = StringIO()
-        YAML().dump(doc, stream)
+    variables = sorted(set(PROMPT_VARIABLE_PATTERN.findall(content)))
+    prompts = doc.setdefault("prompts", {})
+    if previous == content and registered_routing_prompt(content, prompts.get(prompt, {})):
+        return
+    registration = {"file": target.relative_to(registry.parent).as_posix(), "variables": variables}
+    if prompts.get(prompt) == registration:
         _write(target, content)
-        try:
-            _write(registry, stream.getvalue())
-        except OSError:
+        return
+    prompts.setdefault(prompt, {}).update(registration)
+    stream = StringIO()
+    YAML().dump(doc, stream)
+    existed = target.exists()
+    _write(target, content)
+    try:
+        _write(registry, stream.getvalue())
+    except OSError:
+        if existed:
+            _write(target, previous)
+        else:
             target.unlink()
-            raise
-    else:
-        _write(target, content)
+        raise

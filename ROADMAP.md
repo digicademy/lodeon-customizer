@@ -4,13 +4,13 @@
 
 ## Current work package — deliver the approved Customizer
 
-**29 November 2026. The complete interactive mockup is accepted and closed. The next task is Step 1 below.** Desktop acceptance for the new sequence is open. The existing desktop implementation and its earlier verification provide the starting point.
+**The complete interactive mockup was accepted on 29 November 2026. Step 1 is implemented and ready for review. Step 2 starts the visual rollout with the app shell, Home and Files.** Desktop acceptance for the new sequence is open.
 
 | Area | Position at handover |
 | --- | --- |
 | Interaction and visual design | Final English reference for every view, its controls and its behavior. |
 | Package foundation | The first three earlier steps were accepted for opening one package, importing into it and resolving inherited resources. Reuse the manifest, inventory, import, file-writing and conflict checks. |
-| Models and graphs | The app already edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Its current screens and several resource readers/writers predate this design and the current Core prompt contract. |
+| Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. The existing screens are the starting point for the approved visual changes. |
 | Connected Editor | Personal model delegation works through the existing link. Remembering that link across sessions, refreshing all relevant catalogs after saves and actually using a locally configured graph in the Editor remain open. |
 | Delivery | The local build and native release workflows exist. Desktop visual approval, real operations and native release evidence for this implementation are still due. |
 
@@ -21,6 +21,10 @@ The [accepted mockup archive](design/approved-mockup.zip) preserves the original
 Match the interactive reference at the **same route, state, viewport and theme**. Its English wording, navigation order, hierarchy, dimensions, spacing, icons, color roles, control placement, dialogs, contextual help, keyboard actions and drag-and-drop behavior define the desktop target. Use the GUI library in the reference, including the Coral left edge on Home tiles and at least 2.5 rem below every panel with a grey header and Coral stripe. Match the empty, populated, inherited, customized, offline and unsaved states where they apply. Resolve a necessary design deviation with the reviewer before implementing it.
 
 Use the open package and the current authorized instance for actual data. Example graphs, canned model replies, simulated saves, the preview server and browser-tab storage are design fixtures. In the app, actions reach their real file, endpoint or provider and report the actual result. Keep the package independent of any reference graph. Core works independently of the Customizer.
+
+Implement the reference through the shared desktop shell and reusable HTML controls. Build a tile, panel, table, field, help dialog or action button once when the first delivered view needs it. Use the same markup on subsequent screens. Keep shared spacing, color roles and interaction states in the desktop stylesheet compiled with the Editor's Tailwind, icons and theme. Bind JavaScript to actions and state on those components. Keep domain behavior such as path drawing in the owning view. Compare the rendered result with the archived reference in Day and Night.
+
+Model assistance starts with the existing authoring actions in Step 1. The desktop owns their system instructions in `src/authoring-prompts/registry.yml` and its adjacent Markdown. Each new assisted view registers its instructions there and presents actual output for review before a package write. Step 6 extends this foundation with the approved model selection, input review and execution workflow, including the separately authorized instance-model path.
 
 ### Implementation and review
 
@@ -47,6 +51,16 @@ The top-level navigation is **Home, Models, Brokers, Knowledge Graphs, Files**. 
 **Dependencies.** Steps 2–5 can deliver local editing on the corrected package contracts. Step 6 supplies the shared assistance used in the graph editors. Steps 7–10 can be reviewed locally; the authorized hosted assistance path needs its agreed interface. Step 11 supplies discovery and refresh for Step 12. A new dropdown entry alone does not complete graph execution. Steps 11–12 extend only the agreed interfaces of the independent products. This package owns its desktop implementation and acceptance. The existing [connection and revision requirements](#remembered-connection-and-live-editor-updates) apply. Git story transfer remains a separate future work package.
 
 **Final walkthrough.** Time the first useful path on an unfamiliar graph against the two-minute design goal. Review the core flows with an empty package and a mixed package. The two archived example graphs are comparison data. Use an independently named graph to check that the result is generic. Reopen the package after a restart and compare the intended file changes, including preserved external files, credentials and unrelated settings. Local development uses the chosen Core checkout. Public latest uses Customizer main and Core main through the existing release workflow. Versioned publication is optional.
+
+### Step 1 verification — 30 November 2026
+
+The desktop reads the bundled Core and the open package with the current prompt policy. It writes graph-scoped Markdown overrides, keeps role and condition with each ordered step entry and resolves scenario bindings separately from feature order. Broker startup, editing and import use the same registry format and declare the variables actually present in the router's Markdown.
+
+For review, open **Knowledge Graphs → Instructions and rules → + New instruction** for a local graph (`/graphs/resources/<graph-id>?kind=prompts&new=1`). Add it to **Final answer**, select **User** and a condition, then review and save. In Chromium the real desktop form offered different conditions for initial research and final answers. The draft kept the selected step, role, condition and position when reopened.
+
+In an isolated copy of the RISM package, a graph-specific override replaced inherited wording. The regular Core assembler accepted the destination after importing a routed broker and its six configured workers. Core's prompt renderer applied and skipped the new conditional user message in the expected position, resolved its package-relative Markdown path and included the bound scenario instruction. Reloading the broker returned its original routing Markdown. These were offline package checks.
+
+All 26 desktop checks passed. Both shipped authoring prompts were present in the installed wheel and selected by the native bundler. A separate local Ollama run with `ministral-3:14b` suggested a path. The two generated SPARQL drafts, with and without the author's guidance, each returned the expected row on supplied test RDF. Visual delivery starts in Step 2. Native release acceptance remains in Step 13.
 
 ## Earlier package-editor work and evidence
 

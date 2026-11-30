@@ -19,29 +19,33 @@ function bindGraphResource(screen, {stage, request, working, preview, draft}) {
     text.value=draft.content;
     if(name) name.value=draft.label;
   }
-  if(form && screen.querySelector("[data-chains]")){
-    const chains=JSON.parse(screen.querySelector("[data-chains]").dataset.chains);
-    const {chain,position,role,when}=form.elements;
+  const placement=screen.querySelector("[data-steps]");
+  if(form && placement){
+    const steps=JSON.parse(placement.dataset.steps), facts=JSON.parse(placement.dataset.facts);
+    const {step,position,role,when}=form.elements;
     const effect=()=>{
-      screen.querySelector("[data-workflow-name]").textContent=chain.selectedOptions[0].text;
-      screen.querySelector("[data-workflow-use]").textContent=chain.value ? role.selectedOptions[0].text+" message · "+when.selectedOptions[0].text : "";
-      screen.querySelector("[data-placement]").textContent=(chain.value ? position.selectedOptions[0]?.text : "Choose a workflow")+" →";
-      screen.querySelector("[data-effect]").textContent=chain.value
-        ? "The model receives this "+role.value+" message during "+chain.selectedOptions[0].text.toLowerCase()+
-          (when.value ? " when "+when.value+" applies." : " on every use of this workflow.")
-        : "The instruction is available for a follow-up rule or a future workflow.";
+      screen.querySelector("[data-workflow-name]").textContent=step.selectedOptions[0].text;
+      screen.querySelector("[data-workflow-use]").textContent=step.value ? role.selectedOptions[0].text+" message · "+when.selectedOptions[0].text : "";
+      screen.querySelector("[data-placement]").textContent=(step.value ? position.selectedOptions[0]?.text : "Choose a step")+" →";
+      screen.querySelector("[data-effect]").textContent=step.value
+        ? "The model receives this "+role.value+" message during "+step.selectedOptions[0].text.toLowerCase()+
+          (when.value ? " when "+when.value+" applies." : " on every use of this step.")
+        : "The instruction is available to assign later.";
     };
     const update=()=>{
       position.replaceChildren(new Option("First instruction","0"));
-      (chains[chain.value] || []).forEach((step,i)=>selectOption(position,String(i+1),"After "+step.prompt));
-      position.value=String((chains[chain.value] || []).length);effect();
+      const assignments=steps[step.value] || [];
+      assignments.forEach((item,i)=>selectOption(position,String(i+1),"After "+item.prompt));
+      position.value=String(assignments.length);
+      when.replaceChildren(new Option("Always",""));
+      for(const fact of facts[step.value] || []) selectOption(when,fact,fact);
+      effect();
     };
-    chain.onchange=update;position.onchange=role.onchange=when.onchange=effect;
-    if(draft?.workflow) {
-      chain.value=draft.workflow.chain;role.value=draft.workflow.role;when.value=draft.workflow.when;
-    }
-    else if("finalSynthesis" in chains)chain.value="finalSynthesis";
-    update();if(draft?.workflow){position.value=String(draft.workflow.position);effect();}
+    step.onchange=update;position.onchange=role.onchange=when.onchange=effect;
+    if(draft?.workflow) {step.value=draft.workflow.step;role.value=draft.workflow.role;}
+    else if(!draft && "finalSynthesis" in steps) step.value="finalSynthesis";
+    update();
+    if(draft?.workflow){position.value=String(draft.workflow.position);when.value=draft.workflow.when;effect();}
   }
   // The Core parser provides the original line of each condition and action.
   // Edit that line only. Tables, comments and other scenarios stay in the file.
@@ -55,34 +59,19 @@ function bindGraphResource(screen, {stage, request, working, preview, draft}) {
     if(pattern) return [pattern[1]==="matches" ? "Question matches" : "Question excludes",pattern[2],v=>'the user message '+pattern[1]+' "'+v+'"'];
     const count=line.match(/^the last tool result has (\d+) rows$/);
     if(count) return ["Result rows",count[1],v=>"the last tool result has "+v+" rows"];
-    const prompt=line.match(/^(continue model loop with prompt|retry model with prompt) "([^"]+)"$/);
-    if(prompt) return [prompt[1].startsWith("continue") ? "Continue with instruction" : "Retry with instruction",prompt[2],v=>prompt[1]+' "'+v+'"'];
     return [key==="conditions" ? "Condition" : "Action",line,v=>v];
   }
   function makeRow(key,step) {
     const [caption,value,format]=ruleLine(step.text,key), row=el("div","");row.className="kg-rule-row";
-    const instruction=key==="actions" && caption.endsWith("instruction");
-    const label=el("label",instruction ? "Instruction selected by this rule" : caption);
-    if(instruction){
-      row.classList.add("kg-instruction-action");
-      row.append(el("h3",caption.startsWith("Continue") ? "Continue the research turn" : "Retry the model call"));
-    }
-    row.append(label);
+    row.append(el("label",caption));
     let control;
     if(form){
       if(caption==="Story proposals" || caption==="Pending tool calls"){
         control=document.createElement("select");for(const option of caption==="Story proposals" ? ["Enabled","Disabled"] : ["None","Present"])selectOption(control,option,option);
         control.value=value;
-      }else if(caption.endsWith("instruction")){
-        control=document.createElement("select");for(const p of new Set([value,...data.prompts]))selectOption(control,p,p);
       }else control=input(value);
       control.setAttribute("aria-label",caption);row.append(control);control.oninput=sync;
     }else row.append(el("strong",value));
-    if(key==="actions" && caption.endsWith("instruction")){
-      const a=el("a","Read or edit this instruction →");a.className="kg-link";
-      a.href="?kind=prompts&id="+encodeURIComponent(value)+"&fromRule="+encodeURIComponent(screen.dataset.id)+"&scenario="+data.scenario;row.append(a);
-      if(control)control.onchange=()=>{a.href="?kind=prompts&id="+encodeURIComponent(control.value);sync();};
-    }
     box.querySelector("[data-rule-"+key+"]").append(row);
     entries[key].push({line:step.line,read:()=>control ? format(control.value) : step.text});
   }
@@ -117,14 +106,14 @@ function bindGraphResource(screen, {stage, request, working, preview, draft}) {
   }
   if(box) {
     const defaults={conditions:['the last tool status is "success"','the last tool result has 0 rows','the user message matches ".+"'],
-      actions:data.prompts.length ? ['continue model loop with prompt "'+data.prompts[0]+'"','retry model with prompt "'+data.prompts[0]+'"'] : []};
+      actions:["continue model loop","retry model","request final synthesis"]};
     for(const key of ["conditions","actions"]){
       for(const step of data[key])makeRow(key,step);
       if (!form) continue;
       const holder=box.querySelector("[data-rule-"+key+"]").parentElement;
       const add=document.createElement("select");
       selectOption(add,"",key==="conditions" ? "+ Add condition" : "+ Add action");
-      for(const line of defaults[key])selectOption(add,line,ruleLine(line,key)[0]);
+      for(const line of defaults[key])selectOption(add,line,key==="actions" ? line : ruleLine(line,key)[0]);
       selectOption(add,"custom","Other supported "+(key==="conditions" ? "condition" : "action"));
       add.setAttribute("aria-label",add.options[0].text);
       add.onchange=()=>{if(add.value)makeRow(key,{text:add.value==="custom" ? "" : add.value});add.value="";sync();};
@@ -188,8 +177,11 @@ function bindGraphResource(screen, {stage, request, working, preview, draft}) {
       if(create && id && !/^[a-z]/i.test(id))id="graph-"+id;
       const value={id,kind,create,revision:form.elements.revision.value,content:text.value,
         label:name?.value || screen.querySelector("h1").textContent};
-      if(create && kind==="prompts" && form.elements.chain.value)value.workflow={chain:form.elements.chain.value,role:form.elements.role.value,
-        when:form.elements.when.value,position:Number(form.elements.position.value)};
+      if (create && kind === "prompts" && form.elements.step.value) {
+        const {step, role, when, position} = form.elements;
+        value.workflow = {step: step.value, role: role.value, when: when.value, position: Number(position.value)};
+        value.stepLabel = step.selectedOptions[0].text;
+      }
       await stage(value);
     };
   }

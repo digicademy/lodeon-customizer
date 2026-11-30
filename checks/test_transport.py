@@ -11,7 +11,6 @@ from unittest.mock import patch
 from urllib.parse import urlencode
 
 import yaml
-from resolver.resource_schemas import BROKER_ROUTING_VARIABLES
 
 from lodeon_customizer.configuration import PRIVATE_SETTINGS, config_revision, initialize
 from lodeon_customizer import broker_form, cli
@@ -117,6 +116,11 @@ class TransportTest(unittest.TestCase):
                       revision=revision(), **{"query-strategy": "routed"})
         for task in broker_form.TASKS:
             broker[f"{task}-workers"] = "worker"
+        for key in ("assistant-guidance", "empty-sparql-result"):
+            status, body = request("POST", "/broker", origin=local, form={**broker, "prompt": key})
+            self.assertEqual(status, 400)
+            self.assertIn("separate routing prompt", body)
+            self.assertEqual(revision(), broker["revision"])
         for task in ("plan", "query"):
             response, body = request("POST", "/broker", origin=local, form={**broker, f"{task}-workers": ""})
             self.assertEqual(response, 400)
@@ -132,6 +136,14 @@ class TransportTest(unittest.TestCase):
                   "content": "Choose one of {{candidates}}."}
         self.assertEqual(request("POST", "/broker-prompt", origin=local, form=prompt)[0], 303)
         self.assertEqual(server.models.selected_broker(server.models.target("catalog-broker"), {"catalog-broker"})["routingPrompt"], prompt["content"])
+        registry_file = data / "runtime/prompts/registry.yml"
+        registry = yaml.safe_load(registry_file.read_bytes())
+        self.assertEqual(registry["prompts"]["catalog-broker-routing"]["variables"], ["candidates"])
+        *_, prompt["promptRevision"] = broker_form.prompt_files(config, "catalog-broker-routing")
+        prompt.update(content="Choose a worker for {{task}}.", revision=revision())
+        self.assertEqual(request("POST", "/broker-prompt", origin=local, form=prompt)[0], 303)
+        registry = yaml.safe_load(registry_file.read_bytes())
+        self.assertEqual(registry["prompts"]["catalog-broker-routing"]["variables"], ["task"])
         other = data / "other folder"
         other.mkdir()
         server.folder_preference = data / "preference"
@@ -241,8 +253,8 @@ class TransportTest(unittest.TestCase):
         root.mkdir(parents=True)
         (root / "registry.yml").write_text(yaml.safe_dump({
             "schemaVersion": 1,
-            "prompts": {"router": {"file": "route.md", "variables": sorted(BROKER_ROUTING_VARIABLES)}},
-            "chains": {"chat": [{"prompt": "assistant-guidance", "role": "system"}]},
+            "prompts": {"router": {"file": "route.md", "variables": ["candidates"]}},
+            "steps": {"chat": [{"prompt": "force-tool-use", "role": "system", "when": "requiredToolUse"}]},
         }), encoding="utf-8")
         template = "Private routing instructions for {{candidates}}"
         prompt_file = root / "route.md"

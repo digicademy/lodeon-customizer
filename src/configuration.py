@@ -20,7 +20,7 @@ from resolver.errors import ConfigResolverError
 from resolver.product_validation import ResolvedPackageReader
 from resolver.schema_validation import personal_instance_origin
 from resolver.resource_schemas import (
-    BROKER_ROUTING_VARIABLES,
+    PROMPT_VARIABLE_PATTERN,
     valid_broker_routing_prompt,
     validate_prompt_registry,
 )
@@ -204,6 +204,33 @@ def load_configuration(config: Path, *, package=None, dependencies=None) -> dict
         raise ConfigError("invalid_config") from None
 
 
+def effective_prompt_registry(root, name, contribution, removals, *, graph=False):
+    """Validate the registry after the same file-level merge used in Core assembly."""
+    base = {}
+    removed = any(name == path or name.startswith(path + "/") for path in removals)
+    if name.startswith("runtime/prompts/") and not removed:
+        reader = ResolvedPackageReader(resource_paths()[0].parent)
+        if reader.path(name, required=False) is not None:
+            base = reader.load_yaml(name)
+    merged = merge_configuration_layer(base, {}, contribution,
+        source=ValueProvenance("local", root, name)).values
+    validate_prompt_registry(merged, overlay=graph, path=name)
+    return merged
+
+
+def registered_routing_prompt(content, entry):
+    return (valid_broker_routing_prompt(content)
+            and set(PROMPT_VARIABLE_PATTERN.findall(content)) == set(entry.get("variables", [])))
+
+
+def assigned_prompt_ids(registry):
+    ids = {item["prompt"] for entries in registry.get("steps", {}).values() for item in entries}
+    ids.update(binding["prompt"] for binding in registry.get("rulePrompts", {}).values() if binding)
+    if "systemPrompt" in registry:
+        ids.add(registry["systemPrompt"])
+    return ids
+
+
 def load_routing_prompts(data: Path, registry_file: str, brokers: dict) -> dict[str, str]:
     """Snapshot only the Markdown explicitly referenced by personal routed brokers."""
     ids = {
@@ -217,16 +244,16 @@ def load_routing_prompts(data: Path, registry_file: str, brokers: dict) -> dict[
         registry_path = reader.path(registry_file)
         if not registry_path.is_file() or registry_path.suffix.lower() not in {".yaml", ".yml"}:
             return {}
-        registry = reader.load_yaml(registry_file)
-        # Only prompt definitions execute here. Package chains can refer to hosted entries.
-        validate_prompt_registry({**registry, "chains": {}})
+        local = reader.load_yaml(registry_file)
+        manifest = read_manifest(data / PACKAGE_MANIFEST_NAME)
+        registry = effective_prompt_registry(data, registry_file, local, manifest.removals)
     except (ConfigResolverError, OSError, ValueError, RecursionError):
         return {}
 
     prompts = {}
     for prompt_id in ids:
-        entry = registry["prompts"].get(prompt_id)
-        if not entry or not BROKER_ROUTING_VARIABLES.issubset(entry["variables"]):
+        entry = registry.get("prompts", {}).get(prompt_id)
+        if not entry:
             continue
         try:
             path = reader.path(Path(registry_file).parent / entry["file"])
@@ -235,7 +262,7 @@ def load_routing_prompts(data: Path, registry_file: str, brokers: dict) -> dict[
             content = path.read_text(encoding="utf-8").strip()
         except (ConfigResolverError, OSError, ValueError):
             continue
-        if valid_broker_routing_prompt(content):
+        if registered_routing_prompt(content, entry):
             prompts[prompt_id] = content
     return prompts
 

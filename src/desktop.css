@@ -305,7 +305,7 @@ body:has(.kg-shell) .customizer-topbar:has(.instance-connection[data-edited]) .l
 @media(max-width:48rem) { .kg-rule-columns {grid-template-columns:minmax(0,1fr);} }
 .kg-page .kg-title-input { font:inherit;line-height:inherit;width:100%;padding:0;border:0;background:transparent; }
 .kg-page .kg-title-input:focus-visible { outline:1px solid var(--lodeon-border); }
-.kg-page [data-chains] fieldset > :is(p,strong,details) { display:block;clear:both;margin:1rem; }
+.kg-page [data-steps] fieldset > :is(p,strong,details) { display:block;clear:both;margin:1rem; }
 #resource-form > h2 { margin-top:2.25rem; }
 #resource-form > label { display:block;margin-top:1.5rem;margin-bottom:.65rem; }
 .kg-page .kg-new-rule { justify-content:flex-end; }

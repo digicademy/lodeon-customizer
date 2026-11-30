@@ -9,12 +9,12 @@ from pathlib import PurePosixPath, PureWindowsPath
 
 from gherkin.parser import Parser
 from lodeon_model_runtime.profiles import MODEL_PROFILE_REQUIRED_FIELDS
-from resolver.resource_schemas import BROKER_ROUTING_VARIABLES, valid_broker_routing_prompt, validate_prompt_registry
+from resolver.contracts import PACKAGE_MANIFEST_NAME
 from ruamel.yaml import YAML
 
-from .broker_form import ID
-from .configuration import (ConfigError, config_revision, package_settings,
-                            read_model_environment, resource_paths)
+from .broker_form import ID, check_routing_prompt_owner
+from .configuration import (ConfigError, assigned_prompt_ids, config_revision, effective_prompt_registry, package_settings,
+                            read_manifest, read_model_environment, registered_routing_prompt, resource_paths)
 from .import_source import local_path, mapping, resource_name
 from .model_form import FormError, available_key_variable
 from .package_inventory import registered_files
@@ -113,7 +113,7 @@ class ImportPlan:
         return save_files(self.config, self.revision, self.files, edit, identity)
 
 
-def registry_files(source, plan, field, source_name, target_name):
+def registry_files(source, plan, field, source_name, target_name, *, graph=False):
     section, suffix = REGISTRIES[field]
     source_dir = PurePosixPath(source_name).parent
     target_dir = PurePosixPath(target_name).parent
@@ -121,8 +121,12 @@ def registry_files(source, plan, field, source_name, target_name):
     plan.file(resource_name(target_name, (".yml", ".yaml")), data)
     registry = mapping(data, source_name)
     entries = registry.get(section, {})
-    inherited = (set(item["prompt"] for chain in registry.get("chains", {}).values() for item in chain)
-                 if section == "prompts" else set(registry.get("chain", []))) - entries.keys()
+    if section == "prompts":
+        effective_prompt_registry(source.path, source_name, registry, source.manifest.removals, graph=graph)
+        referenced = assigned_prompt_ids(registry)
+    else:
+        referenced = set(registry.get("chain", []))
+    inherited = referenced - entries.keys()
     if inherited:
         plan.notes.append(f"{source_name} inherits {section}: {', '.join(sorted(inherited))}.")
     for entry in entries.values():
@@ -170,7 +174,7 @@ def import_graph(source, plan, key, defaults, include_runtime):
         global_target = resource_name(plan.destination.get("assistant", {}).get(field, defaults[field]), (".yaml", ".yml"))
         graph_name = graph.get(field)
         if graph_name:
-            registry_files(source, plan, field, graph_name, graph_name)
+            registry_files(source, plan, field, graph_name, graph_name, graph=True)
             if graph_name == global_target:
                 plan.shared_scope = True
         if source.contains(global_source) and (global_source != graph_name or global_source != global_target):
@@ -185,17 +189,17 @@ def broker_prompt(source, plan, prompt, default, pending):
     if not isinstance(prompt, str) or not ID.fullmatch(prompt):
         raise FormError("The routed broker needs a registered prompt ID.")
     source_name = resource_name(source.config.get("assistant", {}).get("promptRegistryFile", default), (".yml", ".yaml"))
-    registry = mapping(source.read(source_name), source_name)
+    contribution = mapping(source.read(source_name), source_name)
+    registry = effective_prompt_registry(source.path, source_name, contribution, source.manifest.removals)
     entry = registry.get("prompts", {}).get(prompt)
-    if not entry or not BROKER_ROUTING_VARIABLES.issubset(entry.get("variables", [])):
+    if not entry:
         raise FormError(f"The source needs a complete routing prompt registration for {prompt}.")
     child = resource_name(entry["file"], (".md",))
     text = source.read((PurePosixPath(source_name).parent / child).as_posix())
-    if not valid_broker_routing_prompt(text.decode("utf-8")):
+    if not registered_routing_prompt(text.decode("utf-8"), entry):
         raise FormError(f"Check the routing prompt {prompt} in the source package.")
     target = resource_name(plan.destination.get("assistant", {}).get("promptRegistryFile", default), (".yml", ".yaml"))
     plan.file((PurePosixPath(target).parent / child).as_posix(), text)
-    validate_prompt_registry({"schemaVersion": 1, "prompts": {prompt: entry}, "chains": {}})
     pending[prompt] = entry
     return target
 
@@ -205,7 +209,11 @@ def add_prompt_registrations(plan, name, entries):
     raw = path.read_bytes() if path.exists() else None
     writer = YAML()
     writer.preserve_quotes = True
-    doc = writer.load(raw) if raw else {"schemaVersion": 1, "prompts": {}, "chains": {}}
+    doc = writer.load(raw) if raw else {"schemaVersion": 1}
+    if not isinstance(doc, dict) or not isinstance(doc.get("prompts", {}), dict):
+        raise FormError(f"Check the destination prompt registry {name}.")
+    manifest = read_manifest(plan.root / PACKAGE_MANIFEST_NAME)
+    existing = effective_prompt_registry(plan.root, name, doc, manifest.removals).get("prompts", {})
     prompts = doc.setdefault("prompts", {})
     changed = False
     for key, entry in entries.items():
@@ -215,6 +223,15 @@ def add_prompt_registrations(plan, name, entries):
             prompts[key] = entry
             changed = True
     out = StringIO()
+    registry = effective_prompt_registry(plan.root, name, doc, manifest.removals)
+    for key, entry in entries.items():
+        target = plan.root / PurePosixPath(name).parent / entry["file"]
+        old, new = plan.files[target.relative_to(plan.root).as_posix()]
+        previous = existing.get(key)
+        reassigned = previous is not None and (
+            previous["file"] != entry["file"] or set(previous.get("variables", [])) != set(entry.get("variables", [])))
+        check_routing_prompt_owner(plan.config, name, registry, key, target, manifest.removals,
+                                   changes_text=old != new or reassigned)
     writer.dump(doc, out)
     plan.file(name, out.getvalue().encode() if changed else raw, merge_registry=True)
     plan.shared_scope = any(old != new for old, new in plan.files.values())
