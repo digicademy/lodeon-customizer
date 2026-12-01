@@ -10,6 +10,7 @@ import yaml
 from lodeon_customizer.configuration import ConfigError
 from lodeon_customizer.folders import load_folder
 from lodeon_customizer.graph_resources import GraphResources
+from lodeon_customizer.graph_resource_views import listing, resource_view
 from lodeon_customizer.model_form import FormError
 from lodeon_customizer.prompt_workbench import prompt_state, save_prompts
 
@@ -64,6 +65,7 @@ class PromptWorkbenchTest(TestCase):
         self.assertEqual(reopened.steps["finalSynthesis"], [])
         fresh = self.save({"systemPrompt": base, "steps": {"chat": None, "finalSynthesis": None},
                            "clearRulePrompts": True})
+        self.assertFalse((self.root / ".data/one.detached-scenarios.json").exists())
         effective = GraphResources(self.root, "one")
         self.assertEqual((effective.steps["chat"], effective.rule_prompts), ([], {}))
         self.assertEqual(effective.steps["toolCallingProbe"], before["instance"]["steps"]["toolCallingProbe"])
@@ -129,11 +131,35 @@ class PromptWorkbenchTest(TestCase):
         state = prompt_state(self.root, "one")
         self.assertNotIn("scenario-note", state["items"])
         self.assertNotIn(inherited_id, state["items"])
+        with patch("lodeon_customizer.package_write.LocalModels.load", side_effect=ValueError("test rollback")):
+            with self.assertRaisesRegex(ValueError, "test rollback"):
+                self.save({"systemPrompt": base, "clearRulePrompts": True})
+        self.assertFalse((self.root / ".data/one.detached-scenarios.json").exists())
         cleared = self.save({"systemPrompt": base, "clearRulePrompts": True})
         self.assertNotIn("scenario-note", cleared["items"])
         self.assertNotIn(inherited_id, cleared["items"])
         self.assertEqual(path.read_text(), "# Scenario instructions")
-        self.assertFalse(yaml.safe_load(registry.read_bytes()).get("prompts"))
+        stored = yaml.safe_load(registry.read_bytes())
+        self.assertEqual(stored["prompts"]["scenario-note"], {"file": "scenario.md"})
+        self.assertNotIn("rulePrompts", stored)
+        resources = GraphResources(self.root, "one")
+        feature, index, _ = resources.scenario_locations[rule]
+        detail = resource_view(resources, "rules", resources.items["rules"][feature], scenario=index)
+        self.assertIn("Edit detached instruction · Scenario instructions", detail)
+        self.assertNotIn("scenario-note", listing(resources, "prompts"))
+        prompt = resources.items["prompts"]["scenario-note"]
+        with self.assertRaisesRegex(FormError, "from its scenario"):
+            resource_view(resources, "prompts", prompt)
+        editor = resource_view(resources, "prompts", prompt, origin=feature, scenario=index)
+        self.assertIn("Saving leaves it inactive.", editor)
+        self.assertIn('id="resource-text"', editor)
+        resources.save("prompts", "scenario-note", resources.digest.hexdigest(), "# Revised inactive note", self.identity)
+        self.assertEqual(path.read_text(), "# Revised inactive note")
+        self.assertFalse(GraphResources(self.root, "one").rule_prompts)
+        self.assertNotIn("scenario-note", prompt_state(self.root, "one")["items"])
+        stored["steps"] = {"chat": [{"prompt": "scenario-note", "role": "system"}]}
+        registry.write_text(yaml.safe_dump(stored))
+        self.assertIn("scenario-note", prompt_state(self.root, "one")["items"])
 
         # A published graph can explicitly reuse a dormant instance rule ID in a different role.
         registry.write_text(yaml.safe_dump({"schemaVersion": 1, "systemPrompt": inherited_id}))
@@ -144,6 +170,15 @@ class PromptWorkbenchTest(TestCase):
         inherited = self.save({"systemPrompt": None})
         self.assertNotIn(inherited_id, inherited["items"])
         self.assertIn(inherited_id, inherited["rulePromptIds"])
+        other_registry = self.root / "profiles/two/registry.yml"
+        other_registry.parent.mkdir(parents=True)
+        other_registry.write_text(yaml.safe_dump({"schemaVersion": 1, "rulePrompts": {rule: binding}}))
+        self.config["knowledgeGraph"]["profiles"]["two"]["promptRegistryFile"] = "profiles/two/registry.yml"
+        (self.root / "config.yml").write_text(yaml.safe_dump(self.config))
+        before = prompt_state(self.root, "two")
+        after = save_prompts(self.root, "two", before["revision"], {"systemPrompt":base, "clearRulePrompts":True}, self.identity)
+        self.assertNotIn(inherited_id, after["items"])
+        self.assertFalse((self.root / ".data/two.detached-scenarios.json").exists())
 
     def test_incomplete_package_keeps_existing_references_and_files(self):
         state = self.save({"wording": {"note": "# Original"}, "steps": {

@@ -1,5 +1,6 @@
 """Read a graph's local package and the desktop build's Core instructions together."""
 
+import json
 from dataclasses import dataclass, field
 from hashlib import sha256
 from io import StringIO
@@ -55,6 +56,24 @@ def scenarios_in(content, path):
         raise FormError(f"Check the follow-up rule in {path}{location} ({error.code}).") from None
 
 
+def detached_scenarios(resources):
+    private = resources.root / ".data"
+    if private.is_symlink():
+        raise ConfigError("invalid_private_settings")
+    name = f"{resources.key}.detached-scenarios.json"
+    path = local_path(private, name)
+    raw = path.read_bytes() if path.is_file() else None
+    try:
+        records = json.loads(raw) if raw is not None else {}
+        if not isinstance(records, dict) or not all(isinstance(row, dict)
+                and all(isinstance(row.get(field), str) for field in ("file", "scenario"))
+                for row in records.values()):
+            raise ValueError()
+    except (ValueError, UnicodeError):
+        raise FormError(f"Check the local scenario references in .data/{name}.") from None
+    return name, raw, records
+
+
 class GraphResources:
     def __init__(self, root, key, *, pending=None, registration=None):
         self.pending = pending or {}
@@ -92,6 +111,27 @@ class GraphResources:
         for setting, (kind, suffix) in REGISTRIES.items():
             self.load_registries(setting, kind, suffix)
         self.link_resources()
+        self.detached_name, self.detached_bytes, self.detached = detached_scenarios(self)
+        self.digest.update(self.detached_bytes or b"")
+        self.scenario_instructions = self.scenario_owners()
+
+    def scenario_owners(self):
+        """Map active and retained scenario instructions to their editing context."""
+        owners = {pid: row["scenario"] for pid, row in self.detached.items()
+                  if pid in self.items["prompts"] and self.items["prompts"][pid].path == row["file"]}
+        for policy in (self.instance_prompts or {}, self.graph_prompts):
+            owners.update({row["prompt"]: scenario for scenario, row in policy.get("rulePrompts", {}).items() if row})
+        editorial = {self.system_prompt, *(row["prompt"] for rows in self.steps.values() for row in rows)}
+        editorial.update(broker.get("router", {}).get("prompt") for broker in self.defaults.get("modelBrokers", {}).values())
+        for pid in editorial:
+            owners.pop(pid, None)
+        owners.update({row["prompt"]: scenario for scenario, row in self.rule_prompts.items()})
+        return owners
+
+    def detached_changes(self, records):
+        if records == self.detached:
+            return {}
+        return {self.detached_name: (self.detached_bytes, json.dumps(records, indent=2).encode())}
 
     def layers(self, path, *, track=True):
         if path not in self.files:
@@ -357,4 +397,8 @@ class GraphResources:
             raise FormError(new_issues[0])
         if preview:
             return [*files, *(["config.yml"] if self.graph.get(setting) != name else [])]
-        save_files(self.root / "config.yml", self.config_revision, files, register, identity)
+        detached = self.detached.copy()
+        if kind == "prompts" and item and key in detached and detached[key]["file"] == item.path:
+            detached[key] = {**detached[key], "file": path}
+        save_files(self.root / "config.yml", self.config_revision, files, register, identity,
+                   private_files=self.detached_changes(detached))

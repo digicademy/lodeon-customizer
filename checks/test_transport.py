@@ -121,7 +121,7 @@ class TransportTest(unittest.TestCase):
             try:
                 connection.request(method, route, urlencode(form) if form else body, headers)
                 response = connection.getresponse()
-                return response.status, response.read().decode()
+                return response.status, response.getheader("Location") or response.read().decode()
             finally:
                 connection.close()
 
@@ -187,7 +187,7 @@ class TransportTest(unittest.TestCase):
         revision = lambda: config_revision(config, config.read_bytes())
         form = {"profile": "worker", "temperature": "0", "topP": "", "revision": config_revision(private, private.read_bytes())}
         self.assertEqual(request("POST", "/instance-model", origin=origin, form=form)[0], 403)
-        self.assertEqual(request("POST", "/instance-model", origin=local, form=form)[0], 303)
+        self.assertEqual(request("POST", "/instance-model", origin=local, form=form), (303, "/models?saved=settings"))
         self.assertEqual(json.loads(share(token)[1]), {"worker": {"temperature": 0}})
         self.assertIn(">Customized<", request("GET", "/models")[1])
         edit = request("GET", "/instance-models/edit/worker")[1]
@@ -195,9 +195,11 @@ class TransportTest(unittest.TestCase):
         reset = {**form, "reset": "1", "temperature": "invalid"}
         self.assertEqual(request("POST", "/instance-model", origin=local, form=reset)[0], 409)
         reset["revision"] = config_revision(private, private.read_bytes())
-        self.assertEqual(request("POST", "/instance-model", origin=local, form=reset)[0], 303)
+        self.assertEqual(request("POST", "/instance-model", origin=local, form=reset), (303, "/models?reset"))
         self.assertEqual(share(token), (200, "{}"))
-        self.assertNotIn(">Customized<", request("GET", "/models")[1])
+        overview = request("GET", "/models?reset")[1]
+        self.assertIn("Instance settings restored.", overview)
+        self.assertNotIn(">Customized<", overview)
         self.assertNotIn("instanceModelSettings", yaml.safe_load(private.read_bytes()))
         form["revision"] = config_revision(private, private.read_bytes())
         self.assertEqual(request("POST", "/instance-model", origin=local, form=form)[0], 303)
@@ -217,7 +219,7 @@ class TransportTest(unittest.TestCase):
             self.assertEqual(response, 400)
             self.assertIn(f"to {task} before saving", body)
             self.assertEqual(broker["revision"], revision())
-        self.assertEqual(request("POST", "/broker", origin=local, form=broker)[0], 303)
+        self.assertEqual(request("POST", "/broker", origin=local, form=broker), (303, "/brokers?saved"))
         self.assertEqual(share(token)[0], 403)
         prompt_page = request("GET", "/brokers/edit/catalog-broker")
         self.assertEqual(prompt_page[0], 200, prompt_page[1][:200])

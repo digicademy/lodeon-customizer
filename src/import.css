@@ -44,6 +44,7 @@
 .import-files { padding: .65rem 0; border-bottom: 1px solid var(--lodeon-border); }
 .import-files summary { font-size: .88rem; font-weight: 600; cursor: pointer; }
 .import-files > div { padding: .6rem 0; }
+.import-conflict { color: var(--lodeon-danger); font-size: .85rem; }
 @media (max-width: 40rem) {
   .import-path { flex-direction: column; align-items: stretch; }
   .import-path > span { display: none; }

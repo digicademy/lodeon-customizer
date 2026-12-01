@@ -4,6 +4,12 @@
   const groups = document.querySelectorAll("[data-pf-category]");
   const filters = document.querySelectorAll(".pf-filters [data-category]");
   let category = Array.from(filters).find(button => button.getAttribute("aria-pressed") === "true")?.dataset.category || "";
+  const searchParams = new URLSearchParams(location.search);
+  const remembered = window.workspaceDrafts.get("file-filters");
+  if (remembered && !searchParams.has("q") && !searchParams.has("category")) {
+    search.value = remembered.query;
+    if (Array.from(filters).some(button => button.dataset.category === remembered.category)) category = remembered.category;
+  }
   function filter() {
     const term = search.value.trim().toLowerCase();
     let total = 0, visible = 0;
@@ -27,6 +33,8 @@
       else location.searchParams.delete(key);
     }
     history.replaceState(null, "", location);
+    if (search.value || category) window.workspaceDrafts.set("file-filters", {query:search.value, category});
+    else window.workspaceDrafts.remove("file-filters");
   }
   search.addEventListener("input", filter);
   for (const button of filters) button.addEventListener("click", () => { category = button.dataset.category; filter(); });

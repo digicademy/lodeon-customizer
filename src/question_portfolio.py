@@ -48,22 +48,21 @@ def portfolio(root, key):
         raise FormError(f"The registered question portfolio is missing: {name}. Import the file into the package to edit it.")
     if not registered and old is not None:
         raise FormError(f"An unregistered file already exists at {name}. Register it before editing these questions.")
-    shared = any(other != key and value.get("competencyQuestionsFile") == registered
-                 for other, value in graphs.items()) if registered else False
+    shared = [value.get("label") or other for other, value in graphs.items()
+              if other != key and registered and value.get("competencyQuestionsFile") == registered]
     target = name
     if shared:
         target = f"{folder}/{key}-questions.md" if default == name else default
-        if local_path(root, target).exists() or any(g.get("competencyQuestionsFile") == target for g in graphs.values()):
-            raise FormError(f"A separate graph portfolio would use the occupied path {target}.")
     raw = old.decode("utf-8-sig") if old is not None else ""
     entries = parse(raw.replace("\r\n", "\n")) if old is not None else []
     stamp = sha256((config_stamp + name).encode() + (b"1" + old if old is not None else b"0")).hexdigest()
     return dict(graph=graph, path=name, target=target, revision=stamp, configRevision=config_stamp,
-                registered=registered, raw=raw, old=old, questions=[fields(q) for q in entries])
+                registered=registered, raw=raw, old=old, sharedWith=shared, questions=[fields(q) for q in entries],
+                targetRegistered=any(g.get("competencyQuestionsFile") == target for g in graphs.values()))
 
 
 def public(book):
-    return {key: book[key] for key in ("path", "target", "revision", "questions")}
+    return {key: book[key] for key in ("path", "target", "revision", "questions", "sharedWith")}
 
 
 def update_block(section, heading, text):
@@ -140,6 +139,11 @@ def save_questions(root, key, revision, changes, identity):
             raise FormError("Choose a unique ID for the new question. Existing question IDs stay fixed.")
         expected[ident] = entry
         edited[ident] = entry
+
+    if expected == entries:
+        return public(book)
+    if book["sharedWith"] and (book["targetRegistered"] or local_path(root, book["target"]).exists()):
+        raise FormError(f"A separate graph portfolio would use the occupied path {book['target']}.")
 
     raw = book["raw"]
     markers = list(COMPETENCY_SECTION_HEADING_RE.finditer(raw))

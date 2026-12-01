@@ -34,7 +34,14 @@ def graph_key(label):
     return key if key[0].isalpha() else "graph-" + key
 
 
-def save_graph(config, fields, *, key="", creating=False, shared=False):
+def connection_values(key, profile, package_default):
+    sparql = profile.get("sparql", {})
+    return dict(label=profile.get("label", key), description=profile.get("description", ""),
+                endpoint=sparql.get("endpoint", ""), method=sparql.get("method", ""),
+                default=key == package_default)
+
+
+def save_graph(config, fields, *, key="", creating=False, shared=False, inherited=None):
     """Update connection settings in the open package, preserving every resource registration."""
     label = fields["label"].strip()
     if not label:
@@ -54,20 +61,32 @@ def save_graph(config, fields, *, key="", creating=False, shared=False):
             raise FormError("A graph with this ID already exists in the package. Choose a different name.")
         if not creating and key not in profiles:
             raise ConfigError("config_changed")
-        if any(name != key and other.get("label") == label for name, other in profiles.items()):
-            raise FormError("Another graph in this package already uses that name.")
         profile = profiles.setdefault(key, {})
+        before = connection_values(key, inherited if shared and inherited is not None else profile,
+                                   graph.get("defaultProfile"))
+        changes = {name: fields.get(name, "").strip() for name in ("label", "description", "endpoint", "method")
+                   if fields.get(name, "").strip().replace("\r\n", "\n") != before[name].strip().replace("\r\n", "\n")}
+        if creating and not shared:
+            changes["label"] = label
+        if not creating and not changes and bool(fields.get("default")) == before["default"]:
+            return False
+        if "label" in changes and any(name != key and other.get("label") == label for name, other in profiles.items()):
+            raise FormError("Another graph in this package already uses that name.")
         if not address and (creating and not shared or profile.get("sparql", {}).get("endpoint")):
             raise FormError("Enter the SPARQL endpoint URL.")
-        profile["label"] = label
-        if description := fields["description"].strip():
-            profile["description"] = description
-        else:
-            profile.pop("description", None)
-        if address:
-            profile.setdefault("sparql", {})["endpoint"] = address
-        if method:
-            profile.setdefault("sparql", {})["method"] = method
+        for name in ("label", "description"):
+            if name in changes:
+                if changes[name]:
+                    profile[name] = changes[name]
+                else:
+                    profile.pop(name, None)
+        for name in ("endpoint", "method"):
+            if changes.get(name):
+                profile.setdefault("sparql", {})[name] = changes[name]
+            elif name in changes and "sparql" in profile:
+                profile["sparql"].pop(name, None)
+                if not profile["sparql"]:
+                    profile.pop("sparql")
         if fields.get("default"):
             graph["defaultProfile"] = key
         elif graph.get("defaultProfile") == key:

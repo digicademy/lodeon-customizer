@@ -72,7 +72,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const saved = values();
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
     const check = () => {
-      if (values() === saved) window.removeEventListener("beforeunload", warn);
+      if (form.hasAttribute("data-tab-draft") || values() === saved) window.removeEventListener("beforeunload", warn);
       else window.addEventListener("beforeunload", warn);
     };
     form.addEventListener("input", check);

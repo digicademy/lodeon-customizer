@@ -48,7 +48,9 @@ function createPromptWording(author, report) {
     if (!current(proposal)) { clear(); return; }
     const panel = element("section", "", "pw-proposal");
     panel.append(element("strong", "Suggested additions"), element("small", " · " + proposal.model));
-    if (proposal.passage) panel.append(element("blockquote", proposal.passage));
+    if (proposal.passage) {
+      panel.append(element("p", "Insert after this passage"), element("blockquote", proposal.passage));
+    } else panel.append(element("p", "Insert at the start of the prompt."));
     const apply = element("button", "", "ld-button kg-primary");
     apply.type = "button";
     apply.onclick = applySelected;
@@ -81,14 +83,16 @@ function createPromptWording(author, report) {
   async function request(options) {
     const {key, title, editor, goal, variables, uses = []} = options;
     context = options;
-    if (!goal.trim()) { report("Describe what you want the prompt to do."); return; }
     const model = author.selected();
     if (!model) { await author.choose(); return; }
     clear();
     const sequence = requestNumber, original = editor.value;
-    const passage = original.slice(editor.selectionStart, editor.selectionEnd);
+    const selection = original.slice(editor.selectionStart, editor.selectionEnd);
+    const line = original.match(/^(?![ \t]*#)[ \t]*\S[^\n]*$/m);
+    const passage = selection || line?.[0]?.trim() || original.trim();
+    const at = selection ? editor.selectionEnd : line ? line.index + line[0].trimEnd().length : original.trimEnd().length;
     const draft = {key, original, passage, title, goal, bindings:JSON.stringify([variables, options.uses]),
-      at:passage ? editor.selectionEnd : original.length, modelId:model.id};
+      at, modelId:model.id};
     try {
       const result = await author.request("prompt-wording", {title, wording:original, goal, passage, variables, uses});
       if (sequence !== requestNumber || !current(draft)) return;
@@ -101,5 +105,5 @@ function createPromptWording(author, report) {
       if (sequence === requestNumber && error.name !== "AbortError") report(error.message, true);
     }
   }
-  return {request, render, clear};
+  return {request, render, clear, draft:() => proposal, restore(value) { proposal = value; }};
 }

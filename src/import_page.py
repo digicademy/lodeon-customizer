@@ -77,18 +77,26 @@ def select_definitions(source, area, options, selected, include_runtime):
 
 
 def review(plan):
+    def conflict_text(key):
+        return "".join(f' <strong class="import-conflict">{escape(text)}</strong>' for text in plan.conflicts.get(key, ()))
+
     files = []
     for path, (old, new) in sorted(plan.files.items()):
-        status = "" if old is None else "Already in this package" if old == new else "Shared registration will change"
-        files.append(f'<div><code>{escape(path)}</code> <small>{status}</small></div>')
+        status = ""
+        if path not in plan.conflicts and old is not None:
+            status = "Already in this package" if old == new else "Shared registration will change"
+        files.append(f'<div><code>{escape(path)}</code> <small>{status}</small>{conflict_text(path)}</div>')
     existing = sum(old is not None for old, _ in plan.files.values())
-    definitions = "".join(f'<div class="snug"><code>{escape(".".join(path))}</code></div>' for path in plan.entries)
+    definitions = "".join(f'<div class="snug"><code>{escape(".".join(path))}</code>{conflict_text(path)}</div>'
+                          for path in plan.entries)
     notes = "".join(f'<p class="small snug">{escape(note)}</p>' for note in plan.notes)
     scope = ('<label class="checkline"><input type="checkbox" name="approveScope" required>'
-             'I have reviewed the changes to shared package resources.</label>' if plan.shared_scope else "")
-    return (f'{hidden("stamp", plan.stamp())}<p>{len(files)} associated files · {existing} paths already in this package</p>'
+             'I have reviewed the changes to shared package resources.</label>' if plan.shared_scope and not plan.conflicts else "")
+    summary = f"{len(plan.conflicts)} items need attention" if plan.conflicts else f"{existing} paths already in this package"
+    stamp = "" if plan.conflicts else hidden("stamp", plan.stamp())
+    return (f'{stamp}<p>{len(files)} associated files · {summary}</p>'
             f'<div class="import-definitions"><b>Definitions in config.yml</b>{definitions}</div>'
-            f'<details class="import-files"><summary>Associated files ({len(files)})</summary>'
+            f'<details class="import-files"{" open" if plan.conflicts else ""}><summary>Associated files ({len(files)})</summary>'
             f'<div>{"".join(files) or "<p class=small>No additional files.</p>"}</div></details>{notes}{scope}')
 
 
@@ -102,7 +110,7 @@ def read_fields(handler):
             or not 0 < int(sizes[0]) <= 65536 or handler.headers.get_content_type() != "application/x-www-form-urlencoded"):
         raise ValueError("invalid_request")
     fields = parse_qs(handler.rfile.read(int(sizes[0])).decode(), keep_blank_values=True, strict_parsing=True)
-    if (set(fields) - {"source", "action", "revision", "entry", "runtime", "approveScope", "stamp"}
+    if (set(fields) - {"source", "selectionSource", "action", "revision", "entry", "runtime", "approveScope", "stamp"}
             or any(len(values) != 1 for key, values in fields.items() if key != "entry")):
         raise ValueError("invalid_request")
     return fields
@@ -125,6 +133,7 @@ def handle_import(handler):
 
     step, code = 1, 200
     source_path, action = value("source"), value("action")
+    selection_source = value("selectionSource")
     selected = sorted(set(fields.get("entry", [])))
     include_runtime = value("runtime") == "on"
     labels, body, notice, revision, kind = [], "", "", "", ""
@@ -142,6 +151,8 @@ def handle_import(handler):
         elif action in {"open", "select", "review", "apply"}:
             with open_source(source_path, root) as source:
                 source_path = str(source.path)
+                if action == "open" and selection_source != source_path:
+                    selected, include_runtime = [], False
                 options = choices(source.config, area)
                 labels = [options[key].split(" · ", 1)[-1] for key in selected if key in options]
                 step = 2
@@ -153,20 +164,20 @@ def handle_import(handler):
                     can_continue = False
                     plan = make_plan(source, root, area, selected, include_runtime=include_runtime,
                                      instance_models=instance_models)
+                    body += review(plan)
+                    if plan.conflicts:
+                        raise FormError("Import blocked. Review the marked items or change your selection.")
+                    can_continue = True
                     if action == "apply":
                         with server.settings_lock:
                             if server.data != root or plan.stamp() != value("stamp"):
                                 raise ConfigError("config_changed")
-                            body += review(plan)
-                            can_continue = True
                             if plan.shared_scope and value("approveScope") != "on":
                                 raise FormError("Confirm the shared resource changes before importing.")
                             models = plan.apply(identity)
                             if area != "graphs" or plan.shared_scope:
                                 server.set_models(models)
                             return redirect(handler, f"/{area}?imported")
-                    body += review(plan)
-                    can_continue = True
                 elif action in {"review", "apply"}:
                     raise FormError("Choose at least one of the listed definitions.")
         elif handler.command == "POST" and action != "source":
@@ -184,8 +195,15 @@ def handle_import(handler):
         notice, code = "Cannot import this package. Check its manifest, selected definitions and referenced files.", 400
 
     carry = hidden("revision", revision)
+    selection = "".join(hidden("entry", key) for key in selected)
+    if include_runtime:
+        selection += hidden("runtime", "on")
     footer = f'<a class="ld-button" href="/{area}">Cancel</a>'
     if step == 1:
+        if action == "source":
+            selection_source = source_path
+        if selection:
+            carry += selection + hidden("selectionSource", selection_source)
         if source_path and not kind:
             kind = "zip" if source_path.lower().endswith(".zip") else "folder"
         body = choose_source(source_path, kind)
@@ -194,9 +212,7 @@ def handle_import(handler):
         browse_form = ""
         carry += hidden("source", source_path)
         if step == 3:
-            carry += "".join(hidden("entry", key) for key in selected)
-            if include_runtime:
-                carry += hidden("runtime", "on")
+            carry += selection
         back_action = "source" if step == 2 else "select"
         footer += (f'<button class="ld-button" form="package-import" name="action" value="{back_action}" '
                    'formnovalidate>Back</button>')

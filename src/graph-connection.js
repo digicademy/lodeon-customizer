@@ -37,6 +37,26 @@ document.addEventListener("DOMContentLoaded", () => {
       resetTest();
     });
   }
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const data = new URLSearchParams(new FormData(form));
+    const submitter = event.submitter;
+    if (submitter) submitter.disabled = true;
+    try {
+      const response = await fetch(form.action, {method:"POST", body:data});
+      if (response.status === 409) {
+        window.workspaceDrafts.conflict(() => location.replace(location.pathname));
+        return;
+      }
+      if (!response.ok) {
+        const page = new DOMParser().parseFromString(await response.text(), "text/html");
+        throw Error(page.querySelector('[role="alert"]')?.textContent || "Could not save this connection.");
+      }
+      location.assign(response.url);
+    } catch (error) {
+      footnote.textContent = error.message;
+    } finally { if (submitter) submitter.disabled = false; }
+  });
   test.addEventListener("click", async () => {
     const endpoint = form.elements.endpoint;
     if (!endpoint.value.trim() || !endpoint.reportValidity()) {

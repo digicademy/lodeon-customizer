@@ -53,6 +53,10 @@ def handle(handler):
 
                 draft = None
                 if submitted is not None:
+                    if kind == "prompts" and selected in state.scenario_instructions:
+                        owner = state.scenario_locations.get(state.scenario_instructions[selected])
+                        if not owner or (origin, scenario) != owner[:2]:
+                            raise FormError("Open this instruction from its scenario.")
                     draft = submitted["content"][0].replace("\r\n", "\n")
                     try:
                         state.save(kind, selected, submitted["revision"][0], draft, handler.server.identity)

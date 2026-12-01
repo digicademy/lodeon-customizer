@@ -70,25 +70,51 @@ class ImportPlan:
         self.destination = mapping(raw, "config.yml")
         self.entries = {}
         self.files = {}
+        self.conflicts = {}
         self.notes = []
         self.shared_scope = False
 
     def entry(self, path, key, value):
+        location = (*path, key)
         if key in definitions(self.destination, path):
-            raise FormError(f"ID already exists in the destination: {'.'.join((*path, key))}.")
-        self.entries[(*path, key)] = value
+            self.conflict(location, "This ID already exists in the destination.")
+        self.entries[location] = value
+
+    def conflict(self, location, message):
+        messages = self.conflicts.setdefault(location, [])
+        if message not in messages:
+            messages.append(message)
+
+    def required_resource(self, source, name, target):
+        data = source.read(name, optional=True)
+        if data is None:
+            self.files.setdefault(target, (None, None))
+            self.conflict(target, f"Required source file is missing: {name}.")
+        return data
+
+    def copy_resource(self, source, name, target):
+        data = self.required_resource(source, name, target)
+        if data is not None:
+            self.file(target, data)
+        return data
 
     def file(self, name, data, *, merge_registry=False):
-        path = local_path(self.root, name)
-        if self.source in path.parents:
-            raise FormError(f"The destination path {name} would change the source package.")
-        if path.exists() and path.stat().st_size != len(data) and not merge_registry:
-            raise FormError(f"A different destination file already uses {name}.")
-        old = path.read_bytes() if path.exists() else None
+        old = None
+        try:
+            path = local_path(self.root, name)
+            if self.source in path.parents:
+                self.conflict(name, "Writing this file would change the source package.")
+            if path.exists():
+                if path.stat().st_size != len(data) and not merge_registry:
+                    self.conflict(name, "A different destination file already uses this path.")
+                else:
+                    old = path.read_bytes()
+        except FormError as error:
+            self.conflict(name, str(error))
         if name in self.files and self.files[name][1] != data:
-            raise FormError(f"Selected resources use the same path for different files: {name}.")
+            self.conflict(name, "Selected resources use this path for different files.")
         if old is not None and old != data and not merge_registry:
-            raise FormError(f"A different destination file already uses {name}.")
+            self.conflict(name, "A different destination file already uses this path.")
         self.files[name] = (old, data)
 
     def stamp(self):
@@ -101,6 +127,9 @@ class ImportPlan:
         return digest(json.dumps(state, sort_keys=True, allow_nan=False).encode())
 
     def apply(self, identity):
+        if self.conflicts:
+            raise FormError("Resolve the import conflicts before copying.")
+
         def edit(doc):
             for path, entry in self.entries.items():
                 group = doc
@@ -117,8 +146,10 @@ def registry_files(source, plan, field, source_name, target_name, *, graph=False
     section, suffix = REGISTRIES[field]
     source_dir = PurePosixPath(source_name).parent
     target_dir = PurePosixPath(target_name).parent
-    data = source.read(resource_name(source_name, (".yml", ".yaml")))
-    plan.file(resource_name(target_name, (".yml", ".yaml")), data)
+    data = plan.copy_resource(source, resource_name(source_name, (".yml", ".yaml")),
+                              resource_name(target_name, (".yml", ".yaml")))
+    if data is None:
+        return
     registry = mapping(data, source_name)
     entries = registry.get(section, {})
     if section == "prompts":
@@ -135,11 +166,10 @@ def registry_files(source, plan, field, source_name, target_name, *, graph=False
             continue
         child = resource_name(entry["file"], (suffix,))
         name = (source_dir / child).as_posix()
-        content = source.read(name)
-        plan.file((target_dir / child).as_posix(), content)
-        if section == "rules":
+        content = plan.copy_resource(source, name, (target_dir / child).as_posix())
+        if content is not None and section == "rules":
             for query in query_templates(content, name):
-                plan.file((target_dir / query).as_posix(), source.read((source_dir / query).as_posix()))
+                plan.copy_resource(source, (source_dir / query).as_posix(), (target_dir / query).as_posix())
 
 
 def import_graph(source, plan, key, defaults, include_runtime):
@@ -159,7 +189,7 @@ def import_graph(source, plan, key, defaults, include_runtime):
                 resources.append((turtle, (".ttl",)))
     for name, suffixes in resources:
         if name:
-            plan.file(name, source.read(resource_name(name, suffixes)))
+            plan.copy_resource(source, resource_name(name, suffixes), name)
     base = profile_directory(key, (schema, turtle))
     for leaf in ("profile.yml", "model.json", "generated/assistant-schema.json", "generated/sparnatural.ttl"):
         name = f"{base}/{leaf}"
@@ -189,17 +219,22 @@ def broker_prompt(source, plan, prompt, default, pending):
     if not isinstance(prompt, str) or not ID.fullmatch(prompt):
         raise FormError("The routed broker needs a registered prompt ID.")
     source_name = resource_name(source.config.get("assistant", {}).get("promptRegistryFile", default), (".yml", ".yaml"))
-    contribution = mapping(source.read(source_name), source_name)
+    target = resource_name(plan.destination.get("assistant", {}).get("promptRegistryFile", default), (".yml", ".yaml"))
+    raw = plan.required_resource(source, source_name, target)
+    if raw is None:
+        return target
+    contribution = mapping(raw, source_name)
     registry = effective_prompt_registry(source.path, source_name, contribution, source.manifest.removals)
     entry = registry.get("prompts", {}).get(prompt)
     if not entry:
-        raise FormError(f"The source needs a complete routing prompt registration for {prompt}.")
+        plan.files.setdefault(target, (None, None))
+        plan.conflict(target, f"The source needs a complete routing prompt registration for {prompt}.")
+        return target
     child = resource_name(entry["file"], (".md",))
-    text = source.read((PurePosixPath(source_name).parent / child).as_posix())
-    if not registered_routing_prompt(text.decode("utf-8"), entry):
+    text = plan.copy_resource(source, (PurePosixPath(source_name).parent / child).as_posix(),
+                              (PurePosixPath(target).parent / child).as_posix())
+    if text is not None and not registered_routing_prompt(text.decode("utf-8"), entry):
         raise FormError(f"Check the routing prompt {prompt} in the source package.")
-    target = resource_name(plan.destination.get("assistant", {}).get("promptRegistryFile", default), (".yml", ".yaml"))
-    plan.file((PurePosixPath(target).parent / child).as_posix(), text)
     pending[prompt] = entry
     return target
 
@@ -218,7 +253,7 @@ def add_prompt_registrations(plan, name, entries):
     changed = False
     for key, entry in entries.items():
         if key in prompts and prompts[key] != entry:
-            raise FormError(f"The destination has a different registration for routing prompt {key}.")
+            plan.conflict(name, f"The destination has a different registration for routing prompt {key}.")
         if key not in prompts:
             prompts[key] = entry
             changed = True
@@ -230,8 +265,11 @@ def add_prompt_registrations(plan, name, entries):
         previous = existing.get(key)
         reassigned = previous is not None and (
             previous["file"] != entry["file"] or set(previous.get("variables", [])) != set(entry.get("variables", [])))
-        check_routing_prompt_owner(plan.config, name, registry, key, target, manifest.removals,
-                                   changes_text=old != new or reassigned)
+        try:
+            check_routing_prompt_owner(plan.config, name, registry, key, target, manifest.removals,
+                                       changes_text=old != new or reassigned)
+        except FormError as error:
+            plan.conflict(name, str(error))
     writer.dump(doc, out)
     plan.file(name, out.getvalue().encode() if changed else raw, merge_registry=True)
     plan.shared_scope = any(old != new for old, new in plan.files.values())
@@ -254,8 +292,12 @@ def make_plan(source, root, area, selected, *, include_runtime=False, instance_m
         if kind == "graph":
             import_graph(source, plan, key, defaults, include_runtime)
             continue
-        if key in existing or key in brokers or (kind == "broker" and f"model/{key}" in selected):
-            raise FormError(f"Model or broker ID {key} already exists in the destination.")
+        other = "model" if kind == "broker" else "broker"
+        location = (*SECTIONS[kind], key)
+        if key in (existing if other == "model" else brokers):
+            plan.conflict(location, f"A {other} in the destination already uses this ID.")
+        if f"{other}/{key}" in selected:
+            plan.conflict(location, "The selected model and broker use the same ID.")
         entry = deepcopy(definitions(source.config, SECTIONS[kind])[key])
         if kind == "model" and "apiKey" in entry:
             del entry["apiKey"]
@@ -291,12 +333,23 @@ def make_plan(source, root, area, selected, *, include_runtime=False, instance_m
             if any(task.get("strategy") == "routed" for task in entry.get("tasks", {}).values()):
                 target = broker_prompt(source, plan, entry.get("router", {}).get("prompt"), defaults["promptRegistryFile"], pending)
     if pending:
-        add_prompt_registrations(plan, target, pending)
+        try:
+            add_prompt_registrations(plan, target, pending)
+        except FormError as error:
+            plan.files.setdefault(target, (None, None))
+            plan.conflict(target, str(error))
     if plan.files:
-        paths = {PureWindowsPath(name) for name in plan.files}
-        if len(paths) != len(plan.files) or any(parent in paths for path in paths for parent in path.parents):
-            raise FormError("Selected files have overlapping paths. Rename the conflicting resources in the source.")
+        paths = {}
+        for name in plan.files:
+            paths.setdefault(PureWindowsPath(name), []).append(name)
+        for path, names in paths.items():
+            overlaps = [other for parent in path.parents for other in paths.get(parent, ())]
+            if len(names) > 1 or overlaps:
+                for name in [*names, *overlaps]:
+                    plan.conflict(name, "Selected files have overlapping paths. Rename them in the source.")
         def present(name):
+            if name in plan.conflicts:
+                return False
             return local_path(root, name).is_file()
         registered = registered_files(root, present, [])
         for name, (old, new) in plan.files.items():

@@ -122,8 +122,8 @@ function builderCanvasSeed(designer, term) {
   }
   if (term.kind === 'class') {
     const known = designer.graph.classes.find((c) => builderExpand(designer.graph, c.iri) === term.iri);
-    const n = known ? { type: 'class', id: known.id } : canvasMaterialize(designer, 'ontology', term.iri);
-    if (n) drawing.nodes.push({ ...n, key: 0 });
+    const n = known ? { type: 'class', id: known.id } : canvasMaterialize(designer, 'ontology', term.iri, term);
+    if (n) drawing.nodes.push({ ...n, key: Math.max(-1, ...drawing.nodes.map(node => node.key)) + 1 });
   }
 }
 function orderedCanvasEdges(drawing) {
@@ -663,12 +663,12 @@ function canvasLayout(designer) {
     canvasWire(board.querySelector('[data-wire=b' + i + ']'), exit, end);
   }
 }
-function canvasMaterialize(designer, type, id) {
+function canvasMaterialize(designer, type, id, selectedTerm) {
   if (type === 'value' && id.startsWith('xsd:') && !Object.hasOwn(designer.graph.prefixes, 'xsd')) {
     return { type, id: 'http://www.w3.org/2001/XMLSchema#' + id.slice(4) };
   }
   if (type !== 'ontology') return { type, id };
-  const t = canvasOntologyTerms(designer, 'class').find((it) => it.iri === id);
+  const t = canvasOntologyTerms(designer, 'class').find((it) => it.iri === id) || selectedTerm;
   if (!t) return null;
   const existing = designer.graph.classes.find((c) => builderExpand(designer.graph, c.iri) === t.iri);
   if (existing) return { type: 'class', id: existing.id };

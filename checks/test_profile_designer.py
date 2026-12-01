@@ -138,8 +138,15 @@ class ProfileDesignerTest(TestCase):
             doc["knowledgeGraph"]["profiles"]["other"] = extra
             config.write_text(yaml.safe_dump(doc), encoding="utf-8")
             before = path.read_bytes()
-            fork = save_question(root, "other", portfolio(root,"other")["revision"], "titles", entry, identity)
+            shared = portfolio(root, "other")
+            self.assertEqual(shared["sharedWith"], ["Records"])
+            same = save_question(root, "other", shared["revision"], "titles", entry, identity)
+            self.assertEqual(same["path"], book["path"])
+            self.assertFalse((root / shared["target"]).exists())
+            entry["guidance"] = "Check the title and its language."
+            fork = save_question(root, "other", same["revision"], "titles", entry, identity)
             self.assertNotEqual(fork["path"], book["path"])
+            self.assertEqual(fork["sharedWith"], [])
             self.assertEqual(before, path.read_bytes())
 
     def test_ontology_declarations_remain_suggestions(self):

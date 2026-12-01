@@ -6,7 +6,7 @@ function graphAuthoringPost(graphKey, getRevision, view = "query-builder") {
       body: JSON.stringify({...fields, action, revision:getRevision()}), ...options
     });
     const value = await response.json();
-    if (!response.ok) throw new Error(value.message || "The operation could not be completed.");
+    if (!response.ok) throw Object.assign(new Error(value.message || "The operation could not be completed."), {status:response.status});
     return value;
   };
 }

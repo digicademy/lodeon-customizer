@@ -26,6 +26,25 @@
     status.classList.toggle("error", Boolean(error));
   }
   const post = graphAuthoringPost(state.key, () => state.revision);
+  const draftKey = "query-builder/" + state.key;
+  const drawer = window.workspaceDrafts;
+  let reloadSaved = false;
+  function revisionConflict() {
+    drawer.conflict(() => {
+      reloadSaved = true;
+      drawer.remove(draftKey);
+      location.reload();
+    });
+  }
+  const discardDialog = byId("qb-discard");
+  byId("qb-discard-path").addEventListener("click", () => discardDialog.close("discard"));
+  function confirmDiscard(issue) {
+    if (discardDialog.open) return false;
+    discardDialog.querySelector("[data-qb-issue]").textContent = issue + " Discard the unfinished edits to this path or keep drawing.";
+    discardDialog.returnValue = "";
+    discardDialog.showModal();
+    return new Promise(resolve => discardDialog.addEventListener("close", () => resolve(discardDialog.returnValue === "discard"), {once:true}));
+  }
   let savedSource;
   function dirty(source) {
     editSequence++;
@@ -52,9 +71,9 @@
   }
   const designer = createPathDesigner(byId("qb-designer"), {
     profile:state.profile, ontology:state.ontology, icons:state.icons, readonly:state.readonly,
-    onChange:dirty, report, onSelectModel:author.choose,
-    onQuestion: wording => window.open("/graphs/questions/" + encodeURIComponent(state.key) + "?" +
-      new URLSearchParams({example:wording}), "_blank", "noopener"),
+    onChange:dirty, report, onSelectModel:author.choose, confirmDiscard,
+    onQuestion: wording => location.assign("/graphs/questions/" + encodeURIComponent(state.key) + "?" +
+      new URLSearchParams({example:wording})),
     onSuggest: (kind, entry) => infer("setting", {kind, entry}),
     onSuggestionUsed: entry => removeAddedSuggestions([entry])
   });
@@ -65,9 +84,13 @@
   }
   function removeAddedSuggestions(entries) {
     if (!proposalReview) return;
-    const added = new Set(entries);
-    proposalReview.paths = proposalReview.paths.filter(path => !added.has(path));
-    for (const entry of added) proposalReview.selected.delete(entry);
+    // A resumed canvas and proposal list have independent copies of the same model response.
+    const added = new Set(entries.map(path => JSON.stringify(path)));
+    proposalReview.paths = proposalReview.paths.filter(path => {
+      if (!added.has(JSON.stringify(path))) return true;
+      proposalReview.selected.delete(path);
+      return false;
+    });
     if (!proposalReview.paths.length && !proposalReview.existing.length) dismissSuggestions();
     else showSuggestions();
   }
@@ -86,9 +109,9 @@
     }
     if (paths.length) {
       const list = make("div", null, "qb-suggestion-list");
-      const apply = button("", () => {
+      const apply = button("", async () => {
         const entries = paths.filter(path => selected.has(path));
-        if (designer.addSuggestions(entries)) {
+        if (await designer.addSuggestions(entries)) {
           removeAddedSuggestions(entries);
           report(entries.length === 1 ? "Added 1 path to the Path designer. Save when ready."
             : `Added ${entries.length} paths to the Path designer. Save when ready.`);
@@ -146,6 +169,34 @@
     finally { btn.disabled = false; }
   });
   drawSelection();
+  function rememberDraft() {
+    if (reloadSaved || state.readonly) return true;
+    const board = designer.snapshot();
+    const review = proposalReview && {...proposalReview,
+      selected:proposalReview.paths.map((path, index) => proposalReview.selected.has(path) ? index : -1).filter(index => index >= 0)};
+    return drawer.set(draftKey, {revision:state.revision, editing:Boolean(board.profile || designer.issue() || board.newClass),
+      board, question:byId("qb-ask").value, model:state.authoring.model, review});
+  }
+  window.addEventListener("beforeunload", event => {
+    if (!rememberDraft()) { event.preventDefault(); event.returnValue = ""; }
+  });
+  const previous = drawer.get(draftKey);
+  if (!state.readonly && previous && (previous.revision === state.revision || previous.editing)) {
+    designer.restore(previous.board);
+    byId("qb-ask").value = previous.question;
+    if (previous.review && previous.model === state.authoring.model) {
+      proposalReview = previous.review;
+      proposalReview.selected = new Set(proposalReview.selected.map(index => proposalReview.paths[index]));
+      showSuggestions();
+    }
+    if (previous.editing) {
+      dirty(designer.getProfile());
+      if (previous.revision !== state.revision) {
+        state.revision = previous.revision;
+        revisionConflict();
+      }
+    }
+  }
   const question = new URLSearchParams(location.search).get("question");
   if (question) byId("qb-ask").value = question;
   if (state.readonly) {
@@ -154,13 +205,14 @@
   } else if (location.hash.startsWith("#term?")) {
     const term = Object.fromEntries(new URLSearchParams(location.hash.slice(6)));
     if (["classes","properties"].includes(term.type) && term.iri) designer.seed(term);
-    history.replaceState(null, "", location.pathname);
   }
+  if (question || location.hash.startsWith("#term?")) history.replaceState(null, "", location.pathname);
   page.querySelectorAll("[data-qb-file]").forEach(btn => btn.addEventListener("click", async () => {
     try {
       const file = await post("file", {index:Number(btn.dataset.qbFile)});
       const dialog = byId("qb-file-dialog");
-      dialog.querySelector("h2").textContent = file.path;
+      dialog.querySelector("h2").textContent = file.path.split("/").at(-1);
+      dialog.querySelector("h2").title = file.path;
       dialog.querySelector("code").textContent = file.content ?? "This file has not been saved yet.";
       dialog.showModal();
     } catch (error) { report(error.message, true); }
@@ -189,12 +241,22 @@
       savedSource = JSON.stringify(designer.getProfile());
       const refreshed = document.createElement("template");
       refreshed.innerHTML = response.preview;
-      page.querySelector(".qb-live").replaceWith(refreshed.content.querySelector(".qb-live"));
-      window.dispatchEvent(new Event("qb-preview-saved"));
+      const currentPreview = page.querySelector(".qb-live"), nextPreview = refreshed.content.querySelector(".qb-live");
+      const currentFrame = currentPreview.querySelector("iframe"), nextFrame = nextPreview.querySelector("iframe");
+      if (currentFrame?.dataset.ready && nextFrame?.dataset.configuration && currentFrame.dataset.configuration === nextFrame.dataset.configuration) {
+        // The widget still describes these exact saved paths. Only requests need the new revision.
+        currentFrame.dataset.src = nextFrame.dataset.src;
+      } else {
+        currentPreview.replaceWith(nextPreview);
+        window.dispatchEvent(new Event("qb-preview-saved"));
+      }
       showSuggestions();
       requestSequence++;
       report("Saved to this package.");
-    } catch (error) { report(error.message, true); }
+    } catch (error) {
+      report(error.message, true);
+      if (error.status === 409) revisionConflict();
+    }
     finally {
       saving = false; designerHost.inert = false; ask.inert = false; suggestions.inert = false; byId("qb-confirm").disabled = false;
       pending.dispatchEvent(new Event("change", {bubbles:true}));

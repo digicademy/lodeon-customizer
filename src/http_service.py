@@ -213,9 +213,16 @@ class ModelHandler(BaseHTTPRequestHandler):
                     return library_page(self)
                 with self.server.settings_lock:
                     route, _, result = self.path.partition("?")
-                    if route in ("/models", "/brokers", "/graphs") and result in ("", "removed", "imported"):
+                    updates = {
+                        ("/models", "saved"): "Model saved. Reconnect your LODEON tab to refresh its model list.",
+                        ("/models", "saved=key"): "API key saved locally.",
+                        ("/models", "saved=settings"): "Instance model settings saved.",
+                        ("/models", "reset"): "Instance settings restored.",
+                        ("/brokers", "saved"): "Broker saved. Reconnect your LODEON tab to refresh its model list.",
+                    }
+                    if route in ("/models", "/brokers", "/graphs") and (result in ("", "removed", "imported") or (route, result) in updates):
                         area = route[1:]
-                        note = ""
+                        note = updates.get((route, result), "")
                         if result == "imported":
                             note = "Imported into the open package."
                         elif result == "removed":

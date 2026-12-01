@@ -112,6 +112,18 @@ class PackageImportTest(TestCase):
                     data["approveScope"] = "on"
                 else:
                     self.assertIn('name="runtime"', page.text)
+                    data.update(action="source", entry="graph/book", runtime="on")
+                    back = post()
+                    self.assertIn('type="hidden" name="entry" value="graph/book"', back.text)
+                    self.assertIn('type="hidden" name="runtime" value="on"', back.text)
+                    data.update(action="open", selectionSource=field("selectionSource", back))
+                    again = post()
+                    self.assertIn('value="graph/book" checked', again.text)
+                    self.assertIn('name="runtime" checked', again.text)
+                    data["source"] = str(archive)
+                    self.assertNotIn('value="graph/book" checked', post().text)
+                    data.update(source=str(origin))
+                    del data["runtime"]
                     data.update(action="review", entry="graph/book")
                     page = post()
                     self.assertIn("rules/queries/find.sparql", page.text)
@@ -133,11 +145,22 @@ class PackageImportTest(TestCase):
                 self.assertEqual(done.status_code, 303)
                 self.assertEqual(done.headers["location"], f"/{area}?imported")
                 self.assertEqual(client.get(done.headers["location"]).status_code, 200)
+                if area == "brokers":
+                    self.assertIn('href="/models/edit/worker#provider-key"', client.get("/models").text)
+                    self.assertIn('id="provider-key"', client.get("/models/edit/worker").text)
                 conflict = client.post(route, headers={"Origin": address}, data={
                     "action": "review", "source": str(origin), "entry": data["entry"],
                     "revision": field("revision", client.get(route))})
                 self.assertEqual(conflict.status_code, 400)
                 self.assertIn('value="apply" disabled', conflict.text)
+                self.assertIn("Definitions in config.yml", conflict.text)
+                self.assertIn('<details class="import-files" open>', conflict.text)
+                if area == "graphs":
+                    self.assertIn("rules/queries/find.sparql", conflict.text)
+                    self.assertIn("nodes.graphExplorer.profiles.book", conflict.text)
+                else:
+                    self.assertIn("assistant.modelBrokers.mixed", conflict.text)
+                    self.assertIn("assistant.modelProfiles.worker", conflict.text)
         self.source.rename(self.root / "source moved")
         archive.unlink()
         _, models = load_folder(self.dest, reload=True)
@@ -159,8 +182,14 @@ class PackageImportTest(TestCase):
             def preview():
                 return make_plan(source, self.dest, "graphs", ["graph/book"])
             (self.dest / "schema.json").write_text("other content")
-            with self.assertRaisesRegex(ValueError, "different destination file"):
-                preview()
+            (self.dest / "terms.ttl").write_text("other terms")
+            blocked = preview()
+            self.assertEqual(set(blocked.conflicts), {"schema.json", "terms.ttl"})
+            self.assertIn("rules/queries/find.sparql", blocked.files)
+            with self.assertRaisesRegex(ValueError, "conflicts"):
+                blocked.apply(self.identity)
+            self.assertEqual((self.dest / "terms.ttl").read_text(), "other terms")
+            (self.dest / "terms.ttl").unlink()
             (self.dest / "schema.json").unlink()
             plan = preview()
             with patch("lodeon_customizer.package_write.LocalModels.load", side_effect=ValueError("invalid config")):
@@ -169,8 +198,14 @@ class PackageImportTest(TestCase):
             self.assertFalse((self.dest / "rules").exists())
             self.assertFalse((self.dest / "profiles").exists())
         (self.source / "rules/queries/find.sparql").unlink()
-        with open_source(str(self.source), self.dest) as source, self.assertRaisesRegex(ValueError, "missing"):
-            make_plan(source, self.dest, "graphs", ["graph/book"])
+        (self.dest / "terms.ttl").write_text("destination ontology")
+        with open_source(str(self.source), self.dest) as source:
+            blocked = make_plan(source, self.dest, "graphs", ["graph/book"])
+            self.assertEqual(set(blocked.conflicts), {"terms.ttl", "rules/queries/find.sparql"})
+            self.assertIn("missing", blocked.conflicts["rules/queries/find.sparql"][0])
+            self.assertIn("instructions/help.md", blocked.files)
+            with self.assertRaisesRegex(ValueError, "conflicts"):
+                blocked.apply(self.identity)
         self.assertEqual(self.config.read_bytes(), saved)
 
     def test_router_import_preserves_active_assistant_instructions(self):
@@ -183,8 +218,11 @@ class PackageImportTest(TestCase):
                     "schemaVersion": 1, "prompts": {key: {"file": file}},
                 }))
                 self.fixture("runtime/prompts/" + file, "Choose one model.")
-                with open_source(str(self.source), self.dest) as source, self.assertRaisesRegex(ValueError, "separate routing prompt"):
-                    make_plan(source, self.dest, "models", ["broker/mixed"])
+                with open_source(str(self.source), self.dest) as source:
+                    plan = make_plan(source, self.dest, "models", ["broker/mixed"])
+                    self.assertIn("separate routing prompt", " ".join(plan.conflicts["runtime/prompts/registry.yml"]))
+                    with self.assertRaisesRegex(ValueError, "conflicts"):
+                        plan.apply(self.identity)
                 self.assertFalse((self.dest / "runtime").exists())
 
     def test_existing_shared_static_prompt_can_be_reused_and_read(self):

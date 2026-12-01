@@ -5,6 +5,7 @@ from urllib.parse import quote
 
 from .configuration import config_revision
 from .form_fields import workspace_field
+from .graph_form import connection_values
 from .overview_ui import overview_group, overview_tile
 from .workspace_ui import help_button, lead, template, workspace_dialog, workspace_footer
 
@@ -62,9 +63,7 @@ def graph_overview(server, contents, *, message="", submitted=None, error=""):
 
 def connection_editor(key, profile, revision, *, package_default, instance="", submitted=None, message=""):
     sparql = profile.get("sparql", {})
-    values = submitted if submitted is not None else dict(label=profile.get("label", key),
-        description=profile.get("description", ""), endpoint=sparql.get("endpoint", ""),
-        method=sparql.get("method", ""), default=key == package_default)
+    values = submitted if submitted is not None else connection_values(key, profile, package_default)
     fields = (hidden("id", key) + hidden("revision", revision) + hidden("instance", instance)
               + workspace_field("label", "Graph name", values["label"], "The name readers choose in the workbench.", required=True)
               + workspace_field("description", "Description", values["description"], "What does this graph contain, and who would use it?", multiline=True))

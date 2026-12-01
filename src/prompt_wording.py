@@ -10,8 +10,8 @@ from .model_form import FormError
 
 def prepare_prompt_wording(fields):
     payload = {key: fields.get(key, "") for key in ("title", "wording", "passage", "goal")}
-    if not all(isinstance(value, str) for value in payload.values()) or not payload["goal"].strip():
-        raise FormError("Describe what you want the prompt to do.")
+    if not all(isinstance(value, str) for value in payload.values()):
+        raise FormError("Check the prompt wording and optional editing goal.")
     if payload["passage"] not in payload["wording"]:
         raise FormError("Select the passage again in the current wording.")
     for key in ("variables", "uses"):

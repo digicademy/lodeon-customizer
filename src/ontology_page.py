@@ -5,6 +5,7 @@ from email import policy
 from email.parser import BytesParser
 from html import escape
 from urllib.parse import quote
+from uuid import uuid4
 
 from .configuration import ConfigError, config_revision
 from .desktop import page, send_editor
@@ -13,6 +14,8 @@ from .import_source import local_path, mapping
 from .model_form import FormError
 from .ontology_files import available_ontologies, builder_files, file_terms, prepare_uploads, save_ontologies
 from .workspace_ui import area_icon, lead, template, workspace_dialog, workspace_footer
+
+RUN_ID = uuid4().hex
 
 
 def read_submission(handler):
@@ -71,7 +74,7 @@ def screen(handler, key, label, revision, graph, root, doc):
     available, issues = available_ontologies(root, doc)
     address = graph.get("sparql", {}).get("endpoint")
     data = {"terms": terms, "linked": linked, "available": available, "revision": revision, "endpoint": bool(address),
-            "designer": "/graphs/query-builder/" + quote(key, safe=""), "label": label}
+            "designer": "/graphs/query-builder/" + quote(key, safe=""), "label": label, "run": RUN_ID}
     notice = "".join(f'<p class="small">{escape(issue)}</p>' for issue in issues)
     dialog = workspace_dialog("ontology-picker", "Choose an ontology",
              '<h3>From this package</h3>' + notice + '<div class="source-picker"></div>'

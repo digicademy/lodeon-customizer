@@ -88,7 +88,7 @@ def source_text(root, path, item):
         return None
 
 
-def detail(path, item, content, editing, revision, query, category, notice=""):
+def detail(path, item, content, editing, revision, query, category, notice="", *, conflict=False):
     list_url = url(query=query, category=category)
     controls = [link(caption, target) for target, caption in item.editors.items()]
     if item.kind in EDITABLE and content is not None and not editing:
@@ -98,11 +98,14 @@ def detail(path, item, content, editing, revision, query, category, notice=""):
             '<div class="pf-actions">' + "".join(controls) + '</div>')
     actions = ""
     if editing:
-        body += (f'<form method="post" id="pf-form" data-workspace-save="Save file" action="{escape(url(path, edit=True, query=query, category=category))}">'
+        edit_url = escape(url(path, edit=True, query=query, category=category), quote=True)
+        conflict_attr = " data-draft-conflict" if conflict else ""
+        body += (f'<form method="post" id="pf-form" data-workspace-save="Save file" data-tab-draft data-draft-fields="content"'
+                 f' data-draft-key="file:{escape(path, quote=True)}" data-draft-reload="{edit_url}"{conflict_attr} action="{edit_url}">'
                  f'<input type="hidden" name="revision" value="{escape(revision)}">'
                  '<label class="pf-text-label" for="pf-text">File contents</label>'
                  f'<textarea id="pf-text" name="content" class="pf-text" spellcheck="false" autofocus>\n{escape(content)}</textarea></form>')
-        actions = link("Cancel", url(path, query=query, category=category)) + '<button class="kg-primary" form="pf-form">Save file</button>'
+        actions = f'<a class="ld-button" data-discard-draft href="{escape(url(path, query=query, category=category))}">Cancel</a><button class="kg-primary" form="pf-form">Save file</button>'
     else:
         if path == "config.yml" and content is not None:
             source = ('<section class="setting-box"><header class="ui-section-heading"><h2 id="graph-explorer-settings">Graph Explorer settings</h2></header>'
@@ -172,7 +175,8 @@ def handle(handler):
                 title = Path(path).name
                 item = items[path]
                 revision = ""
-                notice = "File saved." if params.get("saved") == ["1"] else ""
+                file_saved = not editing and params.get("saved") == ["1"]
+                notice = "File saved." if file_saved else ""
                 if editing:
                     if item.kind not in EDITABLE:
                         raise FormError("Use the responsible editor to change this file.")
@@ -182,7 +186,7 @@ def handle(handler):
                     if fields is not None:
                         submitted, original = fields
                         if revision != original:
-                            status, notice, content, revision = 409, "The file or the open package changed. Copy your draft, then reopen the file.", submitted, original
+                            status, notice, content, revision = 409, "The file changed on disk. Your draft is still open.", submitted, original
                         else:
                             updated = edited_bytes(raw, submitted)
                             if updated != raw:
@@ -192,7 +196,9 @@ def handle(handler):
                         content = raw.decode("utf-8-sig")
                 else:
                     content = source_text(root, path, item)
-                body, footer = detail(path, item, content, editing, revision, query, category, notice)
+                body, footer = detail(path, item, content, editing, revision, query, category, notice, conflict=status == 409)
+                if file_saved:
+                    body += f'<span hidden data-saved-draft="file:{escape(path, quote=True)}"></span>'
         except (OSError, ValueError, TypeError, AttributeError, KeyError, ConfigError, yaml.YAMLError) as error:
             status = 400
             explanation = str(error) if isinstance(error, FormError) else "Check the selected package folder and reload its files."

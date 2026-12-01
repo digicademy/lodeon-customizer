@@ -7,7 +7,7 @@ from hashlib import sha256
 from html import escape
 from pathlib import Path
 from threading import Thread
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import yaml
 
@@ -48,7 +48,8 @@ def shell_assets():
 
     ui = compiled_ui()
     facts = "".join(f"<dt>{escape(k)}</dt><dd>{escape(v)}</dd>" for k, v in build_information().items())
-    return dict(build_facts=facts, theme_script=(ui / "desktop-theme.js").read_text(encoding="utf-8"),
+    script = Path(__file__).with_name("workspace-drafts.js").read_text(encoding="utf-8")
+    return dict(build_facts=facts, theme_script=script + "\n;" + (ui / "desktop-theme.js").read_text(encoding="utf-8"),
                 css=(ui / "desktop.css").read_text(encoding="utf-8"),
                 logo_light=svg("logo-light.svg"), logo_dark=svg("logo-dark.svg"),
                 favicon=svg("favicon-light.svg"), favicon_dark=svg("favicon-dark.svg"))
@@ -94,7 +95,12 @@ def layout(content, *, server=None, area=None, title=None, footer="", crumbs=())
         content = workspace_frame(content, server=server, area=area, title=title or AREAS[area][0], footer=footer, crumbs=crumbs)
     help_dialog = workspace_dialog("context-help", "About this setting", '<p class="block" data-help-body></p>',
                                    '<button type="button" class="ld-button" data-dialog-close>Got it</button>')
-    return template("desktop.html").substitute(content=content, action=actions, connection=connection,
+    help_dialog += workspace_dialog("draft-conflict", "Saved settings have changed",
+        "<p>Your edits are still here. Keep editing to review or copy them. Reloading opens the current saved settings and discards this draft.</p>",
+        '<button type="button" class="ld-button" data-dialog-close autofocus>Keep editing</button>'
+        '<button type="button" class="kg-primary" data-reload-saved>Reload saved settings</button>')
+    scope = config_revision(server.data, b"") if server and not server.folder_warning else ""
+    return template("desktop.html").substitute(content=content, action=actions, connection=connection, package_scope=scope,
                                                connection_status=status, context_help=help_dialog,
                                                close_icon=CLOSE_ICON, **shell_assets())
 
@@ -170,18 +176,13 @@ def model_get(handler):
     if url.path == "/brokers/new":
         return broker_page(handler)
     if url.path.startswith("/brokers/edit/"):
-        return broker_page(handler, url.path.removeprefix("/brokers/edit/"),
-                           message="Saved. Reconnect your LODEON tab to use these changes." if url.query == "saved" else "")
+        return broker_page(handler, url.path.removeprefix("/brokers/edit/"))
     if url.path.startswith("/instance-models/edit/"):
-        message = {"saved": "Settings saved. Open Model information in the connected LODEON tab to see the effective values.",
-                   "reset": "Instance settings restored."}.get(url.query, "")
-        return instance_page(handler, url.path.removeprefix("/instance-models/edit/"), message)
+        return instance_page(handler, url.path.removeprefix("/instance-models/edit/"))
     if url.path == "/models/new":
         return model_page(handler)
     if url.path.startswith("/models/edit/"):
-        message = {"saved=model": "Model saved. Reconnect your LODEON tab to refresh its model list.",
-                   "saved=key": "API key saved locally."}.get(url.query, "")
-        return model_page(handler, url.path.removeprefix("/models/edit/"), message=message)
+        return model_page(handler, url.path.removeprefix("/models/edit/"))
     return page(handler, "Model page not found.", 404)
 
 
@@ -219,7 +220,8 @@ def page(handler, message="", status=200, *, area="home", submitted=None):
             if status >= 400:
                 content = notice_html(message, status) + content
             return send_html(handler, layout(content, server=server, area=area, title=AREAS[area][0], footer=footer), status)
-        content, footer, status = home_view(server, contents, message, submitted=submitted, status=status)
+        content, footer, status = home_view(server, contents, message, submitted=submitted, status=status,
+                                            details_saved=handler.path == "/package" and handler.command == "POST" and status < 400)
     except (OSError, ValueError, AttributeError, TypeError, yaml.YAMLError):
         content, footer, status = home_view(server, {}, "Check the structure of the local config.yml file.", status=400)
     return send_html(handler, layout(content, server=server, area="home", title="Home", footer=footer), status)
@@ -322,20 +324,18 @@ def local_action(handler):
                     return page(handler, "Reconnect your LODEON tab to load its available models.", 409)
                 saved = save_sampling(private, fields, server.models, check_private)
                 server.models.instance_settings = saved.instance_settings
-                notice = "reset" if fields.get("reset") == "1" else "saved"
-                location = f"/instance-models/edit/{quote(key, safe='')}?{notice}"
+                location = "/models?reset" if fields.get("reset") == "1" else "/models?saved=settings"
             elif handler.path == "/broker":
-                key, models = broker_form.save_broker(config, fields, check)
+                _, models = broker_form.save_broker(config, fields, check)
                 server.set_models(models)
-                location = f"/brokers/edit/{quote(key, safe='')}?saved"
+                location = "/brokers?saved"
             elif is_model:
-                key, models = save_model(config, fields, check)
+                _, models = save_model(config, fields, check)
                 server.set_models(models)
-                location = f"/models/edit/{quote(key, safe='')}?saved=model"
+                location = "/models?saved"
             else:
-                key = fields["profile"]
                 save_key(config, fields)
-                location = f"/models/edit/{quote(key, safe='')}?saved=key"
+                location = "/models?saved=key"
         except (ValueError, OSError) as error:
             if handler.path.startswith("/graphs/"):
                 if str(error) == "config_changed":

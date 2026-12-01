@@ -624,7 +624,9 @@ function builderInspector(designer) {
       Object.entries(s.values)
         .map(
           ([key, value]) =>
-            '<div class="qbf-proposed"><span>' +
+            '<div class="qbf-proposed">' +
+            (s.selected ? '<label class="qbf-check"><input type="checkbox" data-qbf-suggestion="' + builderEscape(key) + '"' +
+              (s.selected.includes(key) ? ' checked' : '') + '>' : '<span>') +
             builderEscape(
               {
                 description: 'Description',
@@ -634,14 +636,15 @@ function builderInspector(designer) {
                 guidance: 'Assistant guidance'
               }[key] || key
             ) +
-            '</span><div>' +
+            (s.selected ? '</label>' : '</span>') + '<div>' +
             (key === 'icon' ? inspectorIconImage(value) + ' ' : '') +
             builderEscape([].concat(value).join('\n')) +
             '</div></div>'
         )
         .join('') +
       '<div class="qbf-actions">' +
-      inspectorButton('Apply suggestion', 'apply', '', 'ld-button kg-primary') +
+      inspectorButton(s.selected ? 'Apply selected' : 'Apply suggestion', 'apply', '', 'ld-button kg-primary',
+        s.selected && !s.selected.length ? 'disabled' : '') +
       inspectorButton('Dismiss', 'discard') +
       '</div></section>'
     : '';
@@ -797,7 +800,7 @@ async function inspectorSuggestion(designer) {
       tab === designer.inspectorTab &&
       revision === designer.edits
     ) {
-      designer.fieldSuggestion = result;
+      designer.fieldSuggestion = { ...result, selected: Object.keys(result.values).length > 1 ? [] : null };
     }
   } catch (error) {
     designer.options.report(error.message);
@@ -894,10 +897,14 @@ function builderFieldAction(a, v, designer) {
   if (a === 'suggest') return inspectorSuggestion(designer);
   if (a === 'apply') {
     if (!designer.fieldSuggestion) return;
-    const values = designer.fieldSuggestion.values;
-    if (values.guidance) designer.graph.guidance = values.guidance;
-    else Object.assign(e, values);
-    designer.fieldSuggestion = null;
+    const suggestion = designer.fieldSuggestion;
+    for (const key of suggestion.selected ?? Object.keys(suggestion.values)) {
+      if (key === 'guidance') designer.graph.guidance = suggestion.values[key];
+      else e[key] = suggestion.values[key];
+      delete suggestion.values[key];
+    }
+    if (Object.keys(suggestion.values).length) suggestion.selected = [];
+    else designer.fieldSuggestion = null;
     return inspectorChanged(designer, true);
   }
   if (a === 'discard') {
@@ -1041,6 +1048,13 @@ function builderFieldInput(element, designer, type) {
 }
 
 function bindPathFields(designer) {
+  designer.host.addEventListener('change', (event) => {
+    const field = event.target;
+    if (!field.matches('[data-qbf-suggestion]') || !designer.fieldSuggestion) return;
+    const picked = [...designer.host.querySelectorAll('[data-qbf-suggestion]:checked')].map(input => input.dataset.qbfSuggestion);
+    designer.fieldSuggestion.selected = picked;
+    designer.host.querySelector('[data-qbf-act="apply"]').disabled = !picked.length;
+  });
   designer.host.addEventListener('click', (event) => {
     const b = event.target.closest('[data-qbf-act]');
     if (!b) return;

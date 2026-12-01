@@ -4,7 +4,7 @@
 
 ## Current work package — deliver the approved Customizer
 
-**The complete interactive mockup was accepted on 29 November 2026. Steps 1–7 are accepted. Step 8, Questions, is ready for review. Step 9 covers Scenarios.**
+**The complete interactive mockup was accepted on 29 November 2026. Steps 1–7 are accepted. Questions and the corrections across Steps 2–8 are ready for review. The next implementation step is 9, Scenarios.**
 
 | Area | Position at handover |
 | --- | --- |
@@ -142,6 +142,18 @@ Open **Knowledge Graphs → a graph → Questions**. Combine **Starter question*
 The editor uses the bundled Core Markdown parser and preserves existing portfolio metadata, comments and additional sections. The Query Builder opens a draft question from a path, and opening a question in the Query Builder carries its wording into path design. The two authoring actions have separately registered instructions. A real Ollama run with `ministral-3:14b` proposed four questions and six criteria. One criterion assumed every book had a recorded author, illustrating a decision for the author at review.
 
 Chromium verified both two-of-three selections, reopening, the combined filters, and both links between questions and paths. List and detail were checked against the mockup in Day and Night and at 390 px. A local SPARQL endpoint executed SELECT, ASK, CONSTRUCT and DESCRIBE with both GET and POST. A portfolio save preserved the other graph files. Core checks covered selecting a starter, selecting a reworded follow-up and typing the same wording manually. Only a selected, identified question supplied its reference to the query worker. All 38 desktop tests passed. The extracted macOS arm64 app passed first launch, local setup, restart and provider invocation. The next step is **9 — Scenarios**.
+
+### Corrections before Step 9 — ready for review
+
+- **Connection and Questions.** Saving the displayed values preserves inherited connection fields and a shared question portfolio. An actual question edit shows which other graphs use the original file and writes to the selected graph's copy.
+- **Prompts and Questions.** Removing extra instructions preserves the registered Markdown. A graph-only instruction detached from its last scenario retains its previous association in the original package's private Customizer data. Portable registries continue to describe the actual runtime assignments. Model suggestions show their insertion point and accept an optional writing goal. Question authors can append selected expectations or replace the existing wording.
+- **Working across views.** Return to a question, prompt, canvas or ontology draft in the same tab. Home retains the package details being edited. Files retains the search, category and editable text. Revision conflicts offer **Keep editing** and **Reload saved settings**.
+- **Query Builder.** Saving with unchanged Sparnatural Turtle keeps the current expression and results. The query can run again against the saved configuration. Class descriptions and icons can be accepted separately. The unfinished-path dialog names its two actions, and the package file viewer has a labelled **Close** beside the filename.
+- **Models, Brokers and imports.** Saving or resetting returns to the list. A model needing credentials links to its key field. The broker editor explains all seven assignments and gives feedback at the affected slot. The three imports retain the selection for the same source. The review identifies conflicting definitions and missing or conflicting files before allowing a copy.
+
+For review, open an ontology term in the Query Builder before saving the ontology, then return and save it. In a shared question portfolio, save once without changes and once after editing. In the import review, select a definition whose ID is already in the destination alongside a second definition and inspect both rows.
+
+All 39 desktop tests passed, including the import review and blocked-copy cases. Isolated Chromium sessions exercised draft recovery, keeping or reloading after conflicts, editing detached scenario wording, and accepting selected model wording. A dropped ontology supplied its class to the canvas before its file was saved. Sparnatural ran the same expression against a local RDF endpoint before and after an Assistant-guidance change. The profile round-trip check covered 13 profiles and 554 paths.
 
 ## Earlier package-editor work and evidence
 

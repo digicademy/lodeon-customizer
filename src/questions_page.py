@@ -33,7 +33,7 @@ def screen(handler, root, key, state):
     body = (f'<section class="kg-page" id="questions-workbench" data-state="{encoded}">'
             '<div id="cq-screen"></div>'
             f'<template id="cq-model-control">{model_control()}</template>'
-            '<form id="cq-save" data-workspace-save="Save questions"><input type="hidden" name="changes" value=""></form>'
+            '<form id="cq-save" data-tab-draft data-workspace-save="Save questions"><input type="hidden" name="changes" value=""></form>'
             + workspace_dialog("cq-help", "How the Assistant uses these questions",
                                '<div data-cq-help-body></div>', close) + authoring_dialogs() + '</section>')
     footer = workspace_footer(state["target"], '<span id="cq-footer-actions"></span>')

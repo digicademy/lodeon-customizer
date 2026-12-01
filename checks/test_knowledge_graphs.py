@@ -13,12 +13,27 @@ import yaml
 
 from lodeon_customizer.configuration import config_revision, initialize
 from lodeon_customizer.folders import load_folder
+from lodeon_customizer.graph_form import save_graph
 from lodeon_customizer.model_form import FIELDS, values_for
 from lodeon_customizer.http_service import ModelService
 from lodeon_customizer.profiles import LocalModels
 
 
 class KnowledgeGraphTest(TestCase):
+    def test_saving_connection_keeps_inherited_fields_and_untouched_yaml(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            initialize(root)
+            config = root / "config.yml"
+            original = b"# Inherits the graph name and endpoint.\nknowledgeGraph: {profiles: {shared: {}}}\n"
+            config.write_bytes(original)
+            fields = dict(label="shared", description="", endpoint="", method="", revision=config_revision(config, original))
+            save_graph(config, fields, key="shared")
+            self.assertEqual(config.read_bytes(), original)
+            save_graph(config, dict(fields, description="For students"), key="shared")
+            self.assertEqual(yaml.safe_load(config.read_bytes())["knowledgeGraph"]["profiles"]["shared"],
+                             {"description": "For students"})
+
     def test_author_reopen_check_and_remove(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

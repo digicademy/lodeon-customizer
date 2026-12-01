@@ -271,18 +271,18 @@ function builderRestorePath(designer) {
   }
   builderChanged(designer);
 }
-function builderCanLeave(designer) {
+async function builderCanLeave(designer) {
   if (designer.mode !== 'draw') return true;
   const issue = canvasDraftIssue(designer);
   if (!designer.candidate && issue) {
-    if (!window.confirm(issue + ' Discard the unfinished edits to this path?')) return false;
+    if (!await designer.options.confirmDiscard(issue)) return false;
     builderRestorePath(designer);
   } else canvasRememberCanvas(designer);
   builderDiscardCandidate(designer);
   return true;
 }
-function builderOpen(designer, id = '') {
-  if (!builderCanLeave(designer)) return false;
+async function builderOpen(designer, id = '') {
+  if (!await builderCanLeave(designer)) return false;
   builderOpenPath(designer, id);
   builderRender(designer);
   return true;
@@ -318,8 +318,8 @@ function builderCandidateProperty(designer, candidate, startIris) {
   if (candidate.guidance) property.description = candidate.guidance;
   return property;
 }
-function builderOpenCandidate(designer, candidate, model) {
-  if (designer.options.readonly || !builderCanLeave(designer)) return;
+async function builderOpenCandidate(designer, candidate, model) {
+  if (designer.options.readonly || !await builderCanLeave(designer)) return;
   const before = {
     model,
     suggestion: candidate,
@@ -336,13 +336,13 @@ function builderOpenCandidate(designer, candidate, model) {
   builderRender(designer);
   designer.host.scrollIntoView({ block: 'start' });
 }
-function builderAction(designer, action, value) {
+async function builderAction(designer, action, value) {
   if (action === 'new' || action === 'path') return builderOpen(designer, action === 'new' ? '' : value);
   if (action === 'settings') {
     if (designer.settingsOpen) builderCloseInspector(designer);
     else builderOpenInspector(designer, 'profile');
   } else if (action === 'paths' || action === 'discard') {
-    if (!builderCanLeave(designer)) return;
+    if (!await builderCanLeave(designer)) return;
     builderLeaveDrawing(designer);
   } else if (action === 'keep' && designer.candidate) {
     const issue = canvasDraftIssue(designer);
@@ -381,6 +381,43 @@ function builderAction(designer, action, value) {
     designer.host.querySelector('[data-qbf-editor]')?.scrollIntoView({ block: 'nearest' });
 }
 
+// A draft includes the unfinished drawing: it may have nodes before it has any RDF path.
+const builderDraftFields = ['changed', 'mode', 'pathId', 'openingPath', 'openingCanvas', 'drawing', 'pathFilter',
+  'inspectorKind', 'inspectorView', 'inspectorId', 'inspectorTab', 'settingsOpen', 'sourceClassId', 'lookupOrigin',
+  'fieldSuggestion'];
+
+function builderDraft(designer) {
+  const view = Object.fromEntries(builderDraftFields.map(key => [key, designer[key]]));
+  const data = {view, layouts: [...designer.canvasDrafts || []], hidden: [...designer.removedLayouts || []],
+    savedLayouts: [...designer.savedLayouts]};
+  if (designer.changed || designer.candidate) data.profile = builderSource(designer);
+  if (designer.candidate) {
+    const {graph, layouts, hidden, ...before} = designer.candidate;
+    data.candidate = {...before, profile: builderSource({...designer, graph}), layouts: [...layouts || []], hidden: [...hidden || []]};
+  }
+  const creating = designer.host.querySelector('[data-draw-class]');
+  if (creating) data.newClass = Object.fromEntries(new FormData(creating));
+  return data;
+}
+
+function builderRecover(designer, data) {
+  if (data.profile) designer.graph = builderView(data.profile, designer.options.ontology);
+  if (data.candidate) {
+    const {profile, layouts, hidden, ...before} = data.candidate;
+    designer.candidate = {...before, graph: builderView(profile, designer.options.ontology), layouts: new Map(layouts), hidden: new Set(hidden)};
+  }
+  designer.canvasDrafts = new Map(data.layouts);
+  designer.removedLayouts = new Set(data.hidden);
+  designer.savedLayouts = new Map(data.savedLayouts);
+  for (const key of builderDraftFields) if (Object.hasOwn(data.view, key)) designer[key] = data.view[key];
+  if (designer.drawing?.edit) designer.drawing.edit.busy = false;
+  builderRender(designer);
+  const creating = designer.host.querySelector('[data-draw-class]');
+  if (creating && data.newClass) {
+    for (const key of ['name', 'iri']) creating.elements[key].value = data.newClass[key] || '';
+  }
+}
+
 function createPathDesigner(host, options) {
   const saved = structuredClone(options.profile);
   const designer = {
@@ -409,6 +446,8 @@ function createPathDesigner(host, options) {
   builderRender(designer);
   return {
     getProfile: () => builderSource(designer),
+    snapshot: () => builderDraft(designer),
+    restore: data => builderRecover(designer, data),
     issue: () =>
       designer.candidate ? 'Choose Use path or Discard before saving this suggestion.' : canvasDraftIssue(designer) || null,
     acceptSaved: () => {
@@ -422,18 +461,18 @@ function createPathDesigner(host, options) {
       designer.changed = false;
       builderRender(designer);
     },
-    openPath: (id) => {
-      if (designer.graph.properties.some((p) => p.id === id) && builderOpen(designer, id))
+    openPath: async (id) => {
+      if (designer.graph.properties.some((p) => p.id === id) && await builderOpen(designer, id))
         designer.host.scrollIntoView({ block: 'start' });
     },
     openSuggestion: (candidate, modelLabel) => builderOpenCandidate(designer, candidate, modelLabel),
-    addSuggestions: (entries) => {
+    addSuggestions: async (entries) => {
       if (options.readonly || !entries.length) return false;
       if (designer.candidate) {
         options.report('Choose Use path or Discard on the canvas before adding selected paths.');
         return false;
       }
-      if (!builderCanLeave(designer)) return false;
+      if (!await builderCanLeave(designer)) return false;
       builderLeaveDrawing(designer);
       designer.pathFilter = '';
       const startIris = new Set(entries.map((entry) => entry.from.iri));
@@ -468,8 +507,8 @@ function createPathDesigner(host, options) {
         []
       );
     },
-    seed: (term) => {
-      if (designer.options.readonly || !builderOpen(designer)) return;
+    seed: async (term) => {
+      if (designer.options.readonly || (designer.mode !== 'draw' && !await builderOpen(designer))) return;
       builderCanvasSeed(designer, {
         ...term,
         kind: ['properties', 'predicate', 'property'].includes(term.type || term.kind) ? 'predicate' : 'class'

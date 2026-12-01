@@ -8,6 +8,7 @@ from assistant.followups.validation import parse_followup_rules
 from resolver.prompt_policy import STEP_FACTS
 
 from .form_fields import select_options
+from .model_form import FormError
 
 WORKFLOWS = {"chat": "Initial research", "synthesisContinuation": "Continue research", "finalSynthesis": "Final answer",
              "proposalRetry": "Retry a proposal", "starterSuggestions": "First suggestions",
@@ -46,9 +47,8 @@ def listing(state, kind):
     html = header(kind, LABELS[kind], "From this graph and Core", copy)
     html += f'<div class="kg-between"><h2>{"Registered instructions" if prompt else "Scenarios"}</h2><a class="ld-button" href="{link(kind,new=1)}">+ New {"instruction" if prompt else "rule"}</a></div><div class="kg-list">'
     keys = dict.fromkeys(([] if prompt else state.chain) + sorted(state.items[kind]))
-    rule_only = {binding["prompt"] for binding in state.rule_prompts.values()}
     for key in keys:
-        if prompt and key in rule_only:
+        if prompt and key in state.scenario_instructions:
             continue
         item = state.items[kind].get(key)
         if not item:
@@ -97,13 +97,15 @@ def resource_view(state, kind, item, *, edit=False, create=False, scenario=0, dr
             "This query template is selected by a follow-up action.")
     crumb = ("New prompt" if prompt else "New scenario") if create else ("Edit scenario" if rule else "Edit local prompt" if editing else "Instruction")
     html = header(kind, heading, crumb, copy)
-    if origin and prompt:
-        parent = state.items["rules"].get(origin)
-        if parent and ("prompts",key) in parent.references and parent.text and not parent.problem:
-            from_rules = parse_followup_rules(parent.text, source_path=parent.path)
-            if 0 <= scenario < len(from_rules) and state.rule_prompts.get(from_rules[scenario].id, {}).get("prompt") == key:
-                html = header("rules", from_rules[scenario].scenario_name, "Scenario instruction",
-                              "You opened the instruction used by the selected scenario. Read the inherited wording or customize it for this graph.")
+    if prompt and key in state.scenario_instructions:
+        owner = state.scenario_instructions[key]
+        location = state.scenario_locations.get(owner)
+        if not location or (origin, scenario) != location[:2]:
+            raise FormError("Open this instruction from its scenario.")
+        active = state.rule_prompts.get(owner, {}).get("prompt") == key
+        copy = ("Read or edit the instruction used by this scenario." if active else
+                "This instruction is detached. You can edit its wording here. Saving leaves it inactive.")
+        html = header("rules", location[2], "Scenario instruction", copy)
     revision = state.digest.hexdigest()
     if item and not rule:
         html += f'<p><span class="kg-tag">{escape(item.origin)}</span> &nbsp; <strong>{escape(key)}</strong></p>'
@@ -143,6 +145,11 @@ def resource_view(state, kind, item, *, edit=False, create=False, scenario=0, dr
             if binding:
                 target = link("prompts", binding["prompt"], fromRule=key, scenario=scenario)
                 html += f'<p><a class="kg-link" href="{target}">Read or edit this scenario’s instruction →</a> &nbsp; {escape(binding["role"].title())}</p>'
+            for pid, owner in state.scenario_instructions.items():
+                if owner == selected.id and pid in state.items["prompts"] and (not binding or pid != binding["prompt"]):
+                    target = link("prompts", pid, fromRule=key, scenario=scenario)
+                    html += (f'<p><a class="kg-link" href="{target}">Edit detached instruction · '
+                             f'{escape(title(state.items["prompts"][pid]))}</a> &nbsp; Inactive</p>')
             html += '<h3>Where does this apply?</h3>'
             if key in state.chain:
                 html += f'<p>This scenario is checked when follow-ups are evaluated. Its file is at position {state.chain.index(key)+1} in this graph’s follow-up order.</p>'

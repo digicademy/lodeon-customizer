@@ -105,7 +105,7 @@ def graph_post(handler):
                 fields.update(method="GET", description="", default=not profiles and not graph.get("defaultProfile"))
                 key = save_graph(config, fields, creating=True)
             elif action == "save":
-                save_graph(config, fields, key=key, creating=shared, shared=shared)
+                save_graph(config, fields, key=key, creating=shared, shared=shared, inherited=profile if shared else None)
             elif action == "remove":
                 remove_graph(config, key, fields["revision"])
                 return redirect(handler, "/graphs?removed")

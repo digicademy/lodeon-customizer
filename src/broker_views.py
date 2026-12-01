@@ -86,7 +86,8 @@ def slot(name, value, title, empty):
     return (f'<div class="broker-slot ui-drop" data-zone="{name}" data-role="{name.split("-")[-1]}">'
             + hidden(name, value)
             + f'<button type="button" class="slot-target" aria-label="Assign to {name.replace("-", " ")}">'
-              f'<strong>{title}</strong><span>{empty}</span></button><div data-assignments></div></div>')
+              f'<strong>{title}</strong><span>{empty}</span></button><div data-assignments></div>'
+              '<small class="broker-slot-message" role="status"></small></div>')
 
 
 def task_card(task, values):
@@ -134,7 +135,7 @@ def assignment_sections(fields, shared_with, show_prompt_id):
                 'whose hint mentions SPARQL.”</p>' + shared_note + prompt_id + '</div></section>')
     tasks = ('<section class="broker-step">' + step(3, "Assign models to tasks", "Each task has its own strategy and optional ordered "
              "fallbacks. Drag a placed model onto another chip to put it before that model. The × removes one assignment.")
-             + '<p class="broker-guidance"><strong>Fixed</strong> uses one worker. <strong>Routed</strong> lets the router choose '
+             + '<p class="broker-guidance">Assign models to all seven tasks. <strong>Fixed</strong> uses one worker. <strong>Routed</strong> lets the router choose '
                'from the candidates you place in that task. Fallbacks are tried in the order shown.</p>')
     for title, group in (("During an Assistant turn", TASKS[:5]), ("Model checks and question suggestions", TASKS[5:])):
         tasks += (f'<div class="broker-task-group"><h3>{title}</h3><div class="broker-task-grid">'

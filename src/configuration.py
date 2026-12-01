@@ -298,7 +298,9 @@ def update_settings(path, revision, check, edit):
         settings = {}
     if not isinstance(settings, dict):
         raise ConfigError("invalid_config")
-    edit(settings)
+    if edit(settings) is False:
+        # An untouched form must preserve even the original YAML formatting.
+        return check(path)
     output = StringIO()
     yaml.dump(settings, output)
     with NamedTemporaryFile(dir=path.parent, delete=False) as pending:

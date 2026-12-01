@@ -14,7 +14,7 @@ from .profile_workspace import DivergentOutputs, save, saved_files, snapshot
 from .profile_authoring import prepare_question_authoring
 from .query_builder_assistance import prepare_query_authoring
 from .sparnatural_preview import icon_names, preview_panel
-from .workspace_ui import lead, template, workspace_dialog, workspace_footer
+from .workspace_ui import CLOSE_ICON, lead, template, workspace_dialog, workspace_footer
 
 
 def linked_terms(root, graph):
@@ -42,9 +42,13 @@ def screen(handler, root, key, state):
     buttons = "".join(f'<button type="button" class="ld-button" data-qb-file="{i}" aria-haspopup="dialog">'
                       f'{escape((ref or path.name).rsplit("/", 1)[-1])}</button>'
                       for i, (path, ref) in enumerate(zip(state["paths"], refs)))
-    close = '<button type="button" class="ld-button" data-dialog-close>Close</button>'
+    close = f'<button type="button" class="ld-button" data-dialog-close autofocus>{CLOSE_ICON}Close</button>'
     dialogs = (authoring_dialogs()
-               + workspace_dialog("qb-file-dialog", "Package file", '<pre class="qb-file-content"><code></code></pre>', close)
+               + workspace_dialog("qb-file-dialog", "Package file", '<pre class="qb-file-content" tabindex="0"><code></code></pre>',
+                                  heading_action=close)
+               + workspace_dialog("qb-discard", "Leave this unfinished path?", '<p data-qb-issue></p>',
+                   '<button type="button" class="ld-button" data-dialog-close autofocus>Keep editing</button>'
+                   '<button type="button" class="ld-button" id="qb-discard-path">Discard unfinished edits</button>')
                + workspace_dialog("qb-review", "Review generated files",
                    '<p>These files contain independent edits. Compare the saved and generated versions before replacing them.</p>'
                    '<div id="qb-comparison"></div>', '<button type="button" class="ld-button" data-dialog-close>Keep editing</button>'
@@ -55,7 +59,7 @@ def screen(handler, root, key, state):
         notice="".join(f'<p class="feedback">{escape(msg)}</p>' for msg in notices),
         model_control=model_control(),
         buttons=buttons, dialogs=dialogs, preview=preview_panel(key, state),
-        save_context='' if state["readonly"] else 'data-workspace-save="Save Query Builder"')
+        save_context='' if state["readonly"] else 'data-workspace-save="Save Query Builder" data-tab-draft')
     action = '' if state["readonly"] else '<button type="submit" class="kg-primary" form="qb-save">Save</button>'
     footer = workspace_footer("Query Builder · " + label, action)
     frame = graph_layout(key, label, body, "query-builder", server=handler.server, footer=footer)

@@ -32,6 +32,7 @@
     return button;
   }
   function render(zone, ids) {
+    zone.querySelector(".broker-slot-message").textContent = "";
     const placeholder = zone.querySelector(".slot-target span");
     if (workerSlot(zone)) {
       zone.querySelector("strong").textContent = fixed(zone) ? "Worker" : "Candidates";
@@ -84,7 +85,7 @@
     if (zone) {
       const current = values(zone);
       if (current.includes(id) && source !== zone) {
-        status.textContent = "This model is already in that slot.";
+        zone.querySelector(".broker-slot-message").textContent = "This model is already in that slot.";
         return;
       }
       const list = current.filter(value => value !== id);
@@ -141,7 +142,7 @@
       place({id: target.dataset.remove, source: zone}, null);
       zone.querySelector(".slot-target").focus({preventScroll: true});
     } else if (target.matches(".slot-target")) {
-      if (!selected) status.textContent = "Select a model first.";
+      if (!selected) zone.querySelector(".broker-slot-message").textContent = "Select a model first.";
       else place(selected, zone);
     } else if (target.matches("[data-strategy]")) {
       const task = target.closest("[data-task]");
@@ -151,7 +152,10 @@
       for (const option of task.querySelectorAll("[data-strategy]")) option.setAttribute("aria-pressed", String(option === target));
       const workers = task.querySelector('[data-role="workers"]');
       const ids = values(workers);
-      update(workers, fixed(workers) && ids.length > 1 ? [] : ids);
+      const needsWorker = fixed(workers) && ids.length > 1;
+      update(workers, needsWorker ? [] : ids);
+      if (needsWorker) workers.querySelector(".broker-slot-message").textContent =
+        "Choose one fixed worker for " + task.querySelector("h4").textContent + ".";
       select(null);
       notify(task.dataset.task + " now uses the " + input.value + " strategy.");
     }

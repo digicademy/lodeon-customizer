@@ -75,12 +75,14 @@ def workspace_footer(message, actions=""):
     return f'<footer class="kg-footer"><small id="footnote" role="status">{escape(message)}</small>{actions}</footer>'
 
 
-def workspace_dialog(dialog_id, title, body, actions=""):
+def workspace_dialog(dialog_id, title, body, actions="", *, heading_action=None):
     key = escape(dialog_id, quote=True)
     footer = f'<div class="dialog-footer">{actions}</div>' if actions else ""
+    close = heading_action if heading_action is not None else (
+        f'<button type="button" class="ld-icon-button ui-close-control" aria-label="Close dialog" title="Close dialog" data-dialog-close>{CLOSE_ICON}</button>')
     return (f'<dialog class="workspace-dialog" id="{key}" aria-labelledby="{key}-title">'
             f'<div class="dialog-content"><div class="heading"><h2 id="{key}-title">{escape(title)}</h2>'
-            f'<button type="button" class="ld-icon-button ui-close-control" aria-label="Close dialog" title="Close dialog" data-dialog-close>{CLOSE_ICON}</button>'
+            f'{close}'
             f'</div>{body}{footer}</div></dialog>')
 
 

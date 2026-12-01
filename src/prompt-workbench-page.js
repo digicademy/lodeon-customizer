@@ -24,6 +24,27 @@ const pwAuthor = createGraphAuthoring({
   }
 });
 const pwWording = createPromptWording(pwAuthor, pwReport);
+const pwDraftKey = "prompts/" + pwApp.state.key;
+function pwRemember(event) {
+  const d = pwApp;
+  const proposal = pwWording.draft();
+  if (!proposal && !Object.keys(pwChanges(d)).length && !(d.screen.creating && (d.screen.name || d.screen.newbody))) {
+    window.workspaceDrafts.remove(pwDraftKey);
+    return;
+  }
+  const saved = window.workspaceDrafts.set(pwDraftKey, {revision:d.state.revision, instance:d.state.instance,
+    originalOverlay:d.state.overlay, overlay:d.overlay, screen:d.screen, promptId:d.promptId, proposal,
+    edits:[...d.touched].map(id => [id, d.items[id] ?? null, d.state.items[id] ?? null])});
+  if (!saved && event?.type === "beforeunload") { event.preventDefault(); event.returnValue = ""; }
+}
+function pwConflict() {
+  window.workspaceDrafts.conflict(() => {
+    window.removeEventListener("pagehide", pwRemember);
+    window.removeEventListener("beforeunload", pwRemember);
+    window.workspaceDrafts.remove(pwDraftKey);
+    location.reload();
+  });
+}
 function pwReport(message, error = false) {
   const note = document.getElementById("footnote");
   note.textContent = message;
@@ -207,7 +228,7 @@ function pwShow() {
   if (model)
     model.textContent =
       pwAuthor.selected()?.label || (draft.state.authoring.model ? "Model unavailable" : "Manual editing");
-  if (view.assist) pwWording.render(pwWordingContext(draft, view));
+  if (view.assist && (view.creating || draft.items[draft.promptId])) pwWording.render(pwWordingContext(draft, view));
   if (draft.state.readOnly) {
     for (const input of surface.querySelectorAll(
       "input:not([type=search]),textarea,select,button[data-act]"
@@ -329,7 +350,7 @@ function pwBaseAction(action, value, draft, view) {
   if (action === "base-only") {
     return pwDialog(
       "Remove extra instructions?",
-      `<p>After you save, the system prompt will be the only configured instruction the model reads when working with this graph.</p><p>This removes the extra wording assigned to ${pwEscape(pwExtraInstructions(draft).summary)}. Rules still run their actions. The model’s tool test keeps its own instructions.</p><p>Prompt files stay in the package. Graph-specific prompts used only by the removed rule instructions are unregistered.</p>`,
+      `<p>Remove the extra wording assigned to ${pwEscape(pwExtraInstructions(draft).summary)}. The prompt files and their registrations stay in the package for reuse.</p><p>Rules still run their actions. The model’s tool test keeps its own instructions.</p>`,
       pwCloseButton("Cancel") + pwButton("Remove extra instructions", "base-only-confirm", "", "kg-primary")
     );
   }
@@ -712,19 +733,41 @@ pwForm.addEventListener("submit", async (event) => {
     pwReport("Saved prompts to this package.");
   } catch (error) {
     pwReport(error.message, true);
+    if (error.status === 409) pwConflict();
   } finally {
     surface.inert = false;
     draft.saving = false;
     pwForm.elements.changes.dispatchEvent(new Event("change", { bubbles: true }));
   }
 });
-pwReadState(pwApp, pwApp.state);
+const pwPrevious = window.workspaceDrafts.get(pwDraftKey);
+const pwLatest = pwApp.state;
+pwReadState(pwApp, pwPrevious ? {...pwLatest, items:{...pwLatest.items}, revision:pwPrevious.revision,
+  instance:pwPrevious.instance, overlay:pwPrevious.originalOverlay} : pwLatest);
+if (pwPrevious) {
+  pwApp.overlay = pwPrevious.overlay;
+  for (const [id,item,original] of pwPrevious.edits) {
+    pwApp.touched.add(id);
+    if (item) pwApp.items[id] = item;
+    else delete pwApp.items[id];
+    if (original) pwApp.state.items[id] = original;
+    else delete pwApp.state.items[id];
+  }
+  pwRefreshPolicy(pwApp);
+  pwApp.screen = pwPrevious.screen;
+  pwApp.promptId = pwPrevious.promptId;
+  pwWording.restore(pwPrevious.proposal);
+}
 if (
-  pwApp.state.initialPrompt &&
-  pwApp.state.initialPrompt !== pwApp.base &&
-  Object.hasOwn(pwApp.items, pwApp.state.initialPrompt)
+  pwLatest.initialPrompt &&
+  pwLatest.initialPrompt !== pwApp.base &&
+  Object.hasOwn(pwApp.items, pwLatest.initialPrompt)
 ) {
   pwApp.screen.mode = "library";
-  pwApp.promptId = pwApp.screen.libraryKey = pwApp.state.initialPrompt;
+  pwApp.promptId = pwApp.screen.libraryKey = pwLatest.initialPrompt;
 }
 pwShow();
+pwDirtyRegistry(pwApp);
+if (pwPrevious && pwPrevious.revision !== pwLatest.revision) pwConflict();
+window.addEventListener("pagehide", pwRemember);
+window.addEventListener("beforeunload", pwRemember);

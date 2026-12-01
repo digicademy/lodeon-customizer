@@ -563,8 +563,8 @@ function pwAssist(view) {
       "Choose a personal model or a model shared by the connected workbench. Review exactly what each request sends before asking for suggestions."
     )}</div></header><div class="pw-compose">${pwField(
       "pw-wording-goal",
-      "What should change?",
-      "Describe one improvement. To suggest an addition after a particular passage, select it in the prompt wording.",
+      "What should change? (optional)",
+      "Leave this blank for a suggestion based on the prompt and where it is used. Select text in the prompt to choose where to insert the addition.",
       `<input id="pw-wording-goal" data-bind="pwork.goal" value="${pwEscape(view.goal)}" placeholder="Put a source link beside each claim">`
     )}${pwButton("Suggest wording", "suggest")}</div>
     <div data-pw-wording-offers></div></section>`;

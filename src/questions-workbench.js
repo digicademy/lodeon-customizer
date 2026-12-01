@@ -7,6 +7,27 @@ const cqView = {
   current:null, fresh:null, edits:new Map(), find:"", filters:new Set(), folds:new Set(),
   proposals:null, expectations:null, seeded:false, saving:false, referenceRun:null
 };
+const cqDraftKey = "questions/" + cqState.key;
+function cqRemember(event) {
+  const changes = cqChanges();
+  if (!changes.length && !cqView.proposals && !cqView.expectations) { window.workspaceDrafts.remove(cqDraftKey); return; }
+  const editedIds = new Set(changes.map(([id]) => id));
+  if (cqView.current) editedIds.add(cqView.current);
+  const saved = window.workspaceDrafts.set(cqDraftKey, {revision:cqState.revision,
+    originals:cqState.questions.filter(q => editedIds.has(q.metadata.id)),
+    edits:changes.filter(([id]) => id), current:cqView.current, fresh:cqView.fresh, seeded:cqView.seeded,
+    filters:[...cqView.filters], folds:[...cqView.folds], find:cqView.find, model:cqAuthor.selected()?.id,
+    proposals:cqView.proposals, expectations:cqView.expectations});
+  if (!saved && event?.type === "beforeunload") { event.preventDefault(); event.returnValue = ""; }
+}
+function cqConflict() {
+  window.workspaceDrafts.conflict(() => {
+    window.removeEventListener("pagehide", cqRemember);
+    window.removeEventListener("beforeunload", cqRemember);
+    window.workspaceDrafts.remove(cqDraftKey);
+    location.reload();
+  });
+}
 const cqAuthor = createGraphAuthoring({
   state:cqState.authoring, post:cqPost,
   onSelection() { cqView.proposals = cqView.expectations = null; cqDraw(); }
@@ -65,6 +86,7 @@ function cqDraw() {
   cqScreen.innerHTML = `<div class="cq-heading"><h1>Competency Questions</h1>
     ${cqButton("i","help","info",'aria-haspopup="dialog" aria-label="How the Assistant uses these questions"')}</div>
     <p class="kg-lead">Choose questions to suggest to readers or to ask in a benchmark. In <a class="kg-link" href="${cqEscape(url)}">Prompts</a>, you set the instructions the model follows when it answers.</p>
+    ${cqState.sharedWith.length ? `<p class="feedback">This portfolio is also used by ${cqEscape(cqState.sharedWith.join(", "))}. Saving a change creates a separate copy for ${cqEscape(cqState.label)}.</p>` : ""}
     ${document.getElementById("cq-model-control").innerHTML}${cqView.current === null ? cqList(cqEntries(),cqView,model) : cqDetail(cqCurrent(),cqView,cqState,model)}`;
   cqScreen.querySelector("[data-author-name]").textContent = model?.label || (cqState.authoring.model ? "Model unavailable" : "Manual editing");
   cqUpdateAccept();
@@ -176,8 +198,10 @@ function cqPrepareEntry(q, used) {
 async function cqSave(rows, fromProposals = false) {
   if (cqView.saving || !rows.length) return;
   const used = new Set(cqState.questions.map(q => q.metadata.id));
+  const changed = new Set(cqChanges().map(([id]) => id));
   const changes = [];
   for (const [original,q] of rows) {
+    if (original && !changed.has(original)) continue;
     const entry = cqPrepareEntry(q,used);
     if ((!original || cqState.questions.find(saved => saved.metadata.id === original)?.wording !== entry.wording)
         && cqEntries().some(other => other !== q && other.wording.trim().toLowerCase() === entry.wording.toLowerCase()))
@@ -186,13 +210,14 @@ async function cqSave(rows, fromProposals = false) {
     used.add(entry.metadata.id);
     changes.push({original,entry});
   }
+  if (!changes.length) { cqNote("No changes to save."); return; }
   cqView.saving = true;
   cqScreen.inert = true;
   const footer = document.getElementById("cq-footer-actions");
   footer.inert = true;
   try {
     const saved = await cqPost("save",{changes});
-    for (const k of ["questions","revision","path","target"]) cqState[k] = saved[k];
+    for (const k of ["questions","revision","path","target","sharedWith"]) cqState[k] = saved[k];
     if (fromProposals) {
       cqView.proposals.choices = cqView.proposals.choices.filter(c => !c.checked && !cqAlreadyExists(c.wording));
       if (!cqView.proposals.choices.length) cqView.proposals = null;
@@ -259,13 +284,14 @@ async function cqSuggest(kind) {
 }
 function cqVisibleProposal() { return cqView.current === null ? cqView.proposals : cqView.expectations; }
 function cqUpdateAccept() {
-  const proposal = cqVisibleProposal(), button = cqScreen.querySelector('[data-cq-action="accept"]');
-  if (proposal && button) {
+  const proposal = cqVisibleProposal();
+  if (proposal) {
     const selected = proposal.choices.filter(c => c.checked);
-    button.disabled = !selected.length || (proposal.kind === "expectation" && selected.some(c => !c.text.trim()));
+    for (const button of cqScreen.querySelectorAll('[data-cq-action="accept"],[data-cq-action="replace"]'))
+      button.disabled = !selected.length || (proposal.kind === "expectation" && selected.some(c => !c.text.trim()));
   }
 }
-async function cqAccept() {
+async function cqAccept(replace) {
   const proposal = cqVisibleProposal(), chosen = proposal?.choices.filter(c => c.checked);
   if (!chosen?.length) return;
   if (proposal.kind === "questions") {
@@ -274,11 +300,11 @@ async function cqAccept() {
     return cqSave(rows,true);
   }
   const q = cqCurrent();
-  q.guidance = [q.guidance.trimEnd(),...chosen.map(c => c.text.trim())].filter(Boolean).join("\n\n");
+  q.guidance = [replace ? "" : q.guidance.trimEnd(),...chosen.map(c => c.text.trim())].filter(Boolean).join("\n\n");
   proposal.choices = proposal.choices.filter(c => !c.checked);
   if (!proposal.choices.length) cqView.expectations = null;
   cqDraw();
-  cqNote("Added the selected wording to the question draft.");
+  cqNote(replace ? "Replaced the answer expectations in the question draft." : "Added the selected wording to the question draft.");
 }
 async function cqAction(action) {
   if (action === "help") {
@@ -290,7 +316,7 @@ async function cqAction(action) {
   if (action === "list") return cqOpen(null);
   if (action === "suggest" || action === "expectation") return cqSuggest(action === "suggest" ? "questions" : "expectation");
   if (action === "run") return cqRun();
-  if (action === "accept") return cqAccept();
+  if (action === "accept" || action === "replace") return cqAccept(action === "replace");
   if (action === "discard") { cqView.fresh = null; cqView.seeded = false; return cqOpen(null); }
   if (action === "discard-suggestions") {
     if (cqView.current === null) cqView.proposals = null;
@@ -303,6 +329,7 @@ async function cqAction(action) {
 }
 function cqHandleError(error) {
   if (error.name !== "AbortError") cqNote(error.message,true);
+  if (error.status === 409) cqConflict();
 }
 function cqClick(event) {
   if (event.target.closest("#cq-to-builder") && !cqCurrent()?.wording.trim()) {
@@ -347,10 +374,39 @@ cqForm.addEventListener("submit",event => {
   cqAction("save").catch(cqHandleError).finally(cqDirty);
 });
 window.addEventListener("pagehide",cqAbortReference);
+window.addEventListener("pagehide",cqRemember);
+window.addEventListener("beforeunload",cqRemember);
 const cqParams = new URLSearchParams(location.search);
-if (cqParams.get("example")?.trim()) {
-  cqView.fresh = cqBlank(cqParams.get("example").trim());
-  cqView.seeded = true;
-  cqOpen("");
-} else if (cqState.questions.some(q => q.metadata.id === cqParams.get("id"))) cqOpen(cqParams.get("id"));
-else cqDraw();
+const cqPrevious = window.workspaceDrafts.get(cqDraftKey);
+const cqLatestRevision = cqState.revision;
+if (cqPrevious) {
+  const originals = new Map(cqPrevious.originals.map(q => [q.metadata.id,q]));
+  cqState.questions = cqState.questions.map(q => {
+    const original = originals.get(q.metadata.id);
+    originals.delete(q.metadata.id);
+    return original || q;
+  }).concat([...originals.values()]);
+  cqState.revision = cqPrevious.revision;
+  Object.assign(cqView, {edits:new Map(cqPrevious.edits), fresh:cqPrevious.fresh, seeded:cqPrevious.seeded,
+    filters:new Set(cqPrevious.filters), find:cqPrevious.find});
+}
+const cqExample = cqParams.get("example")?.trim(), cqRequested = cqParams.get("id");
+if (cqExample) {
+  const existing = cqEntries().find(q => q.wording.trim() === cqExample);
+  if (existing) cqOpen(existing.metadata.id);
+  else {
+    if (!cqView.fresh) { cqView.fresh = cqBlank(cqExample); cqView.seeded = true; }
+    cqOpen("");
+    if (cqView.fresh.wording.trim() !== cqExample) cqNote("Your unfinished question is open. Save or discard it before starting another path example.");
+  }
+} else if (cqRequested && cqState.questions.some(q => q.metadata.id === cqRequested)) cqOpen(cqRequested);
+else cqOpen(cqPrevious?.current ?? null);
+if (cqPrevious && cqPrevious.current === cqView.current) {
+  cqView.folds = new Set(cqPrevious.folds);
+  if (cqPrevious.model === cqAuthor.selected()?.id && cqPrevious.revision === cqLatestRevision) {
+    cqView.proposals = cqPrevious.proposals;
+    cqView.expectations = cqPrevious.expectations;
+  }
+  cqDraw();
+}
+if (cqPrevious && cqPrevious.revision !== cqLatestRevision) cqConflict();

@@ -35,8 +35,11 @@ def preview_panel(key, state):
     endpoint = ((sparql.get("method") or "POST") + " · " + address if address else
                 "Enter a local endpoint under Connection to try this query.")
     if state["registered"][1] or state["paths"][2].is_file():
+        turtle = state["original"][2]
+        signature = sha256(turtle).hexdigest() if turtle is not None else ""
         host = (f'<iframe title="Sparnatural query builder" class="qb-sparnatural-frame" '
-                f'data-src="{escape(url, quote=True)}" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>'
+                f'data-src="{escape(url, quote=True)}" data-configuration="{signature}" '
+                'sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>'
                 '<p class="qb-preview-status" role="status">Loading the saved paths…</p>')
     else:
         host = '<p class="qb-preview-status">Save a path to try it in Sparnatural.</p>'

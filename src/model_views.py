@@ -14,13 +14,19 @@ from .workspace_ui import lead, template, workspace_footer
 def model_overview(server, contents, *, message=""):
     assistant = contents.get("assistant", {})
     personal = []
-    for key, profile in assistant.get("modelProfiles", {}).items():
+    profiles = assistant.get("modelProfiles", {})
+    try:
+        keys = read_model_environment(server.data / ".env") if any(p.get("apiKeyEnv") for p in profiles.values()) else {}
+    except ConfigError:
+        keys = {}
+    for key, profile in profiles.items():
         label = profile.get("label") or key
         provider = PROVIDERS.get(profile.get("provider"), "")
         facts = " · ".join(str(value) for value in (provider, profile.get("model")) if value)
-        personal.append(overview_tile("models", f'/models/edit/{quote(key, safe="")}', label,
+        needs_key = profile.get("apiKeyEnv") and not keys.get(profile["apiKeyEnv"])
+        personal.append(overview_tile("models", f'/models/edit/{quote(key, safe="")}' + ("#provider-key" if needs_key else ""), label,
                                       f'<p class="overview-meta">{escape(facts)}</p>',
-                                      profile.get("description"), "Edit model"))
+                                      profile.get("description"), "Enter provider API key" if needs_key else "Edit model"))
     shared = []
     installed = server.grants.visible_models()
     for key, model in sorted(installed.items(), key=lambda item: item[1]["label"].casefold()):
@@ -57,7 +63,7 @@ def provider_key_form(config, key, profiles, revision):
         note += f" This variable is shared by {references} models."
     field = form_field("secret", "Provider API key", "Stored in the local .env file. A saved key can be replaced here.",
                        workspace=True, kind="password", attrs='autocomplete="new-password" required', note=note)
-    return (f'<form class="panel profile-editor key-entry" data-workspace-save method="post" action="/model-key">'
+    return (f'<form id="provider-key" class="panel profile-editor key-entry" data-workspace-save method="post" action="/model-key">'
             f'<input type="hidden" name="revision" value="{revision}">'
             f'<input type="hidden" name="keyRevision" value="{key_revision(path)}">'
             f'<input type="hidden" name="profile" value="{escape(key, quote=True)}">{field}'

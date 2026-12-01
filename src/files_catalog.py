@@ -11,7 +11,6 @@ from .graph_resources import GraphResources
 from .import_source import local_path
 from .package_inventory import package_inventory
 from .profile_workspace import profile_directory
-from .prompt_workbench import rule_prompt_ids
 
 CATEGORIES = {
     "Package configuration": ("Package identity", "Package configuration", "Git exclusions"),
@@ -104,21 +103,20 @@ def catalog(root):
         register(rules_registry, "Follow-up rule registry", owner, resources + "kind=rules", "Open Scenarios")
 
         state = GraphResources(root, key)
-        rule_ids = rule_prompt_ids(state)
         for prompt, item in state.items["prompts"].items():
             if item.path not in items:
                 continue
-            if prompt in rule_ids:
+            if prompt in state.scenario_instructions:
+                scenario = state.scenario_instructions[prompt]
                 register(item.path, "Rule instruction", owner)
+                if scenario in state.scenario_locations:
+                    feature, index, title = state.scenario_locations[scenario]
+                    register(item.path, "Rule instruction", owner,
+                             resources + urlencode({"kind":"rules", "id":feature, "scenario":index}), "Edit scenario · " + title)
             elif items[item.path].kind != "Broker routing prompt":
                 register(item.path, "Assistant prompt", owner, prompts + "?" + urlencode({"id":prompt}), "Edit in Prompts")
         for feature, item in state.items["rules"].items():
             register(item.path, "Scenario feature", owner, resources + urlencode({"kind":"rules", "id":feature}), "Open feature in Scenarios")
-        for scenario, binding in state.rule_prompts.items():
-            prompt = state.items["prompts"].get(binding["prompt"])
-            if prompt and prompt.path in items:
-                feature, index, title = state.scenario_locations[scenario]
-                register(prompt.path, "Rule instruction", owner, resources + urlencode({"kind":"rules", "id":feature, "scenario":index}), "Edit scenario · " + title)
         for query in state.items["queries"].values():
             register(query.path, "SPARQL query", owner)
     return items, references, issues

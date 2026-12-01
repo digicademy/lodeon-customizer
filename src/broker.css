@@ -31,6 +31,7 @@
 .broker-step > .broker-slot {margin:.5rem 1rem .9rem}
 .broker-slot .slot-target {display:flex;align-items:flex-start;flex-direction:column;gap:.15rem;text-align:start;width:100%;font-size:.85rem}
 .broker-slot .slot-target span {font-size:.8rem;color:var(--lodeon-muted)}
+.broker-slot-message:not(:empty) {display:block;margin-top:.35rem;color:var(--lodeon-text);font-weight:600}
 .placed-list {margin-top:.35rem}
 .placed-chip {max-width:100%;gap:0;border:1px solid var(--lodeon-border);background:transparent;font-size:.81rem}
 .placed-name {min-width:0;cursor:grab;padding:.22rem .45rem;overflow-wrap:anywhere;text-align:left}

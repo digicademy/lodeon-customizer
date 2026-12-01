@@ -21,15 +21,6 @@ from .package_write import save_files
 SETTING = "promptRegistryFile"
 
 
-def rule_prompt_ids(resources):
-    """Keep instructions allocated to scenarios out of the ordinary prompt catalog."""
-    declared = {binding["prompt"] for policy in (resources.instance_prompts or {}, resources.graph_prompts)
-                for binding in policy.get("rulePrompts", {}).values() if binding}
-    editorial = {resources.system_prompt, *(row["prompt"] for rows in resources.steps.values() for row in rows)}
-    active = {binding["prompt"] for binding in resources.rule_prompts.values()}
-    return active | (declared - editorial)
-
-
 def policy_fields(registry):
     return {name: registry[name] for name in ("systemPrompt", "steps", "rulePrompts") if name in registry}
 
@@ -66,7 +57,7 @@ class PromptWorkbench:
         self.read_only = not valid or resources.instance_prompts is None
 
         instance = resources.instance_prompts or {}
-        self.rule_ids = rule_prompt_ids(resources)
+        self.rule_ids = set(resources.scenario_instructions)
         self.routers = {key: broker["router"]["prompt"] for key, broker in resources.defaults.get("modelBrokers", {}).items()
                         if broker.get("router", {}).get("prompt") and
                         any(task.get("strategy") == "routed" for task in broker.get("tasks", {}).values())}
@@ -164,11 +155,14 @@ class PromptWorkbench:
                 registry["systemPrompt"] = base
             else:
                 raise FormError("Choose an available system prompt.")
-        former_rule_ids = set()
+        detached = r.detached.copy()
         if "clearRulePrompts" in changes:
             if changes["clearRulePrompts"] is not True or not registry.get("systemPrompt"):
                 raise FormError("Choose the graph's system prompt before removing extra instructions.")
-            former_rule_ids = {row["prompt"] for row in registry.pop("rulePrompts", {}).values() if row}
+            inherited = {row["prompt"] for row in r.instance_prompts.get("rulePrompts", {}).values() if row}
+            for scenario, binding in registry.pop("rulePrompts", {}).items():
+                if binding and (pid := binding["prompt"]) not in inherited and pid in r.items["prompts"]:
+                    detached[pid] = {"scenario": scenario, "file": r.items["prompts"][pid].path}
 
         steps = changes.get("steps", {})
         if not isinstance(steps, dict) or set(steps) - STEP_FACTS.keys():
@@ -181,14 +175,6 @@ class PromptWorkbench:
                 registry.setdefault("steps", {})[step] = rows
             else:
                 raise FormError(f"Choose an available prompt for {step}.")
-
-        if former_rule_ids:
-            policy = compose_prompt_policy(r.instance_prompts, registry)
-            retained = {policy["systemPrompt"], *self.routers.values(),
-                        *(row["prompt"] for rows in policy["steps"].values() for row in rows)}
-            for pid in former_rule_ids - retained:
-                # The scenario was this definition's only owner. Keep its file available in Files.
-                registry.get("prompts", {}).pop(pid, None)
 
         texts, remove = changes.get("wording", {}), changes.get("remove", [])
         if (not isinstance(texts, dict) or not isinstance(remove, list)
@@ -250,7 +236,8 @@ class PromptWorkbench:
                 raise FormError(problem)
         def register(doc):
             doc["knowledgeGraph"]["profiles"][r.key][SETTING] = name
-        save_files(r.root / "config.yml", r.config_revision, files, register if self.current != name else None, identity)
+        save_files(r.root / "config.yml", r.config_revision, files, register if self.current != name else None,
+                   identity, private_files=r.detached_changes(detached))
 
 
 def prompt_state(root, key):

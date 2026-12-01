@@ -21,7 +21,7 @@ def screen(handler, root, key, state):
     if selected in state["items"]:
         data["initialPrompt"] = selected
     encoded = escape(json.dumps(data, ensure_ascii=False, separators=(",", ":")), quote=True)
-    save_context = '' if state["readOnly"] else ' data-workspace-save="Save prompts"'
+    save_context = '' if state["readOnly"] else ' data-tab-draft data-workspace-save="Save prompts"'
     body = (f'<section class="kg-page" id="prompt-workbench" data-state="{encoded}"><div id="pw-screen"></div>'
             f'<template id="pw-model-control">{model_control()}</template>'
             f'<form id="pw-save"{save_context}><input type="hidden" name="changes" value=""></form>'

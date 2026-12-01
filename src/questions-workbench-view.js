@@ -50,7 +50,7 @@ function cqSuggestionPanel(proposal) {
       <small class="cq-answer"><b>What a good answer should include</b>${cqEscape(choice.guidance)}</small></span></label>`;
   }).join("");
   return `<section class="cq-proposals"><header class="ui-section-heading"><h2>${wording ? "Suggested expectations" : "Suggested questions"}</h2><small>${cqEscape(proposal.source)}</small></header>
-    ${choices}<div class="cq-tools">${cqButton(wording ? "Apply selected wording" : "Save selected questions", "accept", "kg-primary", "disabled")}${cqButton("Discard suggestions","discard-suggestions")}</div></section>`;
+    ${choices}<div class="cq-tools">${cqButton(wording ? "Append selected" : "Save selected questions", "accept", "kg-primary", "disabled")}${wording ? cqButton("Replace existing wording","replace","ld-button","disabled") : ""}${cqButton("Discard suggestions","discard-suggestions")}</div></section>`;
 }
 function cqList(entries, view, model) {
   const available = new Set(entries.flatMap(cqUses));
@@ -113,7 +113,7 @@ function cqDetail(q, view, state, model) {
     ${cqField("What a good answer should include","guidance",q.guidance,"Write down what you would look for when reviewing an answer. This note stays with the question for human reviewers. To give the model an instruction, use Prompts.","area")}
     ${cqButton("Suggest an expectation","expectation","ld-button",model && q.wording.trim() ? "" : "disabled")}${cqSuggestionPanel(view.expectations)}
     <div class="cq-checks">${toggles}</div>${cqFold("Additional question settings",extras,"settings",view.folds)}</div>
-    <div class="cq-secondary"><a id="cq-to-builder" class="kg-link" target="_blank" rel="noopener" href="${cqEscape(cqBuilderLink(q.wording))}">Open this question in Query Builder →</a></div>`;
+    <div class="cq-secondary"><a id="cq-to-builder" class="kg-link" href="${cqEscape(cqBuilderLink(q.wording))}">Open this question in Query Builder →</a></div>`;
 }
 const cqHelpContent = `<div class="pw-help-body"><dl class="pw-turn-others">
   <div><dt>Before the first turn</dt><dd>In an empty chat with no prior tool activity or project memory, LODEON can show up to three starter labels without calling a model. Clicking one sends its full question. If you supplied reference SPARQL, the Query worker can use it when writing the query.</dd></div>

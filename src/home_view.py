@@ -38,7 +38,7 @@ def folder_dialog(current, available):
     return workspace_dialog("choose-package-folder", "Choose a package folder", form, actions)
 
 
-def home_view(server, contents, message="", *, status=200, submitted=None):
+def home_view(server, contents, message="", *, status=200, submitted=None, details_saved=False):
     root = server.data
     current = escape(str(root), quote=True)
     available = not server.folder_warning
@@ -76,7 +76,9 @@ def home_view(server, contents, message="", *, status=200, submitted=None):
                     '<button class="ld-button" type="submit" name="method" value="load">Reload configuration</button></form>')
     content += '</div></div>'
     if package:
-        content += (f'<form class="editor-grid home-package-fields" id="package-details" data-workspace-save method="post" action="/package">'
+        marker = ' data-saved-draft="home"' if details_saved else ""
+        content += (f'<form class="editor-grid home-package-fields" id="package-details" data-workspace-save data-tab-draft'
+                    f' data-draft-key="home" data-draft-fields="packageId version" data-draft-reload="/"{marker} method="post" action="/package">'
                     f'<input type="hidden" name="revision" value="{revision}">'
                     + workspace_field("packageId", "Package ID", identity, "The stable identifier declared in lodeon.package.yml.", required=True)
                     + workspace_field("version", "Package version", version, "The version written to the package manifest.", required=True)
