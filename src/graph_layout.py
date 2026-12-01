@@ -15,8 +15,8 @@ def graph_layout(key, label, content, active, *, server, footer=""):
         ("prompts", "Prompts", f"/graphs/prompts/{graph}"),
         ("questions", "Questions", f"/graphs/questions/{graph}"),
         ("scenarios", "Scenarios", f"/graphs/scenarios/{graph}"),
-        ("search", "Search", f"/graphs/details/{graph}#search"),
-        ("explorer", "Graph Explorer", "/files?path=config.yml#graph-explorer-settings"),
+        ("search", "Search", f"/graphs/search/{graph}"),
+        ("explorer", "Graph Explorer", f"/graphs/explorer/{graph}"),
         ("tools", "External Tools", f"/graphs/tools/{graph}"),
     )
     links, options = [], []

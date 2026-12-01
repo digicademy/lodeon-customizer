@@ -120,7 +120,7 @@ def build(core, work, output, channel):
         (package / "src/build-info.json").write_text(json.dumps(info), encoding="utf-8")
         desktop_assets = build_ui(core, ROOT, work / "ui", python)
         shutil.copytree(desktop_assets / "sparnatural", package / "src/sparnatural")
-        for filename in ("desktop.css", "desktop-theme.js"):
+        for filename in ("desktop.css", "desktop-theme.js", "graph-explorer-viewer.js"):
             shutil.copy2(desktop_assets / filename, package / "src" / filename)
         shutil.copy2(ROOT / "pyproject.toml", package)
         public = stage / "public"
@@ -128,7 +128,7 @@ def build(core, work, output, channel):
         for filename in ("config.yml", "lodeon.package.yml"):
             shutil.copy2(ROOT / filename, public)
         env = {**os.environ, "LODEON_CORE_ROOT": str(core), "LODEON_CUSTOMIZER_ROOT": str(public),
-               "PYTHONPATH": os.pathsep.join(str(core / path) for path in ("config", "api")), "LITELLM_LOCAL_MODEL_COST_MAP": "True"}
+               "PYTHONPATH": os.pathsep.join(str(core / path) for path in ("config", "api", ".")), "LITELLM_LOCAL_MODEL_COST_MAP": "True"}
         run(python, "-m", "pip", "install", "--disable-pip-version-check", runtime, package,
             "pyinstaller==6.22.3")
         run(python, "-m", "pip", "check")
@@ -151,7 +151,7 @@ def build(core, work, output, channel):
             flags += ["--icon", icons / "favicon.ico"]
         run(python, "-m", "PyInstaller", "--noconfirm", "--onedir", "--windowed", "--name", NAME,
             "--distpath", dist, "--workpath", stage / "work", "--specpath", stage,
-            "--paths", core / "config", "--paths", core / "api", "--collect-data", "lodeon_model_runtime", "--collect-data", "lodeon_customizer",
+            "--paths", core / "config", "--paths", core / "api", "--paths", core, "--collect-data", "lodeon_model_runtime", "--collect-data", "lodeon_customizer",
             "--collect-data", "gherkin", "--collect-data", "litellm", "--recursive-copy-metadata", "litellm",
             "--collect-submodules", "tiktoken_ext", "--hidden-import", "rdflib.plugins.stores.memory",
             "--hidden-import", "rdflib.plugins.parsers.notation3", "--hidden-import", "rdflib.plugins.parsers.rdfxml",

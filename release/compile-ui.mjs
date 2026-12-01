@@ -7,7 +7,7 @@ import config from "./postcss.config.js";
 
 const [desktopStyles, output] = process.argv.slice(2);
 const editorStyles = resolve("src/styles.css");
-const sheets = [editorStyles, desktopStyles, ...["workspace.css", "home.css", "files.css", "gui-library.css", "overview.css", "broker.css", "import.css", "graph-connection.css", "ontology.css", "graph-authoring.css", "query-builder.css", "qb-gallery.css", "qb-fields.css", "qb-drawing.css", "qb-preview.css", "prompt-workbench.css", "questions-workbench.css", "scenario-workbench.css"]
+const sheets = [editorStyles, desktopStyles, ...["workspace.css", "home.css", "files.css", "gui-library.css", "overview.css", "broker.css", "import.css", "graph-connection.css", "ontology.css", "graph-authoring.css", "query-builder.css", "qb-gallery.css", "qb-fields.css", "qb-drawing.css", "qb-preview.css", "prompt-workbench.css", "questions-workbench.css", "scenario-workbench.css", "graph-settings.css", "search-workbench.css", "explorer.css"]
   .map(name => join(dirname(desktopStyles), name))];
 const css = (await Promise.all(sheets.map(file => readFile(file, "utf8")))).join("\n");
 process.env.NODE_ENV = "production";
@@ -18,6 +18,9 @@ const compiled = await postcss(plugins).process(css, { from: editorStyles });
 await writeFile(join(output, "desktop.css"), compiled.css);
 await build({ entryPoints: ["src/desktop-theme.ts"], bundle: true, minify: true,
   format: "iife", outfile: join(output, "desktop-theme.js") });
+
+await build({ entryPoints: ["src/nodes/graph-explorer/viewer.ts"], bundle: true, minify: true,
+  format: "iife", globalName: "LodeonExplorer", outfile: join(output, "graph-explorer-viewer.js") });
 
 // Ship the same standalone widget and icon sets as the pinned Core Editor.
 const widget = join(output, "sparnatural");

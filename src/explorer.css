@@ -1,0 +1,13 @@
+.explorer-live .method-row {margin-top:0}
+.explorer-live [data-source][hidden] {display:none}
+.explorer-live [name=query] {font:.86rem/1.5 ui-monospace,monospace}
+.explorer-live [data-explorer-endpoint] {overflow-wrap:anywhere}
+.explorer-live .explorer-status:not(:empty) {margin:.8rem 0 .5rem;font-size:.86rem;font-weight:600}
+.explorer-live .explorer-status[data-error] {color:var(--lodeon-danger)}
+.explorer-swatches {display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;list-style:none;padding:0;margin:.85rem 0;font-size:.85rem}
+.explorer-swatches li,.explorer-color-pair {display:flex;align-items:center;gap:.4rem}
+.explorer-swatches svg {border:1px solid var(--ui-control-edge)}
+.explorer-color-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.7rem}
+.explorer-color-grid .fieldline {margin:.35rem 0 .8rem}
+.explorer-color-pair > input:not([type=color]) {min-width:0;flex:1}
+#explorer-dialog .explorer-color-pair > input[type=color] {flex:none;width:2.25rem;height:2.25rem;padding:.15rem;cursor:pointer}

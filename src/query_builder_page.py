@@ -64,7 +64,7 @@ def screen(handler, root, key, state):
     footer = workspace_footer("Query Builder · " + label, action)
     frame = graph_layout(key, label, body, "query-builder", server=handler.server, footer=footer)
     return send_editor(handler, frame, 200, title="Query Builder", area=None, allow_preview=True,
-                       scripts=("query-drawing.js", "query-fields.js", "query-gallery.js", "query-designer.js",
+                       scripts=("workspace-icons.js", "query-drawing.js", "query-fields.js", "query-gallery.js", "query-designer.js",
                                 "query-results.js", "sparnatural-preview.js", "graph-authoring.js", "query-builder-page.js"))
 
 

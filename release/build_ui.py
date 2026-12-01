@@ -23,7 +23,7 @@ def build_ui(core, root, work, python):
     # npm ci uses Core's lock, with only the packages required to render the desktop UI.
     lock_bytes = (editor / "package-lock.json").read_bytes()
     packages = json.loads(lock_bytes)["packages"]
-    tools = ("sparnatural", "jquery", "@fortawesome/free-solid-svg-icons", "@fortawesome/free-regular-svg-icons",
+    tools = ("sparnatural", "jquery", "d3", "@fortawesome/free-solid-svg-icons", "@fortawesome/free-regular-svg-icons",
              "@tailwindcss/postcss", "@tailwindcss/typography", "esbuild", "lucide", "postcss", "tailwindcss")
     deps = {name: packages["node_modules/" + name]["version"] for name in tools}
     source = json.loads((editor / "package.json").read_bytes())
@@ -38,8 +38,9 @@ def build_ui(core, root, work, python):
         subprocess.run([npm, "ci", "--no-audit", "--no-fund", "--ignore-scripts"], cwd=work, env=env, check=True)
         stamp.write_text(signature, encoding="ascii")
 
-    (work / "src/ui").mkdir(parents=True, exist_ok=True)
-    for path in ("tailwind.config.js", "postcss.config.js", "src/styles.css", "src/ui/theme.ts", "src/ui/icons.ts"):
+    for path in ("tailwind.config.js", "postcss.config.js", "src/styles.css", "src/ui/theme.ts", "src/ui/icons.ts",
+                 "src/nodes/graph-explorer/viewer.ts"):
+        (work / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(editor / path, work / path)
     shutil.copyfile(root / "src/desktop-theme.ts", work / "src/desktop-theme.ts")
     shutil.copyfile(root / "release/compile-ui.mjs", work / "compile-ui.mjs")

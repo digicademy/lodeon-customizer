@@ -143,7 +143,9 @@ def send_editor(handler, content, status, *, title, area, footer="", error="", s
 @cache
 def script_bundle(*filenames):
     """Return shipped view scripts and their matching content-security-policy hash."""
-    script = "\n".join(Path(__file__).with_name(name).read_text(encoding="utf-8") for name in filenames)
+    source = Path(__file__).parent
+    paths = (compiled_ui() / name if name == "graph-explorer-viewer.js" else source / name for name in filenames)
+    script = "\n".join(path.read_text(encoding="utf-8") for path in paths)
     return script, b64encode(sha256(script.encode()).digest()).decode("ascii")
 
 

@@ -31,7 +31,7 @@ def cancel_review(server, token):
         server.grants.cancel_authoring(token)
 
 
-def handle_graph_page(handler, *, title, snapshot, screen, edit, prepare):
+def handle_graph_page(handler, *, title, snapshot, screen, edit, prepare=None):
     server = handler.server
     fields = submission(handler) if handler.command == "POST" else None
     key = unquote(urlsplit(handler.path).path.rsplit("/", 1)[-1])
@@ -41,6 +41,8 @@ def handle_graph_page(handler, *, title, snapshot, screen, edit, prepare):
                 raise FormError("Choose a local package first.")
             root = server.data
             action = fields.get("action") if fields is not None else None
+            if prepare is None and action in {"authoring-models", "choose-model", "prepare", "generate", "cancel"}:
+                raise FormError("This page edits graph settings.")
             if action in {"generate", "cancel"}:
                 token = fields.get("requestId")
                 if set(fields) != {"action", "revision", "requestId"} or not isinstance(token, str) or not token:

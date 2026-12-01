@@ -196,6 +196,10 @@ knowledgeGraph:
             if state["issues"] or not feature or not any((scene["instruction"] or {}).get("id") == "empty-sparql-result"
                                                         for scene in feature["scenarios"]):
                 raise RuntimeError("The extracted app cannot resolve its bundled scenario and instruction")
+            for area in ("search", "explorer"):
+                page = request(port, "GET", f"/graphs/{area}/sample")
+                if f'id="{area}-workbench"' not in page:
+                    raise RuntimeError(f"The extracted app cannot open the graph’s {area} settings")
             if (config.read_bytes(), keyfile.read_bytes(), private.read_bytes()) != original:
                 raise RuntimeError("Desktop restart changed personal data")
             request(port, "GET", "/v1/targets", origin=ORIGIN, grant=pair["grant"], status=403)

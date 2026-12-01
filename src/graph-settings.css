@@ -1,0 +1,16 @@
+.graph-settings .setting-content .fieldline:first-child {margin-top:0}
+.graph-settings .setting-content .fieldline:last-child {margin-bottom:0}
+.graph-settings .setting-content textarea {min-height:4.2rem}
+.graph-settings :is(.setting-actions,.method-row,.setting-choices) {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.graph-settings .setting-actions {margin-top:.85rem}
+.graph-settings .method-row {margin:.75rem 0;font-size:.85rem}
+.graph-settings .setting-choices {gap:0}
+.graph-settings .setting-choices:has(.ui-filter) {gap:.4rem}
+.graph-settings .snug {margin:.6rem 0}
+.graph-settings .setting-line {display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.6rem 0;border-bottom:1px solid var(--lodeon-border)}
+.graph-settings .setting-line:last-child {border-bottom:0}
+.graph-settings .setting-line > div:first-child {display:grid;gap:.15rem;min-width:0;overflow-wrap:anywhere}
+.graph-settings .setting-line .tools {flex:none}
+.graph-settings .setting-line b {font-size:.93rem}
+.graph-settings .setting-line small {color:var(--lodeon-muted);font-size:.83rem}
+.graph-settings [data-settings-error] {color:var(--lodeon-danger);margin-top:.7rem}

@@ -30,6 +30,10 @@ Graph imports include the registered graph and Node settings, profile authoring 
 
 The prompt registry uses `systemPrompt` to select the base instruction. Each of the seven model steps can have an ordered list in `steps`, with a message role and an optional condition per entry. A graph can change the wording of an inherited instruction while keeping its uses. Replacing one step list changes that step. Explicitly selecting a graph system prompt starts a fresh set of additions and scenario bindings. The independent tool-calling probe keeps its own list. `rulePrompts` binds a scenario to the instruction and role used when it fires. The separate follow-up registry uses `chain` for the order of Gherkin feature files.
 
+**Search.** Each graph’s **Search** page edits `knowledgeGraph.profiles.<id>.search.fullText`. The index test runs the bundled Core record or literal query for QLever or Virtuoso against the saved endpoint using its configured GET or POST method. Tests return up to five rows. The current Assistant adapters use the tool call’s limit (25 by default). The package also stores the preferred limit, language and minimum score for consumers of that configuration.
+
+**Graph Explorer.** The desktop app bundles the same traversal code and interactive viewer as the Editor. It reads `nodes.graphExplorer.profiles.<id>` from the open package. Start with IRIs or a SELECT, expand a neighbor and inspect its popup. Saving settings refreshes the current start and leaves other graphs’ settings intact. The UI identifies options with limited runtime effects, including description properties, which the current Explorer stores without fetching description values.
+
 | File | Purpose |
 | --- | --- |
 | `lodeon.package.yml` | Core package manifest with the ID and version. |

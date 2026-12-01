@@ -14,6 +14,8 @@ from .query_builder_page import handle as handle_query_builder
 from .prompt_page import handle as handle_prompts
 from .questions_page import handle as handle_questions
 from .scenarios_page import handle as handle_scenarios
+from .search_page import handle as handle_search
+from .explorer_page import handle as handle_explorer
 from .sparnatural_preview import handle as handle_sparnatural
 from .connection_page import graph_get, graph_post
 from .external_tools_page import tools_get
@@ -188,6 +190,10 @@ class ModelHandler(BaseHTTPRequestHandler):
                 return handle_questions(self)
             if self.path.startswith("/graphs/scenarios/") and desktop_request:
                 return handle_scenarios(self)
+            if self.path.startswith("/graphs/search/") and desktop_request:
+                return handle_search(self)
+            if self.path.startswith("/graphs/explorer/") and desktop_request:
+                return handle_explorer(self)
             if desktop_request and (self.path.startswith("/graphs/sparnatural/")
                                     or self.command == "GET" and self.path == "/assets/query-builder/icons.css"):
                 return handle_sparnatural(self)
