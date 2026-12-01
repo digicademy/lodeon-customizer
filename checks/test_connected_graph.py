@@ -7,21 +7,38 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest import TestCase
+from unittest.mock import patch
+from urllib.error import URLError
 
 import httpx
 from rdflib import Graph
 from resolver.followup_actions import scenario_id
 import yaml
 
+from lodeon_customizer import cli
 from lodeon_customizer.configuration import PRIVATE_SETTINGS, initialize
-from lodeon_customizer.graph_execution import graph_action
+from lodeon_customizer.graph_execution import execute_tool, graph_action
 from lodeon_customizer.graph_offers import SOURCES
+from lodeon_customizer.graph_request import certificate_context
 from lodeon_customizer.http_service import ModelService
 from lodeon_customizer.profiles import LocalModels
 from test_explorer_workspace import QueryService
 
 
 class ConnectedGraphTest(TestCase):
+    def test_desktop_assistant_query_uses_the_graph_certificate_context(self):
+        def run_query():
+            execute_tool("run_sparql", {"query": "ASK {}", "__serverEndpoint": "https://127.0.0.1/sparql",
+                                        "__sparqlMethod": "GET"}, None)
+
+        with TemporaryDirectory() as folder:
+            args = ["customizer", "--no-browser", "--data", folder, "--test-port-file", str(Path(folder) / "port")]
+            with (patch("sys.argv", args), patch("urllib.request._opener", None),
+                  patch.object(ModelService, "serve_forever", side_effect=run_query),
+                  patch("urllib.request.HTTPSHandler.do_open", side_effect=URLError("offline test")) as https):
+                self.assertEqual(cli.main(), 0)
+                self.assertIs(https.call_args.kwargs["context"], certificate_context())
+
     def test_partial_overlays_preserve_transport_and_only_disclose_selected_tool_inputs(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()

@@ -9,10 +9,12 @@ import webbrowser
 from http.client import HTTPConnection
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
+from urllib.request import HTTPSHandler, build_opener, install_opener
 
 from .configuration import ConfigError, data_directory
 from .folders import load_folder
 from .desktop import message_page
+from .graph_request import certificate_context
 from .http_service import ModelService
 
 
@@ -46,6 +48,9 @@ def main() -> int:
                 data = Path(stack.enter_context(TemporaryDirectory()))
                 identity, models = load_folder(data)
             server = stack.enter_context(ModelService(("127.0.0.1", port), models, data=data, identity=identity))
+            # The bundled Assistant tools use urllib's default opener. Give them the
+            # same system and bundled trust roots as the Query Builder in this process.
+            install_opener(build_opener(HTTPSHandler(context=certificate_context())))
             server.folder_preference = None if args.data else preference
             server.folder_warning = warning
             if args.test_port_file and port == 0:

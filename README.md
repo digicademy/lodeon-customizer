@@ -57,6 +57,8 @@ On first launch the app uses the following default folder.
 
 Open a card under **Knowledge Graphs** or choose **Add graph** and enter a name and SPARQL endpoint. **Connection** edits the package definition. **Test connection** runs an ASK with the displayed address and GET/POST method. Saving is a separate action and works offline.
 
+The connection test, Query Builder and Assistant tools use the same trusted certificates for HTTPS endpoints. The desktop app loads Python’s default trust roots and the CA bundle shipped with the app.
+
 **Ontologies** lists the files linked to this graph in package order. Choose a package file or drop a Turtle or RDF/XML file, inspect its classes and properties, and use a term to start a path. Reorder or unlink the files and save. **External Tools** shows the graph’s requested tools and their fixed arguments. Tool authorization belongs to the instance.
 
 When connected, a workbench that allows graph customization shares its authorized graph summaries. Open a shared card to prepare settings in the same package. Supply an endpoint for local tests. Import a published package to edit its ontology, prompts and other source files. Saving updates the graph choices in connected Editor tabs. Each personal choice retains its service and graph identity, even when an installed graph uses the same ID. Select the saved graph in the Editor to run SPARQL, use its Sparnatural paths, expand resources in Graph Explorer or ask the Assistant a question. Save a change and the next operation uses the new revision. For edits made in another application, choose **Reload configuration**. The workbench keeps running throughout.
