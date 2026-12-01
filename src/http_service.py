@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import yaml
 from lodeon_model_runtime.wire import validate_payload
 from .files_page import handle as files_page
+from . import graph_execution
 from .desktop import local_action, model_get, page
 from .query_builder_page import handle as handle_query_builder
 from .prompt_page import handle as handle_prompts
@@ -38,16 +39,18 @@ ROUTES = {
     "targets": "GET",
     "changes": "POST",
     "graphs": "GET",
+    "graph": "POST",
     "broker": "POST",
     "invoke": "POST",
     "cancel": "POST",
     "disconnect": "POST",
 }
-BODY = {"connect", "changes", "instance-models", "graph-authoring/next", "graph-authoring/result", "broker", "invoke", "cancel"}
+BODY = {"connect", "changes", "graph", "instance-models", "graph-authoring/next", "graph-authoring/result", "broker", "invoke", "cancel"}
 STATUS = {
     "denied": 403,
     "invalid_request": 400,
     "conflict": 409,
+    "graph_resource_unavailable": 409,
     "routing_prompt_unavailable": 409,
     "closed": 410,
     "busy": 429,
@@ -130,6 +133,8 @@ class ModelService(ThreadingHTTPServer):
         self.hosts = {f"127.0.0.1:{self.server_port}", f"localhost:{self.server_port}"}
 
     def set_models(self, models, *, new_package=False, graphs_changed=False):
+        if not hasattr(self, "graph_revisions") or new_package:
+            self.graph_revisions = {}
         profiles = set(models.profile_ids) | set(models.brokers)
         if hasattr(self, "grants") and not new_package and self.models.instance == models.instance:
             self.grants.catalog_changed(models=True, graphs=graphs_changed, profiles=profiles)
@@ -311,21 +316,24 @@ class ModelHandler(BaseHTTPRequestHandler):
                 raise ValueError("denied")
             token = auth[7:]
             grant = grants.get(origin, token)
-            if route == "graphs" and grant.instance_graphs is None:
+            if route in {"graphs", "graph"} and grant.instance_graphs is None:
                 raise ValueError("denied")
-            if route not in {"disconnect", "changes", "graphs"} and not grant.models_allowed:
+            if route not in {"disconnect", "changes", "graphs", "graph"} and not grant.models_allowed:
                 raise ValueError("denied")
             body = self._body(route)
             if route == "changes":
                 _closed(body, {"revision"})
                 result = grants.next_change(origin, token, body["revision"])
+            elif route == "graph":
+                result = graph_execution.run(self.server, grants, origin, token, body)
             elif route in {"graphs", "targets", "catalog", "broker", "instance-models"}:
                 with self.server.settings_lock:
                     current = self.server.models
                     grant = grants.get(origin, token)
                     if route == "graphs":
                         try:
-                            result = graph_offers(self.server.data, current, grant.instance_graphs)
+                            result = graph_offers(self.server.data, current, grant.instance_graphs,
+                                                  cache=self.server.graph_revisions)
                         except (OSError, ValueError, AttributeError, yaml.YAMLError):
                             raise ValueError("conflict") from None
                     elif route == "targets":

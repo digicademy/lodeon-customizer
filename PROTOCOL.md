@@ -1,11 +1,11 @@
 # LODEON Customizer connection protocol v1
 
-This contract covers Editor connections, graph and model discovery, and personal model invocation. The desktop
-app bundles the Core runtime and its public payload schemas. Local model routes, the Core exchange and the hosted Settings catalog client
-are implemented. The Editor also runs the v1 invocation exchange for chat,
-probe and suggestions. Each reservation binds its own grant connection,
-catalog revision, graph and selected target. Personal probes run fresh on the
-active connection. The standard Assistant HTTP response completes the operation.
+The Editor reads the catalogs of the connected desktop app. A graph-scoped
+grant can use one saved personal graph or an authorized instance graph with
+local changes. A model-scoped grant can invoke a personal model or broker.
+The Assistant keeps its existing turn, Tool checks and final HTTP response.
+Each reserved exchange binds the selected targets, their revisions and the tab’s
+connection. Personal probes run fresh on the active connection.
 
 The v1 envelopes below describe individual model offers. The
 [approved broker contract](#selected-broker-policy-and-personal-default) describes the additional
@@ -43,7 +43,8 @@ instance. The existing browser evidence and its limits are in the roadmap.
 | POST `/v1/connect` | JSON `{instance: deploymentURL, models: boolean, knowledgeGraphs?: GraphSummary[]}` from the saved instance’s origin. The models flag grants model routes. When graph customization is permitted, the tab supplies its authorized graph summaries. | `200 {connectionId, grant, expiresInSeconds}` |
 | GET `/v1/catalog` | Local bearer grant | `200 {revision, models}` |
 | GET `/v1/targets` | Model-scoped bearer grant | Models, broker summaries and optional default |
-| GET `/v1/graphs` | Graph-scoped bearer grant | `{graphs: [{target, label, description?, instanceProfileId?}], defaultTarget?}`. A graph target contains `{source: "personal", serviceId, profileId}`. |
+| GET `/v1/graphs` | Graph-scoped bearer grant | `{graphs: [{target, revision, label, description?, instanceProfileId?}], defaultTarget?}`. A graph target contains `{source: "personal", serviceId, profileId}`. |
+| POST `/v1/graph` | Graph-scoped grant with `{target, revision, action, input, baseMethod?}` from the saved instance origin. | The selected graph operation's result. |
 | POST `/v1/changes` | Bearer grant and `{revision: string}` | `200 {revision: string}` containing the current opaque change cursor. Only one request may wait per grant. |
 | POST `/v1/instance-models` | Grant and `{models: [{id, label, provider, sampling}]}` from the current authorized instance status | Per-model sampling overrides for those IDs. Sampling accepts only optional temperature and topP. The connected tab can repeat this exchange with its authorized instance roster to refresh saved overrides. An empty result clears its previous overrides. The roster expires with its grant. |
 | POST `/v1/graph-authoring/next` | Local bearer grant and `{}` from the connected Editor. Requires both model and graph permissions. | One reviewed `{callId, modelProfileId, messages}` request, or 204 after an idle poll. |
@@ -74,7 +75,47 @@ The Editor remembers the user's Connect choice for one deployment and account in
 
 At connection, send `{"revision": ""}` to `/changes` before reading the authorized catalogs. Poll again with the returned cursor. The service wakes the request after a successful change or returns the same cursor after at most 15 seconds. Expiry and revocation interrupt the poll. A waiting request holds no package lock and reads no files. The cursor reflects the grant's model and graph scopes. A connection-only grant sees a constant cursor. On a changed cursor, fetch the authorized catalogs again, including saved sampling overrides. A resource-only save can change the cursor while keeping every displayed label identical. Model operations continue to validate the separate `/targets` revision.
 
-Graph offers contain public labels, descriptions and identities. On **Customize for this package**, the desktop records the source deployment for the graph in the excluded `.data/instance-graph-sources.yml`. It only offers that override if the same deployment grants access to the original graph. An imported partial definition needs a matching entry in the grant's graph roster. A complete independently authored graph keeps its own personal identity even when a hosted graph has the same ID. Graph discovery grants no right to execute the graph or retrieve package files.
+Graph offers contain public labels, descriptions and identities. On **Customize for this package**, the desktop records the source deployment for the graph in the excluded `.data/instance-graph-sources.yml`. It only offers that override if the same deployment grants access to the original graph. An imported partial definition needs a matching entry in the grant's graph roster. A complete independently authored graph keeps its own personal identity even when a hosted graph has the same ID. Each offer includes an opaque revision of its effective registered inputs. Selecting a graph binds both target and revision. A stale selection or missing source cannot fall back to another graph with the same ID.
+
+### Using a saved graph
+
+The desktop validates the grant, target, saved revision and any required instance
+graph membership before execution and again before returning the result. A new
+save can invalidate an operation even when only a registered file changed.
+The change cursor wakes tabs to refresh their catalogs. The selected graph's
+revision independently binds each request.
+
+| Action | Selected input and result |
+| --- | --- |
+| `settings` | Editor-facing Explorer settings, endpoint ownership, an explicit inherited-endpoint method override if present, and availability of local builder configuration. |
+| `query` | Run one read-only SPARQL query on the package endpoint. Return its SPARQL result. |
+| `turtle` | Return the selected graph's registered Sparnatural Turtle to render the Visual Query Builder in the Editor. |
+| `expand` | Expand the requested IRIs against the package endpoint using the effective Explorer settings. |
+| `assistant` | Report the graph capabilities necessary to reserve one Assistant operation. May also identify a method override and a narrower set of installed external Tool assignments. |
+| `tool`, `tool-inputs` | Run the selected graph Tool locally or supply the schema and search inputs required by that particular Tool when some configuration is inherited. When schema and ontologies have different owners, only the schema prefix map crosses the boundary for ontology inspection or prefix lookup. |
+| `prompt-step` | Apply package changes to the current step, its conditions and triggering rule. Return the active local instruction text and registered variable names needed by the hosted composer. |
+| `question-list`, `question-reference` | Supply eligible suggested question records. Resolve only the selected question's reference query for the Query worker. |
+| `scenarios`, `scenario-query` | Supply applicable local Gherkin contributions for this phase and model task and any explicit chain or limit changes. Resolve a query template only for a scenario which references it. |
+
+For `prompt-step`, a hosted prompt ID alone cannot authorize local wording.
+The desktop checks the selected graph's effective system prompt, the exact
+step assignment (including role and condition), or the scenario's own model
+action. Core supplies the current turn facts. A wording edit to a
+prompt used only by an installed assignment unknown to the desktop requires
+adding that assignment in the local package before the wording can be shared.
+
+An overlay can inherit the SPARQL method without revealing the hosted endpoint:
+`baseMethod` accepts only `GET` or `POST` on a bound instance graph. If the
+endpoint itself is inherited, the instance executes the read-only request.
+Explorer expansion there respects the installed traversal ceilings. An overlay
+can narrow authorized installed external Tools and cannot replace their fixed
+arguments. An independently authored graph has no installed external assignments.
+
+Assistant coordination and ordinary trace settings remain on the instance.
+Depending on the request, instructions, query text and evidence can therefore
+reach the instance, its configured trace storage and the model selected for the
+turn. Credentials, local filesystem paths, full prompt registries and ontology files
+stay with their owner. The typed operations accept no general file path.
 
 ### Graph authoring with an instance model
 
@@ -94,7 +135,7 @@ Tool arguments and message content follow their existing Core contracts.
 | `target = {source: "personal", serviceId, profileId}` | Local → tab → selected Core operation | Stable public service UUID generated once locally, plus the local profile's public ID. Compare the tuple, never a label. Project and chat `modelId` use Core’s existing `personal:<serviceId>:<profileId>` representation of this tuple. Reconnection verifies it. Sharing a project can disclose these public IDs. Installed target IDs retain their existing meaning. |
 | `offer = {target, label, description?, provider, generation, promptCaching, limits, cost?}` | Local → tab. The selected model's offer or the selected broker's local member offers → Core | Allowlist public configuration intentionally supplied for display or budgeting. Use the existing four provider IDs and canonical nested profile fields/types. Omitted local generation/limit settings project as empty objects. Render strings as text. Native model name, endpoint, paths, env names, credentials, local access lists and raw YAML stay local. |
 | `revision, connectionId` | Local → tab → Core | Opaque catalog snapshot and per-grant connection ID. Bind both to the operation and reject changes before dispatch. A changed catalog or grant requires a new operation. |
-| `kind, knowledgeGraphProfileId, revision, connectionId` plus one of `offer`, `broker`, `instance` and optional `instanceSettings` | Tab → Core | Authorize and reserve the exchange for exactly one `chat`, `probe` or `suggestions` request. Core applies its own policy and budget to all browser-supplied metadata. |
+| `kind, knowledgeGraphProfileId, revision, connectionId` plus the selected model fields and optional `graph` binding | Tab → Core | Authorize and reserve the exchange for exactly one `chat`, `probe`, `suggestions` or graph-only `tools` request. Core applies its own policy and budget to all browser-supplied metadata. |
 | `operationId, operationToken, expiresInSeconds` | Core → tab | Short-lived authority for this operation only. Local receives the correlation ID on calls. Core and tab alone hold the token. |
 | `operationId, callId, connectionId, revision, target, task` | Core → tab → local | Identify one call. Use the existing Core task enum. Local checks the grant, target and revision before dispatch. |
 | `messages, tools, generation, bounds` | Core → tab → local | Exact prepared provider-neutral messages and offered function schemas (`[]` for a tool-free call). Generation allows only `temperature`, `topP`, `reasoningEffort` from the approved profile. Bounds contain positive `maxInputCharacters`, `maxOutputTokens` and `modelRequestTimeoutSeconds`. Both sides enforce their own limits. |
@@ -123,38 +164,34 @@ browser starts the ordinary operation and relays calls concurrently. The new
 base path is `/api/assistant/delegation/v1`. Requests to Core use the existing
 instance authentication. The exchange additionally requires an exact same-origin
 Editor request. A disabled Assistant always takes precedence.
-Status exposes the effective session permissions in `customizer: {allowed, models, knowledgeGraphs}` independently of the installed-model count. The Editor requests the model scope only when `models` is true. A connection-only grant is denied on every local model route. The KG permission enables the authorized roster exchange and graph catalog. Service
+Status exposes the effective session permissions in `customizer: {allowed, models, knowledgeGraphs}` independently of the installed-model count. The Editor requests the model scope only when `models` is true. A connection-only grant is denied on every local model route. The KG permission enables the authorized graph roster, catalog and selected graph operations. Service
 addresses, other users' offers and local pairing state stay out of status.
 
-1. **Reserve.** `POST /operations` accepts exactly one selection (personal offer, personal broker or installed model ID in `instance`) and
-   returns `201 {operationId, operationToken, expiresInSeconds}`. Check the
-   operator's opt-ins `customizer.enabled` and `assistant.customizeModels` (both default false) and
-   the optional `customizer.access.allowedGroups` using the existing central model
-   access policy, plus the ordinary KG and operation permissions. An installed
-   model is unnecessary. Bound the number, size and lifetime of reservations,
-   including anonymous requests. Optional `instanceSettings` maps directly
-   accessible installed member IDs to temperature/topP patches. Direct installed
-   selection requires a nonempty patch for that model. A personal broker may
-   supply patches solely for its installed members. Each provider call rechecks
-   access and merges the patch into a request-local profile. Direct installed
-   selection completes through the ordinary HTTP response without polling loopback.
-2. **Start once.** The existing chat, probe or suggestions POST carries its
-   ordinary payload and the headers `X-Lodeon-Operation-Id` and
-   `X-Lodeon-Operation-Token`. Omit the installed `modelId`. Bind before
-   tracing, reject a conflicting model, kind or graph, and attach the reserved
-   selection and authorized sampling values to that request. Keep the existing operation open for its ordinary
-   final HTTP response. The gateway exposes at most one pending invocation
-   per operation and waits on a condition until reply, cancellation or timeout.
-3. **Deliver once.** `POST /next` with both headers and empty body waits up
-   to 15 seconds or the earlier remaining deadline. `204` means poll again.
-   `200` delivers the invocation and atomically marks it delivered. Only one
-   poll may wait per operation. A delivered invocation is never redelivered.
-   The tab submits it once to the local service.
-4. **Resume once.** `POST /result` with both headers and the terminal envelope
-   returns `204` after atomic acceptance. Match the session, operation,
-   connection and outstanding delivered call. A missing, expired, cancelled,
-   duplicate or mismatched result cannot advance the gateway. Core executes
-   authorized Tools and may publish another call through the same exchange.
+1. **Reserve.** `POST /operations` returns `201 {operationId, operationToken, expiresInSeconds}`.
+   A personal graph adds `graph: {target, revision, assistant, instanceProfileId?}`.
+   Core checks the session, `customizer.enabled`, its allowed groups and the applicable
+   permissions. A personal graph needs `knowledgeGraph.customizeKGs`; an overlay also
+   needs access to its installed graph. With that grant an authorized configured
+   model or broker can run unchanged (`hostedModel`). The graph Tool catalog
+   (`kind: "tools"`) needs no model. Personal model offers, personal brokers and
+   installed sampling overrides additionally require `assistant.customizeModels`.
+   Without a personal graph the ordinary installed graph permission still applies.
+   An installed worker selected via `instance` requires a nonempty temperature/topP
+   patch. A personal broker may patch only its directly authorized installed members.
+2. **Start once.** The ordinary chat, probe, suggestions or tools POST carries
+   `X-Lodeon-Operation-Id` and `X-Lodeon-Operation-Token`. Core binds the
+   authorized selection before tracing and rejects conflicting identifiers.
+   The original request stays open for its normal response.
+3. **Deliver once.** `POST /next` with both headers and an empty body waits up
+   to 15 seconds or the earlier remaining deadline. A 204 means poll again.
+   A 200 delivers one model invocation, graph Tool or graph resource request.
+   Only one poll may wait per operation. The tab verifies the target and
+   revision before forwarding the call to loopback.
+4. **Resume once.** `POST /result` with both headers returns 204 after accepting
+   one result for the outstanding operation, connection and call. A model
+   returns `completion`, a graph Tool returns `toolResult` and a graph resource
+   returns `resourceResult`. An error can complete any of the three. A late or
+   duplicate reply cannot advance the turn.
 5. **Finish.** The ordinary final response ends polling. `POST /cancel` on
    the exchange with both headers and empty body closes it and wakes waiters.
    For a delegated chat the existing turn status and cancel routes also verify
@@ -191,7 +228,10 @@ Core holds up to 32 live operations per process. Each expires after the earlier
 of one hour or the configured model request timeout multiplied by
 `2 + maxToolCallsPerTurn`. Each individual call also observes its effective
 model request timeout. The Core exchange and the local model routes accept up
-to 2 MiB per JSON request body.
+to 2 MiB per JSON request body. Graph Tool and resource results also have
+per-call and cumulative bounds derived from the existing Assistant input
+limit and permitted number of Tool calls. Each uses the existing operation
+deadline. The instance decides which Tools and resources the turn needs.
 
 The local service allows up to 32 concurrent grants lasting up to one day.
 The active configuration has a shared budget of 1,024 calls and 2³¹ output

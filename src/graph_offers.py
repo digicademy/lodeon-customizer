@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 import yaml
 
 from .configuration import ConfigError, instance_origin, package_settings
+from .graph_revision import graph_revision
 from .import_source import local_path, mapping
 
 
@@ -38,11 +39,19 @@ def source_change(root, key, instance):
     return {SOURCES: (raw, content)}
 
 
-def graph_offers(root, models, roster):
-    config = package_settings(local_path(root, "config.yml")).get("knowledgeGraph", {})
+def graph_offers(root, models, roster, *, config=None, cache=None, only=None):
+    if config is None:
+        config = package_settings(local_path(root, "config.yml"))
+    nodes = config.get("nodes", {})
+    assistant = config.get("assistant", {})
+    config = config.get("knowledgeGraph", {})
+    if cache is None:
+        cache = {}
     _, bound = sources(root)
     result = {"graphs": []}
     for key, graph in config.get("profiles", {}).items():
+        if only is not None and key != only:
+            continue
         local = graph.get("sparql", {})
         complete = graph.get("label") and local.get("endpoint") and local.get("method") in ("POST", "GET")
         inherited = {}
@@ -51,7 +60,9 @@ def graph_offers(root, models, roster):
                 continue
             inherited = roster[key]
         target = models.target(key)
-        offer = {"target": target, "label": graph.get("label") or inherited["label"]}
+        instance = deployment(models.instance) if inherited else None
+        stamp = graph_revision(root, key, graph, nodes, assistant, instance, cache)
+        offer = {"target": target, "revision": stamp, "label": graph.get("label") or inherited["label"]}
         if inherited:
             offer["instanceProfileId"] = key
         if description := graph.get("description", inherited.get("description")):

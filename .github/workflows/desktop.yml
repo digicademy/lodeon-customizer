@@ -28,8 +28,7 @@ jobs:
           tar -xzf core.tar.gz --strip-components=1 -C core
           echo "$sha" > core/CORE-REVISION
           tar -czf core-inputs.tar.gz -C core CORE-REVISION LICENSE api/pyproject.toml api/{lodeon_model_runtime,assistant,models,error_handling} \
-            api/knowledge_graph/{__init__,explorer}.py mcp/{__init__.py,contracts/{__init__,errors}.py} \
-            mcp/knowledge_graph/{__init__.py,contracts.py,sparql/{__init__,contracts,validation}.py,fulltext/{__init__,contracts,qlever,virtuoso}.py} \
+            api/knowledge_graph/{__init__,explorer}.py mcp/{__init__.py,contracts/{__init__,errors,tool_results}.py,knowledge_graph} \
             config/config.yml config/competency_questions.py config/resolver config/runtime/{prompts,followups} resources/branding editor/public/assets/{apple-touch-icon.png,favicon.ico} \
             editor/package{,-lock}.json editor/{postcss,tailwind}.config.js editor/src/styles.css editor/src/ui/{theme,icons}.ts editor/src/nodes/graph-explorer/viewer.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

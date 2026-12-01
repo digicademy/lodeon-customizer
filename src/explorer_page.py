@@ -122,6 +122,10 @@ def select(connection, query):
 
 
 def expand_saved(key, settings, connection, iris):
+    return expand_request(key, settings, connection, {"iris": iris})
+
+
+def expand_request(key, settings, connection, payload):
     def execute(call):
         try:
             result = select(connection, call["query"])
@@ -131,7 +135,7 @@ def expand_saved(key, settings, connection, iris):
         return {"status": "success", "statusCode": 200, "body": json.dumps(result).encode()}
 
     try:
-        return expand(key, {"iris": iris}, profile_loader=lambda _: {"graphExplorer": {**settings, "enabled": True}},
+        return expand(key, payload, profile_loader=lambda _: {"graphExplorer": {**settings, "enabled": True}},
                       sparql_executor=execute)
     except LodeonProblemError as error:
         if error.code in {"graph_explorer.iri_invalid", "graph_explorer.iris_invalid", "graph_explorer.iris_required"}:

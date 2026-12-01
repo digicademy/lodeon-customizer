@@ -4,7 +4,7 @@
 
 ## Current work package — deliver the approved Customizer
 
-**The complete interactive mockup was accepted on 29 November 2026. Steps 1–10 and the corrections across those views are accepted. Step 11, remembered Editor connections and live catalog updates, is ready for review. Step 12 covers running a selected personal graph in the Editor.**
+**The complete interactive mockup was accepted on 29 November 2026. Steps 1–11 and the corrections across those views are accepted. Step 12 is ready for review. Step 13 is the final desktop and release acceptance.**
 
 | Area | Position at handover |
 | --- | --- |
@@ -12,8 +12,8 @@
 | Desktop views delivered for review | Shared shell, Home, Files, Models, Brokers, the three imports, Knowledge Graphs, Connection, Ontologies, External Tools, Query Builder, authoring with personal or authorized instance models, Prompts, Questions, Scenarios, Search and Graph Explorer accepted. The GUI library belongs exclusively to the archived mockup. |
 | Package foundation | The first three earlier steps were accepted for opening one package, importing into it and resolving inherited resources. Reuse the manifest, inventory, import, file-writing and conflict checks. |
 | Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. Step 3 connects model and broker cards, both model forms and the seven-task broker editor to the open package. Step 4 adds the graph cards, offline connection settings and per-file ontology editing. Step 5 connects the editable path canvas, reviewed personal-model suggestions, generated package files and live Sparnatural. |
-| Connected Editor | Step 11 covers consent across tabs and sessions, fresh grants and refreshes of authorized model and graph lists. Step 12 supplies execution for a locally configured graph selected in the Editor. |
-| Delivery | The local build and native release workflows exist. Desktop visual approval, real operations and native release evidence for this implementation are still due. |
+| Connected Editor | A remembered connection refreshes the authorized catalogs. The selected personal graph or instance override applies to SPARQL, the visual query builder, Graph Explorer and Assistant operations. Each operation uses the selected source and saved revision. |
+| Delivery | Local builds and connected operations have been verified. Final visual review and acceptance of all five public native archives belong to Step 13. |
 
 ### Binding design reference
 
@@ -179,11 +179,21 @@ Search and Explorer were compared to the accepted mockup in Day and Night at 390
 
 Choose **Settings → Customize Workbench → Connect** once. Other tabs for that deployment and account obtain their own expiring grants. Restarting either app restores the connection when access is permitted. **Disconnect** clears consent across those tabs. Source-qualified graph choices distinguish an installed graph from a personal graph with the same ID. The desktop sidebar shows the build information. The interactive GUI library stays in the design reference.
 
-A successful save or import wakes the affected catalog subscriptions. An edit to a referenced file refreshes connected tabs even when the graph's label and configuration file stay the same. Permissions determine which model and graph summaries a tab receives. Graph selection and local Explorer use can be reviewed now. Running that selection on the connected Editor follows in Step 12.
+A successful save or import wakes the affected catalog subscriptions. An edit to a referenced file refreshes connected tabs even when the graph's label and configuration file stay the same. Permissions determine which model and graph summaries a tab receives.
 
 **Review.** Open two Editor tabs under the same account. Connect one, then rename a model or add a graph in the desktop app. Check both selectors. Quit and restart the app to see **Waiting for Customizer** return to **Connected**. Disconnect in one tab and reload the other.
 
 **Verification.** Two Chromium tabs connected to an isolated Core API and desktop service. Both selectors refreshed after model and graph saves. A change to a registered SPARQL template refreshed both graph catalogs with identical `config.yml` bytes. Restarting the service and reopening the browser restored access. A second account stayed disconnected and a user without permission received no grant. A selected personal graph became unavailable after Disconnect and kept its identity alongside an installed graph with the same ID. The desktop test suite passed all 54 tests, and the extracted macOS arm64 app passed its release smoke check.
+
+### Step 12 — Use the saved graph in the connected Editor
+
+Select a personal graph in the Editor to use its saved endpoint, visual query builder, Explorer settings and Assistant configuration. An override can use an authorized instance endpoint with local labels, paths or instructions. The next operation picks up saved changes. If a revision expires, access is revoked or the desktop disconnects, that operation cannot continue on another source.
+
+The approved transfer model keeps the package on the desktop. Core coordinates the Assistant turn and receives the inputs and results needed for the current operation. Those can include active instruction text, applicable scenarios and query results. Starter and follow-up suggestions can draw on up to three examples. Their reference SPARQL is requested separately when the Query worker handles a selected question. Model requests and instance traces can therefore contain transferred content. The [protocol](PROTOCOL.md#using-a-saved-graph) lists the individual operations.
+
+**Review.** Connect the Editor and select a personal graph. Run a SPARQL query, open a result in Graph Explorer and ask the Assistant a starter question with a reference query. Save a different endpoint or edit the registered visual-builder file. Repeat the operation in the same tab. Select an installed graph with the same ID to check that it still uses its own settings.
+
+**Verification.** Chromium exercised a real Sparnatural query, autocomplete, graph expansion, a saved builder-file change, an endpoint switch, an override of an installed graph and disconnection. A separate browser turn sent a saved starter question to an authorized instance model backed by Ollama. The local endpoint supplied the expected label. Across six model calls, the Assistant validated and ran the query and proposed a story section. The Analyzer recorded three successful Tools and zero Tool/model errors. It flagged four large inputs and the 44-second chat duration. The observed exchange included the chosen reference query once and excluded an unused local prompt. The desktop suite passed 59 tests. The Core API, MCP and Frontend suites passed 691, 102 and 787 tests respectively, and the Core quality gates passed. The macOS arm64 archive passed extraction, first launch and restart. Windows, Intel macOS, Linux and public downloads remain part of Step 13.
 
 ## Earlier package-editor work and evidence
 

@@ -9,6 +9,7 @@ import yaml
 
 from lodeon_customizer.configuration import ConfigError
 from lodeon_customizer.folders import load_folder
+from lodeon_customizer.graph_editorial import read_editorial
 from lodeon_customizer.graph_resources import GraphResources
 from lodeon_customizer.scenario_workspace import save_scenarios, scenario_state
 from lodeon_customizer.model_form import FormError
@@ -29,6 +30,61 @@ class PromptWorkbenchTest(TestCase):
     def save(self, changes):
         state = prompt_state(self.root, "one")
         return save_prompts(self.root, "one", state["revision"], changes, self.identity)
+
+    def test_connected_step_discloses_only_its_active_wording(self):
+        inherited = prompt_state(self.root, "one")["instance"]["systemPrompt"]
+        conditional = {"prompt": "evidence", "role": "user", "when": "requiredToolUse"}
+        self.save({"wording": {inherited: "Selected base", "evidence": "Selected tool instruction",
+                               "another-step": "Only for final synthesis"},
+                   "steps": {"chat": [conditional], "finalSynthesis": [{"prompt": "another-step", "role": "system"}]}})
+        request = {"step": "chat", "facts": {"requiredToolUse": False}, "ruleId": None,
+                   "policy": {"schemaVersion": 1, "systemPrompt": inherited, "steps": {"chat": []}}}
+        projected = read_editorial(self.root, "one", "prompt-step", request)
+        self.assertEqual(projected["policy"]["steps"], {"chat": [conditional]})
+        self.assertEqual(projected["definitions"][inherited]["text"], "Selected base")
+        self.assertNotIn("text", projected["definitions"]["evidence"])
+        self.assertNotIn("another-step", projected["definitions"])
+        request["facts"]["requiredToolUse"] = True
+        self.assertEqual(read_editorial(self.root, "one", "prompt-step", request)["definitions"]["evidence"]["text"],
+                         "Selected tool instruction")
+
+    def test_inherited_requests_only_read_locally_assigned_step_and_scenario_wording(self):
+        state = self.save({"wording": {"force-tool-use": "Required only", "synthesis-final-system": "Final only"}})
+        runtime = self.root / "runtime/prompts"
+        runtime.mkdir(parents=True, exist_ok=True)
+        (runtime / "registry.yml").write_text(yaml.safe_dump({"schemaVersion": 1, "prompts": {
+            "router": {"file": "router.md"}, "unassigned": {"file": "unused.md"}}}))
+        (runtime / "router.md").write_text("Personal broker guidance")
+        (runtime / "unused.md").write_text("Unassigned guidance")
+        self.config = yaml.safe_load((self.root / "config.yml").read_text())
+        self.config["assistant"] = {"modelBrokers": {"mixed": {
+            "label": "Mixed", "router": {"model": "worker", "prompt": "router", "objective": "choose"},
+            "members": {"worker": {"routingHint": "research"}},
+            "tasks": {"plan": {"strategy": "routed", "candidates": ["worker"], "fallbacks": []}}}}}
+        (self.root / "config.yml").write_text(yaml.safe_dump(self.config))
+        resources = GraphResources(self.root, "one")
+        rule, binding = next((name, row) for name, row in resources.rule_prompts.items()
+                             if row["prompt"] == "empty-sparql-result")
+        scenario_file = self.root / resources.items["prompts"][binding["prompt"]].path
+        scenario_file.parent.mkdir(parents=True, exist_ok=True)
+        scenario_file.write_text("After an empty result")
+
+        def definitions(step, assignments, *, base=None, facts=None, scenario=None):
+            policy = {"schemaVersion": 1, "systemPrompt": base or state["instance"]["systemPrompt"],
+                      "steps": {step: assignments}, "rulePrompts": {rule: binding} if scenario else {}}
+            return read_editorial(self.root, "one", "prompt-step",
+                                  {"step": step, "facts": facts or {}, "policy": policy, "ruleId": scenario})["definitions"]
+
+        outside = [{"prompt": key, "role": "system"} for key in
+                   ("router", "unassigned", "synthesis-final-system", "force-tool-use", binding["prompt"])]
+        self.assertEqual(definitions("chat", outside, base="router"), {})
+        conditional = {"prompt": "force-tool-use", "role": "system", "when": "requiredToolUse"}
+        self.assertNotIn("text", definitions("chat", [conditional])["force-tool-use"])
+        self.assertEqual(definitions("chat", [conditional], facts={"requiredToolUse": True})
+                         ["force-tool-use"]["text"], "Required only")
+        self.assertNotIn(binding["prompt"], definitions("starterSuggestions", [], scenario=rule))
+        self.assertEqual(definitions("synthesisContinuation", [], scenario=rule)[binding["prompt"]]["text"],
+                         "After an empty result")
 
     def test_edit_assign_clear_and_inherit_with_separate_probe(self):
         before = prompt_state(self.root, "one")

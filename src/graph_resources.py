@@ -75,8 +75,9 @@ def detached_scenarios(resources):
 
 
 class GraphResources:
-    def __init__(self, root, key, *, pending=None, registration=None):
+    def __init__(self, root, key, *, pending=None, registration=None, instance_rule_references=False):
         self.pending = pending or {}
+        self.instance_rule_references = instance_rule_references
         self.root = root
         self.key = key
         core_config, _ = resource_paths()
@@ -191,7 +192,12 @@ class GraphResources:
                     else:
                         self.instance_prompts = active
                 else:
-                    validate_followup_registry(active, inherited_rule_ids=frozenset(records) if overlay else frozenset())
+                    inherited = frozenset(records) if overlay else frozenset()
+                    if self.instance_rule_references and isinstance(active.get("chain"), list):
+                        # The instance resolves its own file IDs. Only local definitions
+                        # get read here, and unresolved IDs never acquire local contents.
+                        inherited |= frozenset(key for key in active["chain"] if isinstance(key, str))
+                    validate_followup_registry(active, inherited_rule_ids=inherited)
                     self.chain = active["chain"]
                 for key, entry in active.get(kind, {}).items():
                     source = PACKAGE if (kind, key, "file") in merged.provenance else CORE
