@@ -4,7 +4,7 @@
 
 ## Current work package — deliver the approved Customizer
 
-**The complete interactive mockup was accepted on 29 November 2026. Steps 1–11 and the corrections across those views are accepted. Step 12 is ready for review. Step 13 is the final desktop and release acceptance.**
+**The complete interactive mockup was accepted on 29 November 2026. Steps 1–12 are accepted. Step 13 is in local acceptance. Publication and verification of the five public downloads follow the local review.**
 
 | Area | Position at handover |
 | --- | --- |
@@ -194,6 +194,28 @@ The approved transfer model keeps the package on the desktop. Core coordinates t
 **Review.** Connect the Editor and select a personal graph. Run a SPARQL query, open a result in Graph Explorer and ask the Assistant a starter question with a reference query. Save a different endpoint or edit the registered visual-builder file. Repeat the operation in the same tab. Select an installed graph with the same ID to check that it still uses its own settings.
 
 **Verification.** Chromium exercised a real Sparnatural query, autocomplete, graph expansion, a saved builder-file change, an endpoint switch, an override of an installed graph and disconnection. A separate browser turn sent a saved starter question to an authorized instance model backed by Ollama. The local endpoint supplied the expected label. Across six model calls, the Assistant validated and ran the query and proposed a story section. The Analyzer recorded three successful Tools and zero Tool/model errors. It flagged four large inputs and the 44-second chat duration. The observed exchange included the chosen reference query once and excluded an unused local prompt. The desktop suite passed 59 tests. The Core API, MCP and Frontend suites passed 691, 102 and 787 tests respectively, and the Core quality gates passed. The macOS arm64 archive passed extraction, first launch and restart. Windows, Intel macOS, Linux and public downloads remain part of Step 13.
+
+### Step 13 — Local acceptance and release
+
+The local candidate was built from Customizer `cd9365b76aa371f94ac6aeed221341db606a3f33` and Core `58df0adc71a9600bcd6b11b3970ff1b871d6ca51` on macOS arm64. Both worktrees were clean at build time. The 59 desktop checks passed. The app used for the walkthroughs was extracted from the verified development ZIP (SHA-256 `d2f16aa9daaf1129e9cfc60126acdedac25098f3aef6c41af23a5c6f4f349ac5`).
+
+- Starting from an empty package, the browser walkthrough added an independently named graph and ontology, drew and saved a path, generated both graph artifacts and ran the resulting query in Sparnatural. The matching record appeared 2.10 seconds after the scripted start on Home. This measures application responsiveness for a rehearsed sequence. A first-time user's completion time remains unmeasured.
+- After adding a model and restarting the app, the selected package reopened and the query returned the same record. All ten package files, including a synthetic credential file and independent notes, matched their saved bytes. The Core resolver assembled and validated the package.
+- The extracted app imported a graph from a folder and a routed broker with its worker from a ZIP. Cancelling a model import preserved the destination. After moving the sources, the imported broker retained its routing instructions. The source files, destination credentials, manifest and default model survived the import checks.
+- Browser walkthroughs exercised prompt roles, order and conditions, selective AI suggestions, question filters and reference queries, the handoff between Questions and Query Builder, scenario checks, keyboard reordering and reopening an inline rule instruction from Files. The authoring checks used a local provider fixture for repeatable suggestions.
+- A live local QLever returned five record matches and five text matches for “Berlin”. The Explorer opened six nodes and five edges, expanded a neighbour and reloaded the starting resource when the changed direction was saved. The saved search limit and direction were verified in the package YAML. The sibling graph retained its settings.
+- A connected Editor ran a SPARQL node against the saved endpoint. After changing its name and endpoint in the desktop app, the same selected graph supplied the next starter-question answer through Ollama. The trace recorded one reference-query request, five model calls, two successful tools and zero model or tool errors. Four input-size warnings and one duration warning remained visible.
+
+**Visual findings before release.**
+
+The extracted app and the approved reference were compared in 38 views and dialog states at 1440 × 900 and 390 × 844 in Day and Night. All 152 comparisons completed without JavaScript errors or horizontal page overflow. The edit-path view was repeated in fresh browser contexts. Dragging a router, keyboard worker assignment and returning focus after closing help passed.
+
+- **Query Builder → Package files.** At 1440 × 900 the app showed the same YAML in a 960 × 576 dialog. The approved view was 1024 × 767. Restore the reference reading area and preserve long lines with scrolling.
+- **Scenarios → Edit feature.** The app adds an inner panel, coral border and extra inset around the form. Use the approved dialog surface and retain access to the evaluation settings and Gherkin source.
+
+**Release decision.** The functional checks passed. Hold the merge and publication until the two dialogs match the approved design. Recheck both in the corrected desktop build in Day and Night at both viewport sizes.
+
+The local download and help links point to the documented destinations. The download page lists the five expected platform filenames and both control files. Public availability, checksums and matching build revisions will be checked against the published `latest` archives after the human merges Core into `main` and pushes Customizer `main`.
 
 ## Earlier package-editor work and evidence
 

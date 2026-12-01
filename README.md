@@ -4,7 +4,7 @@ Edit a LODEON package on your computer. A package can hold models, brokers, know
 
 **[Download the app](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-customizer/)** · **[Customizer User Guide](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/)**
 
-This README covers the package format, local development, verification and publication. The User Guide walks through connecting a workbench, adding a personal model, editing an instance model and resetting its settings.
+This README covers the package format, local development, verification and publication. The User Guide walks through connecting a workbench, configuring models and brokers, and using a saved graph in the Editor and Assistant.
 
 ## Choose, reload or install a local package
 
@@ -138,7 +138,7 @@ The build compiles the desktop interface with the selected Core checkout’s Tai
 
 Each local development build puts the tested app beside its archive and replaces the same-named copy in that output folder. Your personal settings live in the selected settings folder. Both Intel and Apple Silicon use the same command.
 
-With native Python 3.12 you can also run the build script with `python3.12` or, on Windows, `py -3.12`. On Windows and Linux, open the executable inside the output folder’s `LODEON-Customizer` directory. To test with the Assistant, enable both `customizer.enabled` and `assistant.customizeModels` on your instance, save its address in the app, then choose **Settings → Customize Workbench → Connect** in that LODEON tab.
+With native Python 3.12 you can also run the build script with `python3.12` or, on Windows, `py -3.12`. On Windows and Linux, open the executable inside the output folder’s `LODEON-Customizer` directory. To test the connection, enable `customizer.enabled` on the instance. Enable `knowledgeGraph.customizeKGs` for personal graphs or `assistant.customizeModels` for personal models and brokers. The Assistant must be enabled to use its features. Save the workbench address in the app, then choose **Settings → Customize Workbench → Connect** in that LODEON tab.
 
 ## Publish latest
 
