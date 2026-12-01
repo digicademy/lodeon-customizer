@@ -53,8 +53,8 @@
   const designer = createPathDesigner(byId("qb-designer"), {
     profile:state.profile, ontology:state.ontology, icons:state.icons, readonly:state.readonly,
     onChange:dirty, report, onSelectModel:author.choose,
-    onQuestion: wording => window.open("/graphs/design/" + encodeURIComponent(state.key) + "#question//" +
-      new URLSearchParams({wording}), "_blank", "noopener"),
+    onQuestion: wording => window.open("/graphs/questions/" + encodeURIComponent(state.key) + "?" +
+      new URLSearchParams({example:wording}), "_blank", "noopener"),
     onSuggest: (kind, entry) => infer("setting", {kind, entry}),
     onSuggestionUsed: entry => removeAddedSuggestions([entry])
   });
@@ -146,6 +146,8 @@
     finally { btn.disabled = false; }
   });
   drawSelection();
+  const question = new URLSearchParams(location.search).get("question");
+  if (question) byId("qb-ask").value = question;
   if (state.readonly) {
     for (const field of ask.elements) field.disabled = true;
     page.querySelector("[data-author-choose]").disabled = true;

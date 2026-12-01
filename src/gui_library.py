@@ -43,7 +43,6 @@ def library_page(handler):
     def graph_link(title, route):
         return f'<a class="ld-button" href="{route}">{title}</a>' if first_graph else title
 
-    graph_editor = f"/graphs/design/{first_graph}"
     resources = f"/graphs/resources/{first_graph}"
     examples = template("gui-library.html").substitute(
         day_swatches=swatches(DAY), night_swatches=swatches(NIGHT),
@@ -55,7 +54,7 @@ def library_page(handler):
         graphs_tile="" if problem else package_tile("graphs", len(graphs), description="Configure graph connections and Assistant guidance."),
         query_builder=graph_link("Query Builder", f"/graphs/query-builder/{first_graph}"),
         prompts=graph_link("Prompts", f"/graphs/prompts/{first_graph}"),
-        questions=graph_link("Questions", graph_editor + "#questions"),
+        questions=graph_link("Questions", f"/graphs/questions/{first_graph}"),
         scenarios=graph_link("Scenarios", resources + "?kind=rules"),
     )
     dialog = workspace_dialog(

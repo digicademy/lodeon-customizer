@@ -15,7 +15,7 @@ from lodeon_customizer.model_form import FormError
 from lodeon_customizer.model_review import evaluate_drafts
 from lodeon_customizer.profile_discovery import ontology_terms
 from lodeon_customizer.profile_workspace import DivergentOutputs, preview_outputs, save, saved_files, snapshot
-from lodeon_customizer.question_portfolio import portfolio, save_question
+from lodeon_customizer.question_portfolio import portfolio, save_question, save_questions
 
 
 class ProfileDesignerTest(TestCase):
@@ -151,3 +151,41 @@ class ProfileDesignerTest(TestCase):
             self.assertEqual(suggestions["classes"][0]["iri"], "urn:Book")
             self.assertEqual(suggestions["properties"][0]["kind"], "literal")
             self.assertFalse((root / "profiles").exists())
+
+    def test_selected_questions_are_saved_together_and_keep_reference_notes(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            identity = initialize(root)
+            config = root / "config.yml"
+            key = save_graph(config, dict(label="Records", endpoint="https://example.org/sparql",
+                             method="GET", description="", default="on",
+                             revision=config_revision(config, config.read_bytes())), creating=True)
+            def addition(ident):
+                entry = dict(title=ident, wording=f"Which records show {ident}?", guidance="", reference="ASK {}",
+                             metadata=dict(id=ident, category="general", enabled=True,
+                                           suggestion=dict(enabled=False, initial=False), benchmark=dict(enabled=False)))
+                return {"original": "", "entry": entry}
+
+            first, second = addition("names"), addition("dates")
+            book = portfolio(root, key)
+            original_config = config.read_bytes()
+            second["entry"]["metadata"]["benchmark"]["enabled"] = True
+            with self.assertRaises(FormError):
+                save_questions(root, key, book["revision"], [first, second], identity)
+            self.assertFalse((root / book["target"]).exists())
+            self.assertEqual(config.read_bytes(), original_config)
+
+            second["entry"]["metadata"]["benchmark"].update(type="evidence", expectedToolsAny=["run_sparql"],
+                                                            maxWarnings=2, requireExactIdentifier=True)
+            result = save_questions(root, key, book["revision"], [first, second], identity)
+            self.assertEqual(result["questions"], [first["entry"], second["entry"]])
+            source = root / result["path"]
+            original = source.read_text().replace("```sparql", "Maintainer note.\n\n```sparql", 1)
+            source.write_text(original)
+            book = portfolio(root, key)
+            revised = {**first["entry"], "reference": "SELECT * WHERE { ?s ?p ?o }"}
+            result = save_questions(root, key, book["revision"],
+                                    [{"original": "names", "entry": revised}, addition("places")], identity)
+            self.assertEqual(result["questions"], [revised, second["entry"], addition("places")["entry"]])
+            self.assertIn("Maintainer note.\n\n```sparql\nSELECT * WHERE { ?s ?p ?o }\n```", source.read_text())
+            self.assertIn(original[original.index("## dates"):], source.read_text())

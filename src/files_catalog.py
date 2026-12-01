@@ -86,7 +86,6 @@ def catalog(root):
     for key, graph in config.get("knowledgeGraph", {}).get("profiles", {}).items():
         owner = graph.get("label", key)
         graph_id = quote(key, safe="")
-        design = f"/graphs/design/{graph_id}"
         resources = f"/graphs/resources/{graph_id}?"
         prompts = f"/graphs/prompts/{graph_id}"
         context = graph.get("contextFiles", {})
@@ -97,7 +96,7 @@ def catalog(root):
             register(path, kind, owner, f"/graphs/query-builder/{graph_id}", "Open Query Builder")
         for path in context.get("ontologies", []):
             register(path, "Ontology", owner, f"/graphs/ontologies/{graph_id}", "Open Ontologies")
-        register(graph.get("competencyQuestionsFile"), "Competency questions", owner, design + "#questions", "Open Questions")
+        register(graph.get("competencyQuestionsFile"), "Competency questions", owner, f"/graphs/questions/{graph_id}", "Open Questions")
         prompt_registry = graph.get("promptRegistryFile", runtime)
         rules_registry = graph.get("followupRegistryFile", assistant.get("followupRegistryFile", defaults["followupRegistryFile"]))
         register(prompt_registry, "Prompt registry", owner, prompts, "Open Prompts")

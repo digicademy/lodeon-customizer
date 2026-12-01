@@ -61,7 +61,7 @@ def screen(handler, root, key, state):
     frame = graph_layout(key, label, body, "query-builder", server=handler.server, footer=footer)
     return send_editor(handler, frame, 200, title="Query Builder", area=None, allow_preview=True,
                        scripts=("query-drawing.js", "query-fields.js", "query-gallery.js", "query-designer.js",
-                                "sparnatural-preview.js", "graph-authoring.js", "query-builder-page.js"))
+                                "query-results.js", "sparnatural-preview.js", "graph-authoring.js", "query-builder-page.js"))
 
 
 def prepare(root, state, fields):

@@ -1,11 +1,12 @@
-"""Edit a single competency question in the package's Core Markdown format."""
+"""Edit the graph's competency portfolio in the bundled Core Markdown format."""
 
 from copy import deepcopy
 from hashlib import sha256
 from io import StringIO
 
 from competency_questions import (
-    COMPETENCY_BLOCK_HEADING_RE, COMPETENCY_SECTION_HEADING_RE, COMPETENCY_YAML_FENCE_RE,
+    COMPETENCY_BLOCK_HEADING_RE, COMPETENCY_SECTION_HEADING_RE, COMPETENCY_SPARQL_FENCE_RE,
+    COMPETENCY_YAML_FENCE_RE,
     CompetencyQuestionError, normalize_competency_block_name, parse_competency_questions,
 )
 from ruamel.yaml import YAML
@@ -57,7 +58,7 @@ def portfolio(root, key):
     raw = old.decode("utf-8-sig") if old is not None else ""
     entries = parse(raw.replace("\r\n", "\n")) if old is not None else []
     stamp = sha256((config_stamp + name).encode() + (b"1" + old if old is not None else b"0")).hexdigest()
-    return dict(path=name, target=target, revision=stamp, configRevision=config_stamp,
+    return dict(graph=graph, path=name, target=target, revision=stamp, configRevision=config_stamp,
                 registered=registered, raw=raw, old=old, questions=[fields(q) for q in entries])
 
 
@@ -67,10 +68,21 @@ def public(book):
 
 def update_block(section, heading, text):
     headings = list(COMPETENCY_BLOCK_HEADING_RE.finditer(section))
-    for i, match in enumerate(headings):
+    # The Core uses the last occurrence if the Markdown repeats a heading.
+    for i in reversed(range(len(headings))):
+        match = headings[i]
         if normalize_competency_block_name(match[1]) == heading.lower():
             end = headings[i + 1].start() if i + 1 < len(headings) else len(section)
+            if heading == "Reference SPARQL":
+                # The Core reads the fenced query. Keep notes on either side of it.
+                fenced = COMPETENCY_SPARQL_FENCE_RE.search(section, match.end(), end)
+                if fenced:
+                    return section[:fenced.start(1)] + text + section[fenced.end(1):]
+                if text:
+                    text = f"```sparql\n{text}\n```"
             return section[:match.end()] + "\n\n" + text + "\n\n" + section[end:]
+    if heading == "Reference SPARQL" and text:
+        text = f"```sparql\n{text}\n```"
     return section.rstrip() + f"\n\n### {heading}\n\n{text}\n\n" if text else section
 
 
@@ -95,41 +107,57 @@ def section_text(section, previous, entry):
         section = f"## {entry['title']}" + section[section.index("\n"):]
     for field, heading in (("wording", "User question"), ("guidance", "Assistant guidance"), ("reference", "Reference SPARQL")):
         if not previous or previous[field] != entry[field]:
-            text = entry[field]
-            if field == "reference" and text:
-                text = f"```sparql\n{text}\n```"
-            section = update_block(section, heading, text)
+            section = update_block(section, heading, entry[field])
     return section
 
 
 def save_question(root, key, revision, original, entry, identity):
+    return save_questions(root, key, revision, [{"original": original, "entry": entry}], identity)
+
+
+def save_questions(root, key, revision, changes, identity):
     book = portfolio(root, key)
     if revision != book["revision"]:
         raise ConfigError("config_changed")
-    entries = book["questions"]
-    ids = [q["metadata"]["id"] for q in entries]
-    ident = entry["metadata"]["id"]
-    if (original and (original not in ids or ident != original)) or (not original and ident in ids):
-        raise FormError("Choose a unique ID for the new question. Existing question IDs stay fixed.")
+    if not isinstance(changes, list) or not changes:
+        raise FormError("Choose a question to save.")
+    entries = {q["metadata"]["id"]: q for q in book["questions"]}
+    expected = dict(entries)
+    edited = {}
+    for change in changes:
+        if not isinstance(change, dict) or set(change) != {"original", "entry"}:
+            raise FormError("Choose the question to edit or add a new one.")
+        original, entry = change["original"], change["entry"]
+        if (not isinstance(original, str) or not isinstance(entry, dict)
+                or set(entry) != {"metadata", "title", "wording", "guidance", "reference"}
+                or not isinstance(entry["metadata"], dict)
+                or not all(isinstance(entry[name], str) for name in ("title", "wording", "guidance", "reference"))):
+            raise FormError("Check the question wording and settings.")
+        ident = entry["metadata"].get("id")
+        if (not isinstance(ident, str) or not ident or ident in edited
+                or (original and (original not in entries or ident != original))
+                or (not original and ident in entries)):
+            raise FormError("Choose a unique ID for the new question. Existing question IDs stay fixed.")
+        expected[ident] = entry
+        edited[ident] = entry
+
     raw = book["raw"]
     markers = list(COMPETENCY_SECTION_HEADING_RE.finditer(raw))
     newline = "\r\n" if "\r\n" in raw else "\n"
-    if original:
-        i = ids.index(original)
+    chunks = [raw[:markers[0].start()] if markers else "# Competency questions" + newline]
+    for i, (ident, previous) in enumerate(entries.items()):
         start = markers[i].start()
         end = markers[i + 1].start() if i + 1 < len(markers) else len(raw)
-        section = section_text(raw[start:end].replace("\r\n", "\n"), entries[i], entry)
-        output = raw[:start] + section.replace("\n", newline) + raw[end:]
-    else:
-        section = section_text("", None, entry)
-        output = (raw or "# Competency questions" + newline) + newline * 2 + section.replace("\n", newline)
+        section = raw[start:end]
+        if ident in edited and previous != edited[ident]:
+            section = section_text(section.replace("\r\n", "\n"), previous, edited[ident]).replace("\n", newline)
+        chunks.append(section)
+    for ident, entry in edited.items():
+        if ident not in entries:
+            chunks.append(newline * 2 + section_text("", None, entry).replace("\n", newline))
+    output = "".join(chunks)
     checked = [fields(q) for q in parse(output.replace("\r\n", "\n"))]
-    expected = list(entries)
-    if original:
-        expected[i] = entry
-    else:
-        expected.append(entry)
-    if checked != expected:
+    if checked != list(expected.values()):
         raise FormError("The wording or metadata cannot round-trip in the Core question format. Check headings, quotes and line breaks.")
     data = output.encode("utf-8-sig" if (book["old"] or b"").startswith(b"\xef\xbb\xbf") else "utf-8")
     target = book["target"]
@@ -142,5 +170,8 @@ def save_question(root, key, revision, original, entry, identity):
     else:
         def register(doc):
             doc["knowledgeGraph"]["profiles"][key]["competencyQuestionsFile"] = target
-        save_files(root / "config.yml", book["configRevision"], {target: (None, data)}, register, identity)
+        files = {target: (None, data)}
+        if book["registered"]:
+            files[book["path"]] = (book["old"], book["old"])
+        save_files(root / "config.yml", book["configRevision"], files, register, identity)
     return public(portfolio(root, key))

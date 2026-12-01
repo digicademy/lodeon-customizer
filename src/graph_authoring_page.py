@@ -73,11 +73,16 @@ def handle_graph_page(handler, *, title, snapshot, screen, edit, prepare):
                     raise FormError("This model is unavailable. Open Authoring model to choose an available model.")
                 task = prepare(root, state, fields)
                 return handler._reply(200, prepare_review(server.authoring_requests, scope, model, task))
-            if action != "generate":
-                return handler._reply(200, edit(server, root, key, state, fields))
-            model = active_model(server, root, key)
-            request = claim_review(server.authoring_requests, scope, token, model)
-            grants = server.grants
+            if action == "generate":
+                model = active_model(server, root, key)
+                request = claim_review(server.authoring_requests, scope, token, model)
+                grants = server.grants
+            else:
+                result = edit(server, root, key, state, fields)
+
+        if action != "generate":
+            # A reference query uses the checked graph connection without holding the package lock during HTTP.
+            return handler._reply(200, result() if callable(result) else result)
 
         def check_current():
             with server.settings_lock:

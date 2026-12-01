@@ -36,38 +36,6 @@ function mountSparnaturalPreview() {
     delete status.dataset.error;
     results.replaceChildren();
   }
-  function showResults(result) {
-    if (typeof result.boolean === "boolean") {
-      const output = document.createElement("output");
-      output.textContent = result.boolean ? "True" : "False";
-      results.replaceChildren(output);
-      return "ASK result";
-    }
-    const columns = result.head.vars;
-    const rows = result.results.bindings;
-    if (!rows.length) return "0 results";
-    const table = document.createElement("table");
-    table.setAttribute("aria-label", "Query results");
-    const head = table.createTHead().insertRow();
-    for (const name of columns) {
-      const th = document.createElement("th");
-      th.scope = "col";
-      th.textContent = name;
-      head.append(th);
-    }
-    const body = table.createTBody();
-    for (const binding of rows) {
-      const row = body.insertRow();
-      for (const name of columns) {
-        const cell = row.insertCell(), term = binding[name];
-        cell.textContent = term == null ? "—" : (term.type === "bnode" ? "_:" : "") + term.value;
-        if (term?.["xml:lang"]) cell.lang = term["xml:lang"];
-        if (term?.datatype || term?.["xml:lang"]) cell.title = term.datatype || "@" + term["xml:lang"];
-      }
-    }
-    results.replaceChildren(table);
-    return rows.length + (rows.length === 1 ? " result" : " results");
-  }
   window.addEventListener("message", async event => {
     if (!frame.isConnected || event.source !== frame.contentWindow || event.origin !== "null" || event.data?.owner !== "sparnatural") return;
     const {type, value} = event.data;
@@ -108,7 +76,7 @@ function mountSparnaturalPreview() {
     status.textContent = "Running query…";
     try {
       const result = await execute(source.textContent, request.signal);
-      if (active === request) status.textContent = showResults(result);
+      if (active === request) status.textContent = renderQueryResults(results, result);
     } catch (error) {
       if (active === request) { status.textContent = error.message; status.dataset.error = "true"; }
     } finally {

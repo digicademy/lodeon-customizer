@@ -1,4 +1,4 @@
-"""Read SPARQL JSON with the same transport for testing, discovery and previews."""
+"""Read SPARQL results from a graph's configured endpoint."""
 
 import json
 import socket
@@ -38,7 +38,7 @@ def endpoint_url(sparql):
     return endpoint
 
 
-def read_result(sparql, query, *, timeout=12):
+def read_result(sparql, query, *, timeout=12, turtle=False):
     endpoint = endpoint_url(sparql)
     method = sparql["method"]
     body = urlencode({"query": query}).encode()
@@ -48,12 +48,21 @@ def read_result(sparql, query, *, timeout=12):
         body = None
     elif method != "POST":
         raise FormError("Choose GET or POST for this connection.")
-    request = Request(endpoint, data=body, headers={"Accept": "application/sparql-results+json"})
+    request = Request(endpoint, data=body, headers={"Accept": "text/turtle" if turtle else "application/sparql-results+json"})
     try:
         with urlopen(request, timeout=timeout, context=certificate_context()) as response:
             data = response.read(1_048_577)
+            media_type = response.headers.get_content_type()
         if len(data) > 1_048_576:
             raise FormError("The endpoint returned more data than this preview can display.")
+        if turtle:
+            if media_type not in {"text/turtle", "application/x-turtle"}:
+                raise FormError("The endpoint did not return RDF in Turtle format.")
+            try:
+                rdf = data.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                raise FormError("The endpoint returned Turtle that could not be read as UTF-8.") from None
+            return {"rdf": rdf, "mediaType": media_type}
         payload = json.loads(data)
         if isinstance(payload.get("boolean"), bool):
             return {"boolean": payload["boolean"]}

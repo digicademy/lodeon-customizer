@@ -4,12 +4,12 @@
 
 ## Current work package — deliver the approved Customizer
 
-**The complete interactive mockup was accepted on 29 November 2026. Steps 1–6 are accepted, including batch selection of suggested paths. Step 7, Prompts, is ready for review. Step 8 covers Questions.**
+**The complete interactive mockup was accepted on 29 November 2026. Steps 1–7 are accepted. Step 8, Questions, is ready for review. Step 9 covers Scenarios.**
 
 | Area | Position at handover |
 | --- | --- |
 | Interaction and visual design | Final English reference for every view, its controls and its behavior. |
-| Desktop views delivered for review | Shared shell, Home, Files, GUI library, Models, Brokers, the three imports, Knowledge Graphs, Connection, Ontologies, External Tools, Query Builder and authoring with personal or authorized instance models accepted. Prompts is ready for review. |
+| Desktop views delivered for review | Shared shell, Home, Files, GUI library, Models, Brokers, the three imports, Knowledge Graphs, Connection, Ontologies, External Tools, Query Builder, authoring with personal or authorized instance models and Prompts accepted. Questions is ready for review. |
 | Package foundation | The first three earlier steps were accepted for opening one package, importing into it and resolving inherited resources. Reuse the manifest, inventory, import, file-writing and conflict checks. |
 | Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. Step 3 connects model and broker cards, both model forms and the seven-task broker editor to the open package. Step 4 adds the graph cards, offline connection settings and per-file ontology editing. Step 5 connects the editable path canvas, reviewed personal-model suggestions, generated package files and live Sparnatural. |
 | Connected Editor | Explicit Connect can also share this user’s graph summaries for local editing. Remembering that link across sessions, refreshing all relevant catalogs after saves and actually using a locally configured graph in the Editor remain open. |
@@ -134,6 +134,14 @@ Open **Knowledge Graphs → a graph → Prompts**. Edit the base wording or add 
 The bundled Core assembler and prompt renderer verified the package registration, conditional inclusion, message roles, file provenance and the independent tool test. All 36 desktop tests passed. Chromium exercised the RISM view in Day and Night and at 390 px. A reviewer created and reordered an instruction, changed its role and condition, then selected two of three additions from a controlled reply. Saving kept the third available on screen. Reopening restored the chosen text, position, role and condition from the package.
 
 A separate real local Ollama call with `ministral-3:14b` returned editable suggestions. One suggestion misinterpreted a permitted variable. The registry check can verify where a variable is available, while the author judges whether its use makes sense. The extracted macOS arm64 app passed launch, setup, restart and provider invocation. The next implementation step is **8 — Questions**.
+
+### Step 8 — Questions
+
+Open **Knowledge Graphs → a graph → Questions**. Combine **Starter question** and **Benchmark case** to find questions with both uses. Open a card, edit its wording and use **Run reference query** on the current text. Save and reopen the card to check its wording, answer expectations and uses. In **Suggest questions**, choose several proposals and save them together. In the question editor, **Suggest an expectation** lets the author edit and apply several criteria before saving. In both places, unselected proposals stay available.
+
+The editor uses the bundled Core Markdown parser and preserves existing portfolio metadata, comments and additional sections. The Query Builder opens a draft question from a path, and opening a question in the Query Builder carries its wording into path design. The two authoring actions have separately registered instructions. A real Ollama run with `ministral-3:14b` proposed four questions and six criteria. One criterion assumed every book had a recorded author, illustrating a decision for the author at review.
+
+Chromium verified both two-of-three selections, reopening, the combined filters, and both links between questions and paths. List and detail were checked against the mockup in Day and Night and at 390 px. A local SPARQL endpoint executed SELECT, ASK, CONSTRUCT and DESCRIBE with both GET and POST. A portfolio save preserved the other graph files. Core checks covered selecting a starter, selecting a reworded follow-up and typing the same wording manually. Only a selected, identified question supplied its reference to the query worker. All 38 desktop tests passed. The extracted macOS arm64 app passed first launch, local setup, restart and provider invocation. The next step is **9 — Scenarios**.
 
 ## Earlier package-editor work and evidence
 

@@ -23,6 +23,7 @@ from lodeon_customizer.profile_authoring import prepare_question_authoring
 from lodeon_customizer.profile_workspace import snapshot
 from lodeon_customizer.query_builder_assistance import prepare_query_authoring
 from lodeon_customizer.query_builder_page import handle as handle_authoring
+from lodeon_customizer.questions_assistance import prepare_questions_assistance
 
 SERVICE = UUID("866af3ff-f622-48e6-8660-25e10bac2fec")
 SENTINEL = "test-only-private-token"
@@ -243,6 +244,21 @@ class FoundationTest(unittest.TestCase):
                 self.assertNotIn(private, task.inputs[0][1])
         self.assertEqual(payload["classes"], [item])
         self.assertEqual(payload["predicates"], [ontology["properties"][0]])
+
+    def test_question_authoring_shares_only_the_wording_needed_for_each_action(self):
+        graph = {"label": "Catalogue", "sparql": {"endpoint": "https://example.test/private", "method": "GET"}}
+        (self.root / "config.yml").write_text(yaml.safe_dump({"knowledgeGraph": {"profiles": {"catalogue": graph}}}))
+        state = {"key": "catalogue", "graph": graph, "questions": [
+            {"wording": "Which titles are recorded?", "reference": SENTINEL, "guidance": SENTINEL,
+             "metadata": {"benchmark": {"expectedMention": [SENTINEL]}}}]}
+        task = prepare_questions_assistance(self.root, state, {"suggestion": "questions"})
+        self.assertEqual(json.loads(task.inputs[0][1]), {
+            "graph": {"label": "Catalogue"}, "existingQuestions": ["Which titles are recorded?"],
+            "classes": [], "paths": []})
+        task = prepare_questions_assistance(self.root, state, {"suggestion": "expectation", "wording": "Who wrote it?",
+                                                               "guidance": "Identify the author."})
+        self.assertEqual(json.loads(task.inputs[0][1]), {
+            "graph": {"label": "Catalogue"}, "wording": "Who wrote it?", "guidance": "Identify the author."})
 
     def test_graph_authoring_sends_registered_instructions_and_separate_author_inputs(self):
         models = LocalModels.load(self.ollama, SERVICE, {"OLLAMA_BASE_URL": "http://localhost:11434"})

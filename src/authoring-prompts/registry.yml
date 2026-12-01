@@ -10,3 +10,7 @@ prompts:
     file: suggest-path-setting.md
   suggest-prompt-wording:
     file: suggest-prompt-wording.md
+  suggest-competency-questions:
+    file: suggest-competency-questions.md
+  suggest-answer-expectations:
+    file: suggest-answer-expectations.md

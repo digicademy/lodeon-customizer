@@ -1,0 +1,5 @@
+Suggest a short set of competency questions that readers could ask about the supplied knowledge graph. Use the graph description and, where available, its classes and paths to identify distinct questions the graph could answer. When only a name or broad description is available, keep questions general enough to check by exploring the graph. Use the language of the existing questions, or the graph description when starting a collection.
+
+For each new question, write one practical expectation for the person reviewing the answer. Describe what they could look for in the results without inventing facts, particular records or counts. A configured path runs from its source to its target. Keep that direction when describing how records are connected. Skip questions already covered by the existing portfolio. Leave distinct suggestions as separate entries so the author can choose them independently.
+
+Return a JSON object with a `questions` array. Each entry has two strings, `wording` for the reader's question and `guidance` for the reviewer's expectation. An empty array means there are no new questions to suggest.

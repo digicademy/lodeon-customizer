@@ -18,7 +18,7 @@
     <div id="suggest-with-model" hidden>$model_control
       <label><input type="checkbox" id="suggest-ontology">Include relationships declared in the ontology</label></div>
     <div id="suggested-route" hidden><h2>Suggested path</h2><div id="suggested-diagram" class="kg-diagram"></div><div class="kg-reasons"><div><h2>Why this path?</h2><p id="suggestion-result" role="status"></p></div><div><h3>Source evidence</h3><p id="suggestion-evidence"></p><button id="inspect-suggestion" class="kg-link">Inspect RDF relationships →</button></div></div></div>
-    <div id="start-options"><div class="kg-between"><h2>Questions from this package</h2><a href="#questions" class="kg-link">Edit questions →</a></div><div id="start-questions"></div>
+    <div id="start-options"><div class="kg-between"><h2>Questions from this package</h2><a href="/graphs/questions/$key" class="kg-link">Edit questions →</a></div><div id="start-questions"></div>
     <hr><h2>Vocabulary</h2><p>Start with a term or a relationship you know. You can also add an ontology under Connection &amp; sources.</p>
     <div class="actions"><a class="ld-button" href="/graphs/details/$key#new-class">Add a term</a><a class="ld-button" href="/graphs/edit/$key">Open connection</a></div></div>
   </div><footer class="kg-footer"><small>2 of 4</small><button id="edit-suggestion" class="ld-button" hidden>Edit path</button><button id="accept-suggestion" class="kg-primary" hidden>Add this path to draft</button><button id="start-connection" class="kg-primary">Add a connection</button></footer></section>
@@ -29,7 +29,7 @@
     <input id="question-filter" type="search" placeholder="Search questions…"><div id="question-list" class="kg-list"></div>
   </div></section>
   <section data-view="question" hidden><div class="kg-page">
-    <p class="kg-kicker"><a href="#questions">Questions people ask</a> &nbsp;/&nbsp; <span id="question-origin"></span></p>
+    <p class="kg-kicker"><a href="/graphs/questions/$key">Competency Questions</a> &nbsp;/&nbsp; <span id="question-origin"></span></p>
     <h1 id="question-heading"></h1><p class="kg-lead">Choose what a reader can ask, how to recognize a good answer, and where this question appears.</p>
     <p id="question-problem" role="alert"></p>
     <form id="question-form">
