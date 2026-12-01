@@ -219,6 +219,8 @@ The extracted app and the approved reference were compared in 38 views and dialo
 
 The local download and help links point to the documented destinations. The download page lists the five expected platform filenames and both control files. Public availability, checksums and matching build revisions will be checked against the published `latest` archives after the human merges Core into `main` and pushes Customizer `main`.
 
+**Windows release check.** The Windows x64 job stopped before packaging when two tests assumed host-specific text and path formats. The shared-feature test now exercises CRLF input on every platform and checks that editing the second graph preserves the first graph’s file byte for byte. The scenario test writes a portable `/` path into its package registry reference and verifies both graphs and editor links. Both failures were reproduced locally. All 59 corrected tests passed on macOS. Native Windows verification is pending the next release build.
+
 ## Earlier package-editor work and evidence
 
 The first three steps of the following sequence were accepted. Later work verified individual authoring workflows in the earlier desktop design. The active delivery sequence above replaces its screen layout and step numbering. The records below identify reusable behavior and prior evidence.

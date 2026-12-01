@@ -121,11 +121,11 @@ class ScenarioWorkspaceTest(TestCase):
         self.save({"order": [fid for fid in self.state["order"] if fid != key]})
         r = GraphResources(self.root, "first")
         self.assertNotIn(sid, r.scenario_locations)
-        path = Path(r.graph["promptRegistryFile"]).with_name("second.yml")
-        self.write(str(path), yaml.safe_dump({"schemaVersion": 1, "prompts": {
+        path = Path(r.graph["promptRegistryFile"]).with_name("second.yml").as_posix()
+        self.write(path, yaml.safe_dump({"schemaVersion": 1, "prompts": {
             "shared-wording": {"file": r.items["prompts"][note["id"]].entry["file"]}}}))
         config = yaml.safe_load((self.root / "config.yml").read_bytes())
-        config["knowledgeGraph"]["profiles"]["second"]["promptRegistryFile"] = str(path)
+        config["knowledgeGraph"]["profiles"]["second"]["promptRegistryFile"] = path
         self.write("config.yml", yaml.safe_dump(config))
         use = catalog(self.root)[0][note["path"]]
         self.assertEqual(use.kind, "Rule instruction")

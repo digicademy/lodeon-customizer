@@ -41,7 +41,7 @@ class GraphResourceTest(TestCase):
         self.write("config.yml", yaml.safe_dump({"knowledgeGraph": {"profiles": self.graphs}}))
         self.write("shared/rules.yml", yaml.safe_dump({"schemaVersion": 1, "rules": {"recover": {"file": "recover.feature"}},
                    "chain": ["recover", "empty-sparql-result"], "limits": {"maxMatchesPerTurn": 2, "oncePerRulePerTurn": True}}))
-        self.write("shared/recover.feature", RULE)
+        (self.root / "shared/recover.feature").write_bytes(RULE.replace("\n", "\r\n").encode("utf-8"))
         self.write("runtime/prompts/registry.yml", yaml.safe_dump({
             "schemaVersion": 1, "prompts": {"recovery-note": {"file": "recover.md"}},
         }))
@@ -67,7 +67,8 @@ class GraphResourceTest(TestCase):
         base = "/graphs/resources/first"
         core, _ = resource_paths()
         standard = yaml.safe_load((core.parent / "runtime/prompts/registry.yml").read_bytes())
-        original = (core.parent / "runtime/prompts" / standard["prompts"]["response-style"]["file"]).read_text()
+        source = core.parent / "runtime/prompts" / standard["prompts"]["response-style"]["file"]
+        original = source.read_bytes().decode("utf-8-sig")
         with httpx.Client(base_url=address, trust_env=False) as client:
             self.assertIn('href="/graphs/edit/first"', client.get("/graphs").text)
             self.assertIn('href="/graphs/scenarios/first"', client.get("/graphs/edit/first").text)
@@ -108,7 +109,9 @@ class GraphResourceTest(TestCase):
     def test_shared_rule_registry_file_overrides_and_unresolved_dependencies(self):
         core, _ = resource_paths()
         registry = core.parent / "runtime/followups/registry.yml"
-        original = (self.root / "shared/rules.yml").read_bytes()
+        original_registry = (self.root / "shared/rules.yml").read_bytes()
+        shared_feature = self.root / "shared/recover.feature"
+        original_feature = shared_feature.read_bytes()
         save_scenarios(self.root, "second", scenario_state(self.root, "second")["revision"],
                        {"features": {"recover": RULE.replace("Recover", "Try again")}}, self.identity)
         state = GraphResources(self.root, "second")
@@ -116,8 +119,9 @@ class GraphResourceTest(TestCase):
         actual = load_followup_rules(profile_id="second", registry_path=registry, profile_registry_path=graph_registry)
         self.assertEqual(actual.registry.max_matches_per_turn, 2)
         self.assertEqual(actual.rules[0].scenario_name, "Try again")
-        self.assertEqual((self.root / "shared/rules.yml").read_bytes(), original)
-        self.assertEqual(GraphResources(self.root, "first").items["rules"]["recover"].text, RULE)
+        self.assertEqual((self.root / "shared/rules.yml").read_bytes(), original_registry)
+        self.assertEqual(shared_feature.read_bytes(), original_feature)
+        self.assertEqual(GraphResources(self.root, "first").items["rules"]["recover"].text, original_feature.decode("utf-8"))
         inherited = state.items["prompts"]["response-style"]
         self.write(inherited.path, "Package-wide text.")
         changed = GraphResources(self.root, "first").items["prompts"]["response-style"]
