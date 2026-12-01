@@ -124,10 +124,10 @@ html[data-theme=night] {
   border: 1px solid var(--ui-control-edge); color: var(--lodeon-text); background: transparent;
 }
 dialog:is(.workspace-dialog, #customizer-help) :is(.ui-close-control, [data-help-close]) { width: 28px; height: 28px; }
-dialog:is(.workspace-dialog, #customizer-help) :is(.ui-close-control, [data-help-close]):is(:hover, :focus) {
+dialog:is(.workspace-dialog, #customizer-help) :is(.ui-close-control, [data-help-close], [data-dialog-close]:has(.ui-close-mark)):is(:hover, :focus) {
   border-color: var(--ui-control-edge); color: var(--lodeon-text); background: var(--lodeon-surface); box-shadow: none;
 }
-dialog:is(.workspace-dialog, #customizer-help) :is(.ui-close-control, [data-help-close]):focus-visible {
+dialog:is(.workspace-dialog, #customizer-help) :is(.ui-close-control, [data-help-close], [data-dialog-close]:has(.ui-close-mark)):focus-visible {
   outline: 2px solid var(--lodeon-muted); outline-offset: 2px;
 }
 :is(.kg-shell,.workspace-dialog) :is(.ld-button,.ld-icon-button,.ui-segment,.ui-filter),

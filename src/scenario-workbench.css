@@ -12,6 +12,9 @@
 .rw-phase {margin:.2rem 0 .55rem}
 .rw-scenario-fields {margin-bottom:1.15rem}
 .rw-scenario-fields .pw-field {margin:.65rem 0 0}
+#sf-title, #sf-description {min-height:auto}
+#rw-dialog :is(#sf-title, #sf-description, label[for="sf-title"], label[for="sf-description"]) {font:inherit}
+#rw-dialog:has(#sf-title) h2 {line-height:1.5}
 .rw-feature-context,.rw-feature-create {padding-bottom:.65rem;border-bottom:1px solid var(--lodeon-border)}
 .rw-feature-context dl {display:grid;gap:.3rem;margin:0}
 .rw-feature-context dl>div {display:grid;grid-template-columns:5.5rem minmax(0,1fr);gap:.45rem}

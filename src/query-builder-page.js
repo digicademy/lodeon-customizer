@@ -213,7 +213,7 @@
       const dialog = byId("qb-file-dialog");
       dialog.querySelector("h2").textContent = file.path.split("/").at(-1);
       dialog.querySelector("h2").title = file.path;
-      dialog.querySelector("code").textContent = file.content ?? "This file has not been saved yet.";
+      dialog.querySelector("pre").textContent = file.content ?? "This file has not been saved yet.";
       dialog.showModal();
     } catch (error) { report(error.message, true); }
   }));

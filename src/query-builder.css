@@ -41,4 +41,33 @@
 }
 .qb-page > :is(.qb-ai,#qb-designer,.qb-outputs) {margin-block-end:2.5rem}
 .qb-page .qb-file-content {overflow:auto;max-height:55vh;white-space:pre-wrap;overflow-wrap:anywhere;padding:1rem;border:1px solid var(--lodeon-border);background:var(--ui-box-body);color:var(--lodeon-text)}
-.qb-page :is(#qb-review,#qb-file-dialog) {width:min(60rem,95vw)}
+#qb-review {width:min(60rem,95vw)}
+#qb-file-dialog {
+  width:min(64rem,95vw);
+  overflow:hidden;
+}
+#qb-file-dialog .dialog-content {
+  display:flex;
+  flex-direction:column;
+  max-height:85dvh;
+  padding:0;
+}
+#qb-file-dialog .heading {
+  flex:none;
+  flex-wrap:nowrap;
+  gap:1rem;
+  padding:.8rem 1rem;
+  border-bottom:1px solid var(--lodeon-border);
+}
+#qb-file-dialog h2 {font-size:1.1rem;overflow-wrap:anywhere}
+#qb-file-dialog .ld-button {flex:none;padding:.5rem .75rem}
+#qb-file-dialog pre {
+  min-height:0;
+  margin:0;
+  padding:1rem;
+  overflow:auto;
+  overscroll-behavior:contain;
+  white-space:pre;
+  overflow-wrap:normal;
+  font-size:.85rem;
+}

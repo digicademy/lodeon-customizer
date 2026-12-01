@@ -4,7 +4,7 @@
 
 ## Current work package — deliver the approved Customizer
 
-**The complete interactive mockup was accepted on 29 November 2026. Steps 1–12 are accepted. Step 13 is in local acceptance. Publication and verification of the five public downloads follow the local review.**
+**The complete interactive mockup was accepted on 29 November 2026. Steps 1–12 are accepted. The local GUI and functional review for Step 13 has passed. Publication and verification of the five public downloads are pending.**
 
 | Area | Position at handover |
 | --- | --- |
@@ -13,7 +13,7 @@
 | Package foundation | The first three earlier steps were accepted for opening one package, importing into it and resolving inherited resources. Reuse the manifest, inventory, import, file-writing and conflict checks. |
 | Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. Step 3 connects model and broker cards, both model forms and the seven-task broker editor to the open package. Step 4 adds the graph cards, offline connection settings and per-file ontology editing. Step 5 connects the editable path canvas, reviewed personal-model suggestions, generated package files and live Sparnatural. |
 | Connected Editor | A remembered connection refreshes the authorized catalogs. The selected personal graph or instance override applies to SPARQL, the visual query builder, Graph Explorer and Assistant operations. Each operation uses the selected source and saved revision. |
-| Delivery | Local builds and connected operations have been verified. Final visual review and acceptance of all five public native archives belong to Step 13. |
+| Delivery | Local macOS Apple Silicon acceptance is complete, including the connected Editor workflow and both corrected dialogs. The five public native archives will be verified after publication. |
 
 ### Binding design reference
 
@@ -206,14 +206,16 @@ The local candidate was built from Customizer `cd9365b76aa371f94ac6aeed221341db6
 - A live local QLever returned five record matches and five text matches for “Berlin”. The Explorer opened six nodes and five edges, expanded a neighbour and reloaded the starting resource when the changed direction was saved. The saved search limit and direction were verified in the package YAML. The sibling graph retained its settings.
 - A connected Editor ran a SPARQL node against the saved endpoint. After changing its name and endpoint in the desktop app, the same selected graph supplied the next starter-question answer through Ollama. The trace recorded one reference-query request, five model calls, two successful tools and zero model or tool errors. Four input-size warnings and one duration warning remained visible.
 
-**Visual findings before release.**
+**First visual review.**
 
 The extracted app and the approved reference were compared in 38 views and dialog states at 1440 × 900 and 390 × 844 in Day and Night. All 152 comparisons completed without JavaScript errors or horizontal page overflow. The edit-path view was repeated in fresh browser contexts. Dragging a router, keyboard worker assignment and returning focus after closing help passed.
 
-- **Query Builder → Package files.** At 1440 × 900 the app showed the same YAML in a 960 × 576 dialog. The approved view was 1024 × 767. Restore the reference reading area and preserve long lines with scrolling.
-- **Scenarios → Edit feature.** The app adds an inner panel, coral border and extra inset around the form. Use the approved dialog surface and retain access to the evaluation settings and Gherkin source.
+- **Query Builder → Package files.** At 1440 × 900 the app showed the same YAML in a 960 × 576 dialog. The approved view was 1024 × 767 and preserved long lines with scrolling.
+- **Scenarios → Edit feature.** The app added an inner panel, coral border and extra inset around the form. The approved dialog placed the fields directly in its body.
 
-**Release decision.** The functional checks passed. Hold the merge and publication until the two dialogs match the approved design. Recheck both in the corrected desktop build in Day and Night at both viewport sizes.
+**Dialog corrections.** Package files uses the approved reading area, with a fixed header and a scrollable source view that preserves long lines. Edit feature places its title and description directly in the dialog and uses the reference field typography. Evaluation settings and Edit Gherkin source remain available below the description.
+
+**Local release decision.** Cleared for merge and push on 1 December 2026. The extracted macOS arm64 development archive was built from the working-tree corrections on Customizer `fdf537d2` and Core `58df0adc` (archive SHA-256 `9d10e694fa43fae0260e6660ec2694cb6c5129e64cd01f6fe1936c7e4bbcc597`). All 59 package checks and the native launch, restart and provider checks passed. Both dialogs passed the eight focused browser comparisons in Day and Night at 1440 × 900 and 390 × 844. The file viewer matched the reference dimensions at both sizes and scrolled on both axes. Both additional feature actions opened and returned to the form.
 
 The local download and help links point to the documented destinations. The download page lists the five expected platform filenames and both control files. Public availability, checksums and matching build revisions will be checked against the published `latest` archives after the human merges Core into `main` and pushes Customizer `main`.
 

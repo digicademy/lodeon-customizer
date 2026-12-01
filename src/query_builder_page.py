@@ -44,7 +44,7 @@ def screen(handler, root, key, state):
                       for i, (path, ref) in enumerate(zip(state["paths"], refs)))
     close = f'<button type="button" class="ld-button" data-dialog-close autofocus>{CLOSE_ICON}Close</button>'
     dialogs = (authoring_dialogs()
-               + workspace_dialog("qb-file-dialog", "Package file", '<pre class="qb-file-content" tabindex="0"><code></code></pre>',
+               + workspace_dialog("qb-file-dialog", "Package file", '<pre tabindex="0"></pre>',
                                   heading_action=close)
                + workspace_dialog("qb-discard", "Leave this unfinished path?", '<p data-qb-issue></p>',
                    '<button type="button" class="ld-button" data-dialog-close autofocus>Keep editing</button>'

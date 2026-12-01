@@ -124,9 +124,9 @@ function rwFeatureModal(form, feature) {
     `<input id="sf-title" data-sf="title" value="${rwEscape(form.title)}" required>`);
   const description = rwField("sf-description","Description (optional)","Explain what these scenarios have in common for the people editing the graph.",
     `<textarea id="sf-description" data-sf="description" rows="4">${rwEscape(form.description)}</textarea>`);
-  return `<div class="pw-editor"><p class="block">A feature groups related scenarios. Its description is for the people editing this graph. Changing the description has no effect on which scenarios run or what the Assistant sends to the model.</p>
+  return `<p class="block">A feature groups related scenarios. Its description is for the people editing this graph. Changing the description has no effect on which scenarios run or what the Assistant sends to the model.</p>
     ${title}${description}${feature.local ? "" : '<p class="small">Saving an edit creates a feature override in this graph’s package.</p>'}
-    <div class="pw-actions">${rwButton("Evaluation settings","evaluation")}${rwButton("Edit Gherkin source","feature-source")}</div></div>`;
+    <div class="pw-actions">${rwButton("Evaluation settings","evaluation")}${rwButton("Edit Gherkin source","feature-source")}</div>`;
 }
 function rwEvaluation(form, state) {
   const active = `<label class="pw-help-label"><input type="checkbox" data-sf="enabled" ${form.enabled ? "checked" : ""}> Use this feature in Assistant turns</label>`;
