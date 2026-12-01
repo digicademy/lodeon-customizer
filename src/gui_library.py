@@ -43,7 +43,6 @@ def library_page(handler):
     def graph_link(title, route):
         return f'<a class="ld-button" href="{route}">{title}</a>' if first_graph else title
 
-    resources = f"/graphs/resources/{first_graph}"
     examples = template("gui-library.html").substitute(
         day_swatches=swatches(DAY), night_swatches=swatches(NIGHT),
         feature_help=help_button("Feature title", "A feature groups related scenarios. Save this title to change the heading in the example list."),
@@ -55,7 +54,7 @@ def library_page(handler):
         query_builder=graph_link("Query Builder", f"/graphs/query-builder/{first_graph}"),
         prompts=graph_link("Prompts", f"/graphs/prompts/{first_graph}"),
         questions=graph_link("Questions", f"/graphs/questions/{first_graph}"),
-        scenarios=graph_link("Scenarios", resources + "?kind=rules"),
+        scenarios=graph_link("Scenarios", f"/graphs/scenarios/{first_graph}"),
     )
     dialog = workspace_dialog(
         "library-scenario", "Edit scenario",

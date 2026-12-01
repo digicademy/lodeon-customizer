@@ -7,7 +7,7 @@ import config from "./postcss.config.js";
 
 const [desktopStyles, output] = process.argv.slice(2);
 const editorStyles = resolve("src/styles.css");
-const sheets = [editorStyles, desktopStyles, ...["workspace.css", "home.css", "files.css", "gui-library.css", "overview.css", "broker.css", "import.css", "graph-connection.css", "ontology.css", "graph-authoring.css", "query-builder.css", "qb-gallery.css", "qb-fields.css", "qb-drawing.css", "qb-preview.css", "prompt-workbench.css", "questions-workbench.css"]
+const sheets = [editorStyles, desktopStyles, ...["workspace.css", "home.css", "files.css", "gui-library.css", "overview.css", "broker.css", "import.css", "graph-connection.css", "ontology.css", "graph-authoring.css", "query-builder.css", "qb-gallery.css", "qb-fields.css", "qb-drawing.css", "qb-preview.css", "prompt-workbench.css", "questions-workbench.css", "scenario-workbench.css"]
   .map(name => join(dirname(desktopStyles), name))];
 const css = (await Promise.all(sheets.map(file => readFile(file, "utf8")))).join("\n");
 process.env.NODE_ENV = "production";

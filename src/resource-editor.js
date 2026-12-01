@@ -4,17 +4,12 @@ if (document.getElementById("resource-screen") && !document.getElementById("grap
   location.replace(url.pathname.replace("/resources/","/design/")+"#resource/"+encodeURIComponent(url.search.slice(1)));
 }
 
-function bindGraphResource(screen, {stage, request, working, preview, draft}) {
+function bindGraphResource(screen, {stage, preview, draft}) {
   const form=screen.querySelector("#resource-form");
   const text=screen.querySelector("#resource-text");
   const kind=screen.dataset.kind, create=screen.dataset.create==="1";
-  const box=screen.querySelector("[data-scenario]");
-  const data=box && JSON.parse(box.dataset.scenario);
-  const entries={conditions:[],actions:[]};
   const name=screen.querySelector('[name="label"]');
-  const el=(tag,label)=>Object.assign(document.createElement(tag),{textContent:label});
   const selectOption=(select,value,label)=>select.add(new Option(label,value));
-  const input=(value)=>Object.assign(document.createElement("input"),{value});
   if (draft && form) {
     text.value=draft.content;
     if(name) name.value=draft.label;
@@ -47,102 +42,6 @@ function bindGraphResource(screen, {stage, request, working, preview, draft}) {
     update();
     if(draft?.workflow){position.value=String(draft.workflow.position);when.value=draft.workflow.when;effect();}
   }
-  // The Core parser provides the original line of each condition and action.
-  // Edit that line only. Tables, comments and other scenarios stay in the file.
-  function ruleLine(line, key) {
-    const statuses={"story proposals are disabled":["Story proposals","Disabled"],"story proposals are enabled":["Story proposals","Enabled"],
-      "current tool calls do not exist":["Pending tool calls","None"],"current tool calls exist":["Pending tool calls","Present"]};
-    if(statuses[line])return [...statuses[line],v=>Object.keys(statuses).find(k=>statuses[k][0]===statuses[line][0] && statuses[k][1].toLowerCase()===v.toLowerCase()) || v];
-    const m=line.match(/^the (last tool call|last tool status|follow-up phase|model task) is "([^"]+)"$/);
-    if(m) return [{ "last tool call":"Last tool","last tool status":"Last tool status","follow-up phase":"Phase","model task":"Model task"}[m[1]],m[2],v=>'the '+m[1]+' is "'+v+'"'];
-    const pattern=line.match(/^the user message (matches|does not match) "(.+)"$/);
-    if(pattern) return [pattern[1]==="matches" ? "Question matches" : "Question excludes",pattern[2],v=>'the user message '+pattern[1]+' "'+v+'"'];
-    const count=line.match(/^the last tool result has (\d+) rows$/);
-    if(count) return ["Result rows",count[1],v=>"the last tool result has "+v+" rows"];
-    return [key==="conditions" ? "Condition" : "Action",line,v=>v];
-  }
-  function makeRow(key,step) {
-    const [caption,value,format]=ruleLine(step.text,key), row=el("div","");row.className="kg-rule-row";
-    row.append(el("label",caption));
-    let control;
-    if(form){
-      if(caption==="Story proposals" || caption==="Pending tool calls"){
-        control=document.createElement("select");for(const option of caption==="Story proposals" ? ["Enabled","Disabled"] : ["None","Present"])selectOption(control,option,option);
-        control.value=value;
-      }else control=input(value);
-      control.setAttribute("aria-label",caption);row.append(control);control.oninput=sync;
-    }else row.append(el("strong",value));
-    box.querySelector("[data-rule-"+key+"]").append(row);
-    entries[key].push({line:step.line,read:()=>control ? format(control.value) : step.text});
-  }
-  let original=text?.value || "";
-  function sync() {
-    if(!box || !form) return;
-    const lines=original.split("\n");
-    if(create){
-      const title=name.value.trim();
-      text.value=["Feature: "+title,"","  Scenario: "+title,
-        ...entries.conditions.map((s,i)=>"    "+(i ? "And " : "Given ")+s.read()),
-        "    When follow-ups are evaluated",...entries.actions.map((s,i)=>"    "+(i ? "And " : "Then ")+s.read())].join("\n")+"\n";
-      return;
-    }
-    // Add new lines at their original boundary, working backwards to retain offsets.
-    const insert=[];
-    for(const key of ["conditions","actions"]){
-      const old=entries[key].filter(x=>x.line);
-      for(const step of old){
-        const i=step.line-1;
-        lines[i]=lines[i].replace(/^(\s*(?:Given|And|Then)\s+).*/,(_,prefix)=>prefix+step.read());
-      }
-      const more=entries[key].filter(x=>!x.line);
-      if(more.length && old.length){
-        let at=old.at(-1).line;
-        while(at<lines.length && /^\s*\|/.test(lines[at]))at++;
-        insert.push([at,more.map(step=>"    And "+step.read())]);
-      }
-    }
-    for(const [at,newLines] of insert.sort((a,b)=>b[0]-a[0]))lines.splice(at,0,...newLines);
-    text.value=lines.join("\n");
-  }
-  if(box) {
-    const defaults={conditions:['the last tool status is "success"','the last tool result has 0 rows','the user message matches ".+"'],
-      actions:["continue model loop","retry model","request final synthesis"]};
-    for(const key of ["conditions","actions"]){
-      for(const step of data[key])makeRow(key,step);
-      if (!form) continue;
-      const holder=box.querySelector("[data-rule-"+key+"]").parentElement;
-      const add=document.createElement("select");
-      selectOption(add,"",key==="conditions" ? "+ Add condition" : "+ Add action");
-      for(const line of defaults[key])selectOption(add,line,key==="actions" ? line : ruleLine(line,key)[0]);
-      selectOption(add,"custom","Other supported "+(key==="conditions" ? "condition" : "action"));
-      add.setAttribute("aria-label",add.options[0].text);
-      add.onchange=()=>{if(add.value)makeRow(key,{text:add.value==="custom" ? "" : add.value});add.value="";sync();};
-      holder.append(add);
-    }
-    if(form){
-      const raw=el("details","");const summary=el("summary","Edit Gherkin source");summary.className="kg-link";raw.append(summary);
-      const label=form.querySelector('label[for="resource-text"]');
-      const sources=Array.from(screen.querySelectorAll("details")).find(d=>d.querySelector("summary")?.textContent==="Source and registration");
-      if(sources)sources.append(raw);else box.after(raw);
-      text.setAttribute("form","resource-form");raw.append(label,text);
-      const feedback=el("p","");feedback.setAttribute("role","status");raw.append(feedback);
-      text.oninput=()=>{box.inert=true;};
-      text.onchange=async()=>{
-        const value=text.value;
-        try {
-          const steps=await request("scenario-steps",{content:value,scenario:data.scenario});
-          if(text.value!==value)return;
-          original=value;
-          for(const key of ["conditions","actions"]){
-            entries[key]=[];box.querySelector("[data-rule-"+key+"]").replaceChildren();
-            for(const step of steps[key])makeRow(key,step);
-          }
-          box.inert=false;feedback.textContent="";
-        } catch(error) {feedback.textContent=error.message;raw.open=true;}
-      };
-      if(create) {name.oninput=sync;if(!draft)sync();}
-    }
-  }
   const previewButton=screen.querySelector("[data-preview-prompt]");
   if(previewButton)previewButton.onclick=()=>preview("Instruction sent to the model",text.value);
   const variable=screen.querySelector("[data-variable]");
@@ -151,25 +50,6 @@ function bindGraphResource(screen, {stage, request, working, preview, draft}) {
     text.setRangeText("{{"+variable.value+"}}",text.selectionStart,text.selectionEnd,"end");
     text.dispatchEvent(new Event("input",{bubbles:true}));variable.value="";text.focus();
   };
-  const trial=screen.querySelector("[data-wording], [data-trial]");
-  if(trial){
-    const q=trial.querySelector("textarea");q.value=working.wording || "";
-    if(trial.hasAttribute("data-trial") && q.value){
-      const heading=screen.querySelector("h1"), scenario=heading.textContent;
-      heading.textContent=q.value;
-      trial.prepend(el("h2",scenario));
-      q.addEventListener("input",()=>{heading.textContent=q.value || scenario;});
-    }
-    trial.querySelector("button").onclick=async()=>{
-      const output=trial.querySelector('[aria-live]');output.replaceChildren();
-      try{
-        const result=await request("wording-check",{kind,id:screen.dataset.id,scenario:data?.scenario ?? Number(trial.dataset.trial),wording:q.value,content:text?.value});
-        for(const [label,resultText] of result.conditions){const row=el("p",""),chip=el("strong",resultText);chip.className="kg-tag";row.append(chip," "+label);output.append(row);}
-        output.prepend(el("strong","What the question alone establishes"));
-      }catch(e){output.textContent=e.message;}
-    };
-    if(trial.hasAttribute("data-trial") && q.value)trial.querySelector("button").click();
-  }
   if(form){
     form.onsubmit=async e=>{
       e.preventDefault();

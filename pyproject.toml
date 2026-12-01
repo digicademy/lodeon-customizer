@@ -17,4 +17,4 @@ packages = ["lodeon_customizer"]
 package-dir = {lodeon_customizer = "src"}
 
 [tool.setuptools.package-data]
-lodeon_customizer = ["*.html", "desktop.css", "sparnatural/*", "*.js", "build-info.json", "authoring-prompts/*.md", "authoring-prompts/registry.yml"]
+lodeon_customizer = ["*.html", "desktop.css", "sparnatural/*", "*.js", "build-info.json", "scenario-grammar.json", "authoring-prompts/*.md", "authoring-prompts/registry.yml"]

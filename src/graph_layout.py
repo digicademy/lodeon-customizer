@@ -8,14 +8,13 @@ from .workspace_ui import workspace_frame
 
 def graph_layout(key, label, content, active, *, server, footer=""):
     graph = quote(key, safe="")
-    resources = f"/graphs/resources/{graph}"
     sections = (
         ("connection", "Connection", f"/graphs/edit/{graph}"),
         ("ontologies", "Ontologies", f"/graphs/ontologies/{graph}"),
         ("query-builder", "Query Builder", f"/graphs/query-builder/{graph}"),
         ("prompts", "Prompts", f"/graphs/prompts/{graph}"),
         ("questions", "Questions", f"/graphs/questions/{graph}"),
-        ("rules", "Scenarios", resources + "?kind=rules"),
+        ("scenarios", "Scenarios", f"/graphs/scenarios/{graph}"),
         ("search", "Search", f"/graphs/details/{graph}#search"),
         ("explorer", "Graph Explorer", "/files?path=config.yml#graph-explorer-settings"),
         ("tools", "External Tools", f"/graphs/tools/{graph}"),

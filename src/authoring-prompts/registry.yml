@@ -14,3 +14,5 @@ prompts:
     file: suggest-competency-questions.md
   suggest-answer-expectations:
     file: suggest-answer-expectations.md
+  suggest-scenarios:
+    file: suggest-scenarios.md

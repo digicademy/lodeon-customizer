@@ -187,9 +187,15 @@ knowledgeGraph:
             private = data / ".data/customizer.yml"
             original = config.read_bytes(), keyfile.read_bytes(), private.read_bytes()
             port = launch("Restart")
-            resources = request(port, "GET", "/graphs/resources/sample?kind=rules&id=empty-sparql-result")
-            if '?kind=prompts&amp;id=empty-sparql-result' not in resources or "Unresolved resources" in resources:
-                raise RuntimeError("The extracted app cannot resolve its bundled instructions and rules")
+            page = request(port, "GET", "/graphs/scenarios/sample?feature=empty-sparql-result&scenario=0")
+            snapshot = re.search(r'id="scenario-workbench" data-state="([^"]+)"', page)
+            if not snapshot:
+                raise RuntimeError("The extracted app cannot open Scenarios")
+            state = json.loads(html.unescape(snapshot[1]))
+            feature = next((row for row in state["features"] if row["id"] == "empty-sparql-result"), None)
+            if state["issues"] or not feature or not any((scene["instruction"] or {}).get("id") == "empty-sparql-result"
+                                                        for scene in feature["scenarios"]):
+                raise RuntimeError("The extracted app cannot resolve its bundled scenario and instruction")
             if (config.read_bytes(), keyfile.read_bytes(), private.read_bytes()) != original:
                 raise RuntimeError("Desktop restart changed personal data")
             request(port, "GET", "/v1/targets", origin=ORIGIN, grant=pair["grant"], status=403)

@@ -1,5 +1,7 @@
 """Verify effective graph resources through the local desktop and the Core registry contracts."""
 
+import html
+import json
 import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,6 +18,7 @@ from lodeon_customizer.folders import load_folder
 from lodeon_customizer.graph_resources import CORE, PACKAGE, GraphResources
 from lodeon_customizer.http_service import ModelService
 from lodeon_customizer.model_form import FormError
+from lodeon_customizer.scenario_workspace import save_scenarios, scenario_state
 
 
 RULE = '''Feature: Ask again
@@ -67,10 +70,14 @@ class GraphResourceTest(TestCase):
         original = (core.parent / "runtime/prompts" / standard["prompts"]["response-style"]["file"]).read_text()
         with httpx.Client(base_url=address, trust_env=False) as client:
             self.assertIn('href="/graphs/edit/first"', client.get("/graphs").text)
-            self.assertIn(base + "?kind=rules", client.get("/graphs/edit/first").text)
-            page = client.get(base + "?kind=rules&id=recover")
+            self.assertIn('href="/graphs/scenarios/first"', client.get("/graphs/edit/first").text)
+            page = client.get("/graphs/scenarios/first?feature=recover&scenario=0&instruction=recovery-note")
             self.assertEqual(page.status_code, 200)
-            self.assertIn('href="?kind=prompts&amp;id=recovery-note&amp;fromRule=recover&amp;scenario=0"', page.text)
+            data = json.loads(html.unescape(re.search(r'id="scenario-workbench" data-state="([^"]+)"', page.text)[1]))
+            scene, = next(f["scenarios"] for f in data["features"] if f["id"] == "recover")
+            self.assertEqual((scene["instruction"]["id"], scene["instruction"]["role"]), ("recovery-note", "user"))
+            self.assertEqual(client.get(base + "?kind=rules&id=recover").status_code, 404)
+            self.assertEqual(client.get(base + "?kind=prompts&id=recovery-note").status_code, 404)
             detail = base + "?kind=prompts&id=response-style"
             self.assertIn("Customize for this graph", client.get(detail).text)
             route = detail + "&edit=1"
@@ -99,11 +106,11 @@ class GraphResourceTest(TestCase):
         self.assertEqual((other.text, other.origin), (original, CORE))
 
     def test_shared_rule_registry_file_overrides_and_unresolved_dependencies(self):
-        state = GraphResources(self.root, "second")
         core, _ = resource_paths()
         registry = core.parent / "runtime/followups/registry.yml"
         original = (self.root / "shared/rules.yml").read_bytes()
-        state.save("rules", "recover", state.digest.hexdigest(), RULE.replace("Recover", "Try again"), self.identity)
+        save_scenarios(self.root, "second", scenario_state(self.root, "second")["revision"],
+                       {"features": {"recover": RULE.replace("Recover", "Try again")}}, self.identity)
         state = GraphResources(self.root, "second")
         graph_registry = self.root / state.graph["followupRegistryFile"]
         actual = load_followup_rules(profile_id="second", registry_path=registry, profile_registry_path=graph_registry)

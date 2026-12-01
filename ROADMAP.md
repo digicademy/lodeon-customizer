@@ -4,12 +4,12 @@
 
 ## Current work package — deliver the approved Customizer
 
-**The complete interactive mockup was accepted on 29 November 2026. Steps 1–7 are accepted. Questions and the corrections across Steps 2–8 are ready for review. The next implementation step is 9, Scenarios.**
+**The complete interactive mockup was accepted on 29 November 2026. Steps 1–8 and the corrections across those views are accepted. Step 9, Scenarios, is ready for review. Step 10 covers Search and Graph Explorer.**
 
 | Area | Position at handover |
 | --- | --- |
 | Interaction and visual design | Final English reference for every view, its controls and its behavior. |
-| Desktop views delivered for review | Shared shell, Home, Files, GUI library, Models, Brokers, the three imports, Knowledge Graphs, Connection, Ontologies, External Tools, Query Builder, authoring with personal or authorized instance models and Prompts accepted. Questions is ready for review. |
+| Desktop views delivered for review | Shared shell, Home, Files, GUI library, Models, Brokers, the three imports, Knowledge Graphs, Connection, Ontologies, External Tools, Query Builder, authoring with personal or authorized instance models, Prompts and Questions accepted. Scenarios is ready for review. |
 | Package foundation | The first three earlier steps were accepted for opening one package, importing into it and resolving inherited resources. Reuse the manifest, inventory, import, file-writing and conflict checks. |
 | Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. Step 3 connects model and broker cards, both model forms and the seven-task broker editor to the open package. Step 4 adds the graph cards, offline connection settings and per-file ontology editing. Step 5 connects the editable path canvas, reviewed personal-model suggestions, generated package files and live Sparnatural. |
 | Connected Editor | Explicit Connect can also share this user’s graph summaries for local editing. Remembering that link across sessions, refreshing all relevant catalogs after saves and actually using a locally configured graph in the Editor remain open. |
@@ -143,7 +143,7 @@ The editor uses the bundled Core Markdown parser and preserves existing portfoli
 
 Chromium verified both two-of-three selections, reopening, the combined filters, and both links between questions and paths. List and detail were checked against the mockup in Day and Night and at 390 px. A local SPARQL endpoint executed SELECT, ASK, CONSTRUCT and DESCRIBE with both GET and POST. A portfolio save preserved the other graph files. Core checks covered selecting a starter, selecting a reworded follow-up and typing the same wording manually. Only a selected, identified question supplied its reference to the query worker. All 38 desktop tests passed. The extracted macOS arm64 app passed first launch, local setup, restart and provider invocation. The next step is **9 — Scenarios**.
 
-### Corrections before Step 9 — ready for review
+### Corrections before Step 9 — accepted
 
 - **Connection and Questions.** Saving the displayed values preserves inherited connection fields and a shared question portfolio. An actual question edit shows which other graphs use the original file and writes to the selected graph's copy.
 - **Prompts and Questions.** Removing extra instructions preserves the registered Markdown. A graph-only instruction detached from its last scenario retains its previous association in the original package's private Customizer data. Portable registries continue to describe the actual runtime assignments. Model suggestions show their insertion point and accept an optional writing goal. Question authors can append selected expectations or replace the existing wording.
@@ -154,6 +154,16 @@ Chromium verified both two-of-three selections, reopening, the combined filters,
 For review, open an ontology term in the Query Builder before saving the ontology, then return and save it. In a shared question portfolio, save once without changes and once after editing. In the import review, select a definition whose ID is already in the destination alongside a second definition and inspect both rows.
 
 All 39 desktop tests passed, including the import review and blocked-copy cases. Isolated Chromium sessions exercised draft recovery, keeping or reloading after conflicts, editing detached scenario wording, and accepting selected model wording. A dropped ontology supplied its class to the canvas before its file was saved. Sparnatural ran the same expression against a local RDF endpoint before and after an Assistant-guidance change. The profile round-trip check covered 13 profiles and 554 paths.
+
+### Step 9 — Scenarios
+
+The graph’s scenario list groups whole clickable rows by feature and optional Rule. The designer edits one scenario at a time, showing its conditions, ordered actions and the corresponding Gherkin. Feature settings retain the full source, active file order and match limits. A graph can override inherited behavior and restore it. Scenario-only model wording and its message role are saved with the scenario. Files opens the owning scenario even after a rename.
+
+**Suggest with AI** reviews the input with the author before sending it to the selected graph-authoring model. New scenarios can be selected together. Editing an existing scenario offers alternative revisions. The three example tool results run through Core’s condition evaluator using only the facts supplied by the example.
+
+**Verification.** All 49 palette entries parsed with the bundled Core grammar. Across the existing Core and package features, 117 scenarios with 892 steps round-tripped through the designer. Two complete Core assemblies before and after a grouped scenario rename kept the second graph’s configuration and features identical. In Chromium, a local HTTP provider returned three suggestions. Selecting two, saving them together, reordering a condition, checking example matches, renaming a scenario and reopening its User instruction from Files all passed.
+
+The list, inherited detail and editable designer were compared with the archived RISM reference at 1440 and 390 px in Day and Night. All twelve views fit the viewport. In the wide editable view the actual path fits on one line, making the preview 19 px shorter than the reference’s two-line example. All 47 desktop tests passed. The extracted macOS arm64 app opened Scenarios and resolved its bundled scenario instruction on restart. The native smoke check also verified first launch, local setup and a provider call. Step 10 is **Search and Graph Explorer**.
 
 ## Earlier package-editor work and evidence
 

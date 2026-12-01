@@ -162,7 +162,7 @@ class PromptWorkbench:
             inherited = {row["prompt"] for row in r.instance_prompts.get("rulePrompts", {}).values() if row}
             for scenario, binding in registry.pop("rulePrompts", {}).items():
                 if binding and (pid := binding["prompt"]) not in inherited and pid in r.items["prompts"]:
-                    detached[pid] = {"scenario": scenario, "file": r.items["prompts"][pid].path}
+                    detached[pid] = {"scenario": scenario, "file": r.items["prompts"][pid].path, "role": binding["role"]}
 
         steps = changes.get("steps", {})
         if not isinstance(steps, dict) or set(steps) - STEP_FACTS.keys():

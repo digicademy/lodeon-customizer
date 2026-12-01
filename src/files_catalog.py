@@ -51,7 +51,10 @@ def catalog(root):
             item.owners.add(owner)
         if url:
             item.editors[url] = caption
-        item.kind = kind
+        # A Markdown file can serve multiple graphs and prompt IDs. Keep all
+        # links and put scenario-owned wording in its dedicated category.
+        if kind != "Assistant prompt" or item.kind != "Rule instruction":
+            item.kind = kind
 
     register("lodeon.package.yml", "Package identity", url="/", caption="Edit package details")
     register(".gitignore", "Git exclusions")
@@ -85,7 +88,7 @@ def catalog(root):
     for key, graph in config.get("knowledgeGraph", {}).get("profiles", {}).items():
         owner = graph.get("label", key)
         graph_id = quote(key, safe="")
-        resources = f"/graphs/resources/{graph_id}?"
+        scenarios = f"/graphs/scenarios/{graph_id}"
         prompts = f"/graphs/prompts/{graph_id}"
         context = graph.get("contextFiles", {})
         schema = context.get("assistantSchema")
@@ -99,8 +102,8 @@ def catalog(root):
         prompt_registry = graph.get("promptRegistryFile", runtime)
         rules_registry = graph.get("followupRegistryFile", assistant.get("followupRegistryFile", defaults["followupRegistryFile"]))
         register(prompt_registry, "Prompt registry", owner, prompts, "Open Prompts")
-        register(prompt_registry, "Prompt registry", owner, resources + "kind=rules", "Open Scenarios")
-        register(rules_registry, "Follow-up rule registry", owner, resources + "kind=rules", "Open Scenarios")
+        register(prompt_registry, "Prompt registry", owner, scenarios, "Open Scenarios")
+        register(rules_registry, "Follow-up rule registry", owner, scenarios, "Open Scenarios")
 
         state = GraphResources(root, key)
         for prompt, item in state.items["prompts"].items():
@@ -109,14 +112,15 @@ def catalog(root):
             if prompt in state.scenario_instructions:
                 scenario = state.scenario_instructions[prompt]
                 register(item.path, "Rule instruction", owner)
-                if scenario in state.scenario_locations:
-                    feature, index, title = state.scenario_locations[scenario]
+                active = state.scenario_locations.get(scenario)
+                locations = [active] if active else state.inactive_scenario_locations.get(scenario, [])
+                for feature, index, title in locations:
                     register(item.path, "Rule instruction", owner,
-                             resources + urlencode({"kind":"rules", "id":feature, "scenario":index}), "Edit scenario · " + title)
+                             scenarios + "?" + urlencode({"feature": feature, "scenario": index, "instruction": prompt}), "Edit scenario · " + title)
             elif items[item.path].kind != "Broker routing prompt":
                 register(item.path, "Assistant prompt", owner, prompts + "?" + urlencode({"id":prompt}), "Edit in Prompts")
         for feature, item in state.items["rules"].items():
-            register(item.path, "Scenario feature", owner, resources + urlencode({"kind":"rules", "id":feature}), "Open feature in Scenarios")
+            register(item.path, "Scenario feature", owner, scenarios + "?" + urlencode({"feature": feature}), "Open feature in Scenarios")
         for query in state.items["queries"].values():
             register(query.path, "SPARQL query", owner)
     return items, references, issues

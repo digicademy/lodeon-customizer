@@ -23,8 +23,8 @@ def handle(handler):
     selected = query.get("id", [None])[0]
     edit = query.get("edit") == ["1"]
     create = query.get("new") == ["1"]
-    scenario = int(query.get("scenario", ["0"])[0]) if query.get("scenario", ["0"])[0].isdecimal() else 0
-    origin = query.get("fromRule", [None])[0]
+    if kind not in ("prompts", "queries") or "fromRule" in query:
+        return handler._reply(404, {"message": "Open this resource in Scenarios."})
     submitted = None
     if handler.command == "POST":
         if handler.headers.get_all("Origin") != ["http://" + handler.headers["Host"]]:
@@ -46,6 +46,8 @@ def handle(handler):
         try:
             state = GraphResources(handler.server.data, key)
             label = state.graph.get("label", key)
+            if kind == "prompts" and selected in state.scenario_instructions:
+                return handler._reply(404, {"message": "Open this instruction in Scenarios."})
             if selected is not None:
                 item = state.items.get(kind, {}).get(selected)
                 if item is None:
@@ -53,10 +55,6 @@ def handle(handler):
 
                 draft = None
                 if submitted is not None:
-                    if kind == "prompts" and selected in state.scenario_instructions:
-                        owner = state.scenario_locations.get(state.scenario_instructions[selected])
-                        if not owner or (origin, scenario) != owner[:2]:
-                            raise FormError("Open this instruction from its scenario.")
                     draft = submitted["content"][0].replace("\r\n", "\n")
                     try:
                         state.save(kind, selected, submitted["revision"][0], draft, handler.server.identity)
@@ -64,17 +62,14 @@ def handle(handler):
                         status, notice = 400, str(error)
                     else:
                         target = {"kind": kind, "id": selected, "saved": "1"}
-                        if origin:
-                            target.update(fromRule=origin, scenario=scenario)
                         return redirect(handler, url.path + "?" + urlencode(target))
                 elif query.get("saved") == ["1"]:
                     notice = "Saved for this graph."
-                body = resource_view(state, kind, item, edit=edit, scenario=scenario, draft=draft,
-                                     test=query.get("test")==["1"], origin=origin)
-            elif create and kind in ("prompts", "rules"):
+                body = resource_view(state, kind, item, edit=edit, draft=draft)
+            elif create and kind == "prompts":
                 body = resource_view(state, kind, None, create=True)
             else:
-                body = listing(state, kind)
+                body = listing(state)
             if state.issues:
                 issues = "".join(f"<li>{escape(issue)}</li>" for issue in dict.fromkeys(state.issues))
                 body = body + f'<details class="kg-issues"><summary>Unresolved resources</summary><ul>{issues}</ul></details>'
@@ -86,7 +81,7 @@ def handle(handler):
         except (KeyError, TypeError, AttributeError, ValueError, OSError) as error:
             status = 400
             notice = str(error) if isinstance(error, FormError) else "Cannot read the selected package resource."
-        active = "rules" if kind in ("rules", "queries") or origin else "prompts"
+        active = "scenarios" if kind == "queries" else "prompts"
         content = f'<div id="resource-screen" data-kind="{escape(kind)}" data-id="{escape(selected or "")}" data-create="{int(create)}">' + notice_html(notice,status) + body + '</div>'
         script = Path(__file__).with_name("resource-editor.js").read_text(encoding="utf-8")
         frame = graph_layout(key, label, content, active, server=handler.server)

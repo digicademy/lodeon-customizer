@@ -62,18 +62,11 @@
     const html=new DOMParser().parseFromString(await response.text(),"text/html");
     if(n!==resourceRequest || !location.hash.startsWith("#resource"))return;
     const screen=html.getElementById("resource-screen");
-    if(!screen)throw Error("Reopen this graph to read its instructions and rules.");
-    const scenario=screen.querySelector("[data-scenario]");
-    if(draft && scenario){
-      const data=JSON.parse(scenario.dataset.scenario);
-      const steps=await request("scenario-steps",{content:draft.content, scenario:data.scenario});
-      if(n!==resourceRequest || !location.hash.startsWith("#resource"))return;
-      scenario.dataset.scenario=JSON.stringify({...data,...steps});
-    }
+    if(!screen)throw Error("Open this resource from the graph navigation.");
     target.replaceChildren(document.importNode(screen,true));
     const content=target.firstElementChild;
     content.addEventListener("input",()=>{resourceDirty=true;});
-    bindGraphResource(content,{request,working,preview,draft,stage:async value=>{
+    bindGraphResource(content,{preview,draft,stage:async value=>{
       try {
         if(draft)value.revision=draft.revision;
         const result=await request("resource-review",{resource:value});
@@ -156,10 +149,8 @@
     const resources=byId("resource-review");resources.replaceChildren();
     for(const draft of resourceDrafts.values()){
       for(const path of draft.files)files.add(path);
-      const rule=draft.kind==="rules";
-      change(resources,rule ? "Follow-up behavior" : draft.label,rule ? draft.label :
-        (draft.workflow ? "Adds this instruction to "+draft.stepLabel+" at position "+(draft.workflow.position+1)+"." : "Updates the wording available to this graph."),
-        rule ? "Review conditions →" : "Review wording →","#"+resourceHash(draft.query));
+      change(resources,draft.label,draft.workflow ? "Adds this instruction to "+draft.stepLabel+" at position "+(draft.workflow.position+1)+"." : "Updates the wording available to this graph.",
+        "Review wording →","#"+resourceHash(draft.query));
     }
     byId("behavior-files").hidden=!files.size;
     byId("behavior-files").querySelector("ul").replaceChildren(...[...files].map(path=>node("li",path)));

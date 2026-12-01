@@ -101,11 +101,13 @@ class GraphResources:
         self.policy_issues = []
         self.registries = {}
         self.instance_paths = {}
+        self.instance_rules = {}
         self.instance_prompts = None
         self.graph_prompts = {}
         self.system_prompt = None
         self.rule_prompts = {}
         self.scenario_locations = {}
+        self.inactive_scenario_locations = {}
         self.steps = {}
         self.chain = []
         for setting, (kind, suffix) in REGISTRIES.items():
@@ -117,10 +119,11 @@ class GraphResources:
 
     def scenario_owners(self):
         """Map active and retained scenario instructions to their editing context."""
-        owners = {pid: row["scenario"] for pid, row in self.detached.items()
-                  if pid in self.items["prompts"] and self.items["prompts"][pid].path == row["file"]}
+        owners = {}
         for policy in (self.instance_prompts or {}, self.graph_prompts):
             owners.update({row["prompt"]: scenario for scenario, row in policy.get("rulePrompts", {}).items() if row})
+        owners.update({pid: row["scenario"] for pid, row in self.detached.items()
+                       if pid in self.items["prompts"] and self.items["prompts"][pid].path == row["file"]})
         editorial = {self.system_prompt, *(row["prompt"] for rows in self.steps.values() for row in rows)}
         editorial.update(broker.get("router", {}).get("prompt") for broker in self.defaults.get("modelBrokers", {}).values())
         for pid in editorial:
@@ -196,6 +199,8 @@ class GraphResources:
                     self.read_text(item, suffix)
                     if not overlay:
                         self.instance_paths[kind].add(item.path)
+                        if kind == "rules":
+                            self.instance_rules[key] = item
                     if (kind == "prompts" and item.text is not None
                             and set(PROMPT_VARIABLE_PATTERN.findall(item.text)) != set(entry.get("variables", []))):
                         item.problem = f"The variables in {item.path} differ from its registration."
@@ -225,15 +230,18 @@ class GraphResources:
                 continue
             lines = rule.text.splitlines()
             for index, scenario in enumerate(parsed):
+                location = key, index, scenario.scenario_name
                 if key in self.chain:
                     if scenario.id in scenarios:
                         self.issues.append(f"Duplicate scenario in the follow-up order: {scenario.id}.")
-                    self.scenario_locations[scenario.id] = key, index, scenario.scenario_name
+                    self.scenario_locations[scenario.id] = location
                     owners[scenario.id] = rule
                     scenarios[scenario.id] = tuple(
                         recipient[0] for action in scenario.actions
                         if (recipient := model_action(lines[action.line - 1].strip().split(maxsplit=1)[1]))
                     )
+                else:
+                    self.inactive_scenario_locations.setdefault(scenario.id, []).append(location)
                 for action in scenario.actions:
                     query = action.template
                     if not query or ("queries", query) in rule.references:

@@ -10,7 +10,7 @@ import yaml
 from lodeon_customizer.configuration import ConfigError
 from lodeon_customizer.folders import load_folder
 from lodeon_customizer.graph_resources import GraphResources
-from lodeon_customizer.graph_resource_views import listing, resource_view
+from lodeon_customizer.scenario_workspace import save_scenarios, scenario_state
 from lodeon_customizer.model_form import FormError
 from lodeon_customizer.prompt_workbench import prompt_state, save_prompts
 
@@ -142,18 +142,12 @@ class PromptWorkbenchTest(TestCase):
         stored = yaml.safe_load(registry.read_bytes())
         self.assertEqual(stored["prompts"]["scenario-note"], {"file": "scenario.md"})
         self.assertNotIn("rulePrompts", stored)
-        resources = GraphResources(self.root, "one")
-        feature, index, _ = resources.scenario_locations[rule]
-        detail = resource_view(resources, "rules", resources.items["rules"][feature], scenario=index)
-        self.assertIn("Edit detached instruction · Scenario instructions", detail)
-        self.assertNotIn("scenario-note", listing(resources, "prompts"))
-        prompt = resources.items["prompts"]["scenario-note"]
-        with self.assertRaisesRegex(FormError, "from its scenario"):
-            resource_view(resources, "prompts", prompt)
-        editor = resource_view(resources, "prompts", prompt, origin=feature, scenario=index)
-        self.assertIn("Saving leaves it inactive.", editor)
-        self.assertIn('id="resource-text"', editor)
-        resources.save("prompts", "scenario-note", resources.digest.hexdigest(), "# Revised inactive note", self.identity)
+        scenarios = scenario_state(self.root, "one")
+        scene = next(scene for feature in scenarios["features"] for scene in feature["scenarios"] if scene["id"] == rule)
+        note = next(row for row in scene["retainedInstructions"] if row["id"] == "scenario-note")
+        self.assertFalse(note["active"])
+        save_scenarios(self.root, "one", scenarios["revision"], {"instructions": {rule: {
+            "id": note["id"], "role": note["role"], "active": False, "text": "# Revised inactive note"}}}, self.identity)
         self.assertEqual(path.read_text(), "# Revised inactive note")
         self.assertFalse(GraphResources(self.root, "one").rule_prompts)
         self.assertNotIn("scenario-note", prompt_state(self.root, "one")["items"])

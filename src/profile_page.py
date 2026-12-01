@@ -3,10 +3,6 @@
 import json
 from base64 import b64encode
 from hashlib import sha256
-from dataclasses import replace
-from assistant.followups.contracts import FollowupContext, FollowupError
-from assistant.followups.evaluation import match_followup_rule
-from assistant.followups.validation import parse_followup_rules
 from html import escape
 from pathlib import Path
 
@@ -17,7 +13,6 @@ from .authoring_selection import authoring_state
 from .authoring_ui import authoring_dialogs, model_control
 from .configuration import ConfigError
 from .graph_resources import GraphResources
-from .graph_resource_views import scenario_steps
 from .graph_layout import graph_layout
 from .model_form import FormError
 from .profile_discovery import explore, ontology_terms
@@ -81,28 +76,11 @@ def handle(handler):
                 raise ConfigError("config_changed")
             action = fields["action"]
             graph = state["graph"]
-            if action in {"scenario-steps", "wording-check"}:
-                content = fields.get("content")
-                if content is None:
-                    content = GraphResources(root,key).items["rules"][fields["id"]].text
-                try:
-                    rule = parse_followup_rules(content)[int(fields["scenario"])]
-                except (IndexError, FollowupError) as error:
-                    raise FormError("Check the scenario wording before trying its conditions.") from error
-                if action == "scenario-steps":
-                    return handler._reply(200, scenario_steps(content, rule))
-                lines = content.splitlines()
-                results = []
-                for cond in rule.conditions:
-                    outcome = "Turn state needed"
-                    if cond.type in ("userMessageMatches", "userMessageDoesNotMatch"):
-                        matched = match_followup_rule(replace(rule, conditions=(cond,)), FollowupContext(user_message=fields["wording"])).matched
-                        outcome = "Matches" if matched else "Does not match"
-                    results.append((lines[cond.line-1].strip().partition(" ")[2], outcome))
-                return handler._reply(200, {"conditions":results})
             if action in {"resource-review", "resource-save"}:
                 data = fields["resource"]
                 resources = GraphResources(root, key)
+                if data["kind"] != "prompts" or data["id"] in resources.scenario_instructions:
+                    raise FormError("Open this resource in Scenarios.")
                 book_revision = fields.get("portfolioRevision")
                 if book_revision:
                     try:
