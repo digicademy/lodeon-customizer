@@ -123,6 +123,7 @@ def handle(handler):
                 entries = [{"path": path, "terms": file_terms(root, path, files.get(path))} for path in [*names, *files]]
                 return handler._reply(200, {"entries": entries})
             save_ontologies(config, key, revision, names, files, doc)
+            server.grants.catalog_changed(graphs=True)
             return handler._reply(200, {"saved": True})
     except (ConfigError, FormError, OSError) as error:
         stale = isinstance(error, ConfigError) and str(error) == "config_changed"

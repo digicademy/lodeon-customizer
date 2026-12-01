@@ -191,6 +191,8 @@ def handle(handler):
                             updated = edited_bytes(raw, submitted)
                             if updated != raw:
                                 replace_bytes(target, updated)
+                                if path in references or item.owners:
+                                    server.grants.catalog_changed(graphs=True)
                             return redirect(handler, url(path, query=query, category=category) + "&saved=1")
                     else:
                         content = raw.decode("utf-8-sig")

@@ -70,8 +70,8 @@ async function main() {
     async function hostedPage(origin) {
       const page = await context.newPage();
       // Supply just the hosted HTML. All loopback requests use the real network.
-      await page.route(origin + "/", route => route.fulfill({ contentType: "text/html", body: "<title>Test</title>" }));
-      await page.goto(origin);
+      await page.route(origin + "/lodeon/", route => route.fulfill({ contentType: "text/html", body: "<title>Test</title>" }));
+      await page.goto(origin + "/lodeon/");
       assert.equal(await page.evaluate(() => isSecureContext && location.origin), origin);
       return page;
     }
@@ -89,7 +89,7 @@ async function main() {
       const { status, count, grant } = await page.evaluate(async base => {
         const options = { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" };
         const pair = await fetch(base + "/v1/connect", { ...options, method: "POST",
-          headers: { "Content-Type": "application/json" }, body: JSON.stringify({models: true}) });
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({models: true, instance: new URL(".", location.href).href}) });
         if (!pair.ok) throw Error("Connect failed " + pair.status);
         const { grant } = await pair.json();
         const auth = { ...options, headers: { Authorization: "Bearer " + grant } };

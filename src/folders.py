@@ -65,6 +65,6 @@ def open_folder(server, value):
         finally:
             candidate.unlink(missing_ok=True)
     server.data, server.identity = data, identity
-    server.set_models(models)
+    server.set_models(models, new_package=not same_folder, graphs_changed=True)
     server.folder_warning = ""
     return same_folder

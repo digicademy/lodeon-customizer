@@ -21,11 +21,11 @@ from .connection_page import graph_get, graph_post
 from .external_tools_page import tools_get
 from .ontology_page import handle as handle_ontologies
 from .graph_resource_page import handle as handle_graph_resources
-from .gui_library import library_page
 from .import_page import handle_import
 from .profile_page import handle as handle_profile_designer
 from .execution import execute_model
 from .grants import Grants, graph_roster
+from .graph_offers import deployment, graph_offers
 from .instance_form import read_catalog
 
 
@@ -36,12 +36,14 @@ ROUTES = {
     "graph-authoring/result": "POST",
     "catalog": "GET",
     "targets": "GET",
+    "changes": "POST",
+    "graphs": "GET",
     "broker": "POST",
     "invoke": "POST",
     "cancel": "POST",
     "disconnect": "POST",
 }
-BODY = {"connect", "instance-models", "graph-authoring/next", "graph-authoring/result", "broker", "invoke", "cancel"}
+BODY = {"connect", "changes", "instance-models", "graph-authoring/next", "graph-authoring/result", "broker", "invoke", "cancel"}
 STATUS = {
     "denied": 403,
     "invalid_request": 400,
@@ -127,12 +129,16 @@ class ModelService(ThreadingHTTPServer):
         super().__init__(address, ModelHandler)
         self.hosts = {f"127.0.0.1:{self.server_port}", f"localhost:{self.server_port}"}
 
-    def set_models(self, models):
-        if hasattr(self, "grants"):
-            self.grants.close()
+    def set_models(self, models, *, new_package=False, graphs_changed=False):
+        profiles = set(models.profile_ids) | set(models.brokers)
+        if hasattr(self, "grants") and not new_package and self.models.instance == models.instance:
+            self.grants.catalog_changed(models=True, graphs=graphs_changed, profiles=profiles)
+        else:
+            if hasattr(self, "grants"):
+                self.grants.close()
+            self.grants = Grants(models.origin, profiles)
         self.authoring_requests = {}
         self.models = models
-        self.grants = Grants(models.origin, set(models.profile_ids) | set(models.brokers))
 
 
 class ModelHandler(BaseHTTPRequestHandler):
@@ -218,16 +224,14 @@ class ModelHandler(BaseHTTPRequestHandler):
             ):
                 return files_page(self)
             if self.command == "GET" and "Origin" not in self.headers:
-                if self.path == "/gui-library":
-                    return library_page(self)
                 with self.server.settings_lock:
                     route, _, result = self.path.partition("?")
                     updates = {
-                        ("/models", "saved"): "Model saved. Reconnect your LODEON tab to refresh its model list.",
+                        ("/models", "saved"): "Model saved.",
                         ("/models", "saved=key"): "API key saved locally.",
                         ("/models", "saved=settings"): "Instance model settings saved.",
                         ("/models", "reset"): "Instance settings restored.",
-                        ("/brokers", "saved"): "Broker saved. Reconnect your LODEON tab to refresh its model list.",
+                        ("/brokers", "saved"): "Broker saved.",
                     }
                     if route in ("/models", "/brokers", "/graphs") and (result in ("", "removed", "imported") or (route, result) in updates):
                         area = route[1:]
@@ -236,7 +240,7 @@ class ModelHandler(BaseHTTPRequestHandler):
                             note = "Imported into the open package."
                         elif result == "removed":
                             note = ("Graph removed from the package." if area == "graphs" else
-                                    f"Personal {area[:-1]} removed. Reconnect your LODEON tab to refresh its model list.")
+                                    f"Personal {area[:-1]} removed.")
                         return page(self, note, area=area)
                     if self.path == "/connection-status":
                         return self._reply(200, {"connected": self.server.grants.connected(), "instance": self.server.models.instance})
@@ -295,9 +299,11 @@ class ModelHandler(BaseHTTPRequestHandler):
                 raise ValueError("invalid_request")
             if route == "connect":
                 body = self._body(route)
-                _closed(body, {"models"}, {"knowledgeGraphs"})
+                _closed(body, {"models", "instance"}, {"knowledgeGraphs"})
                 if not isinstance(body["models"], bool):
                     raise ValueError("invalid_request")
+                if deployment(body["instance"]) != deployment(models.instance):
+                    raise ValueError("denied")
                 graphs = graph_roster(body["knowledgeGraphs"]) if "knowledgeGraphs" in body else None
                 return self._reply(200, grants.connect(origin, models=body["models"], graphs=graphs), origin=origin)
             auth = self.headers.get("Authorization", "")
@@ -305,28 +311,42 @@ class ModelHandler(BaseHTTPRequestHandler):
                 raise ValueError("denied")
             token = auth[7:]
             grant = grants.get(origin, token)
-            if route != "disconnect" and not grant.models_allowed:
+            if route == "graphs" and grant.instance_graphs is None:
+                raise ValueError("denied")
+            if route not in {"disconnect", "changes", "graphs"} and not grant.models_allowed:
                 raise ValueError("denied")
             body = self._body(route)
-            if route == "instance-models":
-                installed = read_catalog(body)
-                grants.share_models(origin, token, installed)
-                result = {k: v for k, v in models.instance_settings.items() if k in installed and v}
+            if route == "changes":
+                _closed(body, {"revision"})
+                result = grants.next_change(origin, token, body["revision"])
+            elif route in {"graphs", "targets", "catalog", "broker", "instance-models"}:
+                with self.server.settings_lock:
+                    current = self.server.models
+                    grant = grants.get(origin, token)
+                    if route == "graphs":
+                        try:
+                            result = graph_offers(self.server.data, current, grant.instance_graphs)
+                        except (OSError, ValueError, AttributeError, yaml.YAMLError):
+                            raise ValueError("conflict") from None
+                    elif route == "targets":
+                        result = current.targets(grant.profiles)
+                    elif route == "catalog":
+                        result = current.catalog(grant.profiles.intersection(current.profile_ids))
+                    elif route == "broker":
+                        _closed(body, {"revision", "target"})
+                        if body["revision"] != current.revision:
+                            raise ValueError("conflict")
+                        result = current.selected_broker(body["target"], grant.profiles)
+                    else:
+                        installed = read_catalog(body)
+                        grants.share_models(origin, token, installed)
+                        result = {k: v for k, v in current.instance_settings.items() if k in installed and v}
             elif route == "graph-authoring/next":
                 _closed(body, set())
                 result = grants.next_authoring(origin, token)
             elif route == "graph-authoring/result":
                 grants.finish_authoring(origin, token, body)
                 result = None
-            elif route == "catalog":
-                result = models.catalog(grant.profiles.intersection(models.profile_ids))
-            elif route == "targets":
-                result = models.targets(grant.profiles)
-            elif route == "broker":
-                _closed(body, {"revision", "target"})
-                if body["revision"] != models.revision:
-                    raise ValueError("conflict")
-                result = models.selected_broker(body["target"], grant.profiles)
             elif route == "disconnect":
                 grants.revoke(grant.connection)
                 return self._reply(204, origin=origin)

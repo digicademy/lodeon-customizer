@@ -8,13 +8,13 @@ This README covers the package format, local development, verification and publi
 
 ## Choose, reload or install a local package
 
-On **Home**, choose **Choose folder…** under **Package folder**. Use **Browse…** to select a directory on your computer, or enter its path and choose **Open folder**. An empty directory starts a package. A package with a manifest but no configuration gets an empty `config.yml`. The app remembers the folder for the next launch. **Reload configuration** reads edits made on disk. Switching or reloading revokes active connections. Return to **Customize Workbench** in the LODEON tab to reconnect.
+On **Home**, choose **Choose folder…** under **Package folder**. Use **Browse…** to select a directory on your computer, or enter its path and choose **Open folder**. An empty directory starts a package. A package with a manifest but no configuration gets an empty `config.yml`. The app remembers the folder for the next launch. **Reload configuration** reads edits made on disk. Editor tabs that remember this workbench connection can reconnect automatically when the open package permits their deployment URL.
 
 The three tiles on Home count the models, brokers and knowledge graphs defined in this package. Open a tile or use the sidebar to reach its editor. A partial model or broker stays available for authoring while its incomplete definition is excluded from local execution.
 
 **Files** groups the open package's public files by purpose. Choose a category or search by name, folder or use. Open a file to see its path, its contents where available and the editor responsible for it. For example, a Markdown instruction bound to a follow-up rule links to its scenario. Use **Edit file** to change an independent Markdown document or SPARQL query, then **Save file**. Credentials and private Customizer settings stay outside the inventory.
 
-Set **Package ID** and **Package version** on Home, then choose **Save package details**. A new manifest starts with `local/<folder-name>` and version `0.1.0`. Each package in an instance registry needs a distinct ID. The sidebar identifies the Customizer build. **GUI library** opens interactive examples of the controls in both themes. Edits to its examples last only while the library is open.
+Set **Package ID** and **Package version** on Home, then choose **Save package details**. A new manifest starts with `local/<folder-name>` and version `0.1.0`. Each package in an instance registry needs a distinct ID. The sidebar identifies the Customizer build.
 
 **Models.** Under **Personal models**, choose **Add model** or open a model’s card. Saving returns to the list. If the provider needs a key, choose **Enter provider API key** on the card. The key is stored in the root `.env`. Under **Instance models**, open a model shared by the connected workbench to change Temperature or Top P for your own use. **Reset settings** returns to the list with the published values restored and the **Customized** marker cleared.
 
@@ -40,6 +40,7 @@ The prompt registry uses `systemPrompt` to select the base instruction. Each of 
 | `config.yml` | Portable Core configuration, including model, broker and knowledge graph definitions. Routed broker prompts belong under the configured prompt registry. |
 | `.env` | Created when you save a provider key. You can also add endpoint variables here. |
 | `.data/customizer.yml` | Private service identity, approved instance URL and per-instance sampling preferences. |
+| `.data/instance-graph-sources.yml` | Records the source workbench for explicitly customized instance graphs so their availability follows that workbench’s authorized graph list. |
 | `.gitignore` | Excludes local credentials, private settings, runtime data and caches. |
 
 To install the package on an instance, add the directory that contains the manifest to the ordered `packages` list in that instance’s package registry. Include the manifest, configuration and any routing prompts when sharing it. Core excludes `.data` and `.env` from assembly. Supply provider variables through the target instance’s environment and use endpoints reachable from that instance. A mixed broker needs its referenced instance models. If this is the only model package, select a default model or broker. Clearing the default allows another package to supply it.
@@ -58,7 +59,7 @@ Open a card under **Knowledge Graphs** or choose **Add graph** and enter a name 
 
 **Ontologies** lists the files linked to this graph in package order. Choose a package file or drop a Turtle or RDF/XML file, inspect its classes and properties, and use a term to start a path. Reorder or unlink the files and save. **External Tools** shows the graph’s requested tools and their fixed arguments. Tool authorization belongs to the instance.
 
-On explicit Connect, a workbench that allows graph customization shares its authorized graph summaries. Open a shared card to prepare settings in the same package. Supply an endpoint for local tests. Import a published package to edit its ontology, prompt and other source files. Personal graph selection and execution in the connected Editor are scheduled in the [roadmap](ROADMAP.md).
+When connected, a workbench that allows graph customization shares its authorized graph summaries. Open a shared card to prepare settings in the same package. Supply an endpoint for local tests. Import a published package to edit its ontology, prompts and other source files. Saving updates the graph choices in connected Editor tabs. Each personal choice retains its service and graph identity, even when an installed graph uses the same ID. Executing personal graphs in the Editor is covered by the [next roadmap step](ROADMAP.md).
 
 1. Open **Query Builder**. Under **Design Paths with AI**, ask your selected model for paths. Tick the suggestions you want and choose **Add selected paths**. They appear together in the **Path designer**, where **Edit path** opens any one of them. The other suggestions remain available on this page after you save. To inspect one before adding it, choose **Open on canvas**. For manual editing, choose **New path**. Drag classes, properties and values onto the canvas, or use their keyboard controls. Open a class, path or value to edit its settings. **Designer settings** includes prefixes, reusable lookups and Assistant guidance.
 2. **Save** writes the optional `profile.yml` and generates `assistant-schema.json` and `sparnatural.ttl` together. The **Package files** buttons show their saved contents. A conflicting independent edit opens a comparison before replacement. The separate **Try the Visual Query Builder** uses the last saved Turtle. Select a path, inspect its SPARQL and choose **Run query** to display the endpoint response.
@@ -82,7 +83,9 @@ The open package’s own prompt registry controls the Assistant when somebody la
 
 ## Instance settings and connections
 
-The Customizer stores temperature and Top P overrides in `instanceModelSettings` in `.data/customizer.yml`, keyed by the saved instance URL and model ID. **Reset settings** removes that model’s overrides. The connected tab refreshes its effective values when Model information opens, while it is visible, or when the window regains focus. Changes to the personal model or broker catalog require reconnection.
+The Customizer stores temperature and Top P overrides in `instanceModelSettings` in `.data/customizer.yml`, keyed by the saved instance URL and model ID. **Reset settings** removes that model’s overrides. Saving or importing updates the permitted offerings in connected Editor tabs. This includes changes to a referenced file when its registered path stays the same.
+
+**Connect** remembers the choice for the exact deployment and account in that browser. Each tab checks its current permissions and obtains a fresh grant from the desktop app. Restarting the app or browser resumes the connection. **Disconnect** in one tab clears the choice across tabs for that deployment and account.
 
 The hosted instance owns orchestration, tools, SPARQL and final synthesis. The connected tab passes prepared model calls to the Customizer and returns their results to Core. A mixed broker uses the same connection for its local workers. Core calls its authorized instance workers directly. Provider keys remain local. Future capabilities such as Git transfer require separate authorization. [Protocol](PROTOCOL.md) · [Roadmap and browser evidence](ROADMAP.md)
 

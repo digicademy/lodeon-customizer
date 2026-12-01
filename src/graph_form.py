@@ -11,6 +11,8 @@ from resolver.schema_validation import relative_path
 from .configuration import ConfigError, load_configuration, update_settings
 from .model_form import FormError
 from .graph_request import endpoint_url, read_result
+from .graph_offers import source_change
+from .package_write import publish_files
 
 
 def package_path(root, name, extensions):
@@ -92,7 +94,11 @@ def save_graph(config, fields, *, key="", creating=False, shared=False, inherite
         elif graph.get("defaultProfile") == key:
             graph.pop("defaultProfile")
 
-    update_settings(config, fields["revision"], load_configuration, edit)
+    if shared:
+        publish_files(config, fields["revision"], {}, edit, load_configuration,
+                      private_files=source_change(config.parent, key, fields["instance"]))
+    else:
+        update_settings(config, fields["revision"], load_configuration, edit)
     return key
 
 
@@ -111,7 +117,8 @@ def remove_graph(config, key, revision):
         del profiles[key]
         for node in ("sparql", "graphExplorer"):
             doc.get("nodes", {}).get(node, {}).get("profiles", {}).pop(key, None)
-    update_settings(config, revision, load_configuration, edit)
+    publish_files(config, revision, {}, edit, load_configuration,
+                  private_files=source_change(config.parent, key, None))
 
 
 def check_endpoint(sparql):

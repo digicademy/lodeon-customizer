@@ -35,13 +35,6 @@ html[data-theme=night] {
 .rail-build strong, .rail-build span { display: block; }
 .rail-build strong { color: var(--lodeon-text); font-weight: 600; }
 .rail-build code { font-size: inherit; }
-.kg-rail .rail-build .rail-library-link {
-  display: inline-flex; align-items: center; gap: .4rem; width: fit-content;
-  margin-bottom: .45rem; color: var(--lodeon-text); font-size: .82rem; font-weight: 600; text-decoration: none;
-}
-.kg-rail .rail-build .rail-library-link:is(:hover, [aria-current="page"]) {
-  text-decoration: underline; text-underline-offset: .2em; color: var(--ui-accent-text);
-}
 .kg-page { width: 100%; max-width: 96rem; }
 .kg-page .kg-lead { margin: 8px 0 24px; max-width: 78ch; }
 .kg-page h2, .dialog-content h2 { font-size: 1.12rem; }
@@ -168,7 +161,6 @@ dialog:is(.workspace-dialog, #customizer-help) :is(.ui-close-control, [data-help
   .kg-rail nav { display: flex; flex-wrap: wrap; }
   .kg-rail nav a { min-height: 2rem; }
   .rail-build { display: flex; flex-wrap: wrap; gap: .55rem; align-items: baseline; margin: .45rem .35rem 0; padding: .45rem 0 0; }
-  .kg-rail .rail-build .rail-library-link { margin: 0 .3rem 0 0; }
   .editor-grid { grid-template-columns: 1fr; }
   .kg-crumb { padding: .3rem .8rem; }
   .kg-page { padding: 1.1rem; }

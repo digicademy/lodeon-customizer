@@ -101,10 +101,8 @@ def workspace_frame(content, *, server, area, title, footer="", crumbs=(), graph
     else:
         revision_html = f'<span>{escape(revision or "Development checkout")}</span>'
     version = escape(build["App version"]) if build.get("App version") else ""
-    selected = ' aria-current="page"' if area == "gui-library" else ""
     rail = (f'<aside class="kg-rail"><h2>Package workspace</h2><nav aria-label="Package">{"".join(navigation)}</nav>'
-            f'{graph_nav}<div class="rail-build"><a class="rail-library-link" href="/gui-library"{selected}>GUI library</a>'
-            f'<strong>Customizer {version}</strong>{revision_html}</div></aside>')
+            f'{graph_nav}<div class="rail-build"><strong>Customizer {version}</strong>{revision_html}</div></aside>')
     if not graph_nav:
         content = f'<section class="kg-page">{content}</section>'
     section = (f'<span aria-hidden="true">›</span><span data-graph-section>{escape(section_title)}</span>'

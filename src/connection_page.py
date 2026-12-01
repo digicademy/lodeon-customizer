@@ -108,6 +108,7 @@ def graph_post(handler):
                 save_graph(config, fields, key=key, creating=shared, shared=shared, inherited=profile if shared else None)
             elif action == "remove":
                 remove_graph(config, key, fields["revision"])
+                server.grants.catalog_changed(graphs=True)
                 return redirect(handler, "/graphs?removed")
         except ConfigError as error:
             if str(error) == "config_changed":
@@ -123,6 +124,7 @@ def graph_post(handler):
                                      submitted=fields if action == "save" else None,
                                      shared=shared, message=message, status=400)
         if action != "test":
+            server.grants.catalog_changed(graphs=True)
             return redirect(handler, f'/graphs/edit/{quote(key, safe="")}?saved')
     # A test uses the draft address and leaves the package free for concurrent edits.
     try:

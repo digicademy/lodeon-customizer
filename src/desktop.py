@@ -163,7 +163,7 @@ def instance_page(handler, key, message="", status=200, *, submitted=None):
     server = handler.server
     model = server.grants.visible_models().get(key)
     if not model:
-        return page(handler, "Reconnect your LODEON tab to load its available models.", 409, area="models")
+        return page(handler, "Open the connected LODEON workbench to share its available models.", 409, area="models")
     private = server.data / PRIVATE_SETTINGS
     content, footer, title = instance_editor(model, server.models.instance_settings.get(key, {}),
                                              config_revision(private, private.read_bytes()),
@@ -307,7 +307,7 @@ def local_action(handler):
                     raise ConfigError("config_changed")
                 reloaded = open_folder(server, fields["folder"])
                 message = "Configuration reloaded from disk." if reloaded else "Package folder selected."
-                return page(handler, message + " Reconnect your LODEON tab.")
+                return page(handler, message)
             if handler.path == "/package":
                 update_settings(server.data / "lodeon.package.yml", fields["revision"], read_manifest,
                                 lambda doc: doc.update(id=fields["packageId"].strip(), version=fields["version"].strip()))
@@ -323,9 +323,10 @@ def local_action(handler):
             elif handler.path == "/instance-model":
                 key = fields["profile"]
                 if key not in server.grants.visible_models():
-                    return page(handler, "Reconnect your LODEON tab to load its available models.", 409)
+                    return page(handler, "Open the connected LODEON workbench to share its available models.", 409)
                 saved = save_sampling(private, fields, server.models, check_private)
                 server.models.instance_settings = saved.instance_settings
+                server.grants.catalog_changed(models=True)
                 location = "/models?reset" if fields.get("reset") == "1" else "/models?saved=settings"
             elif handler.path == "/broker":
                 _, models = broker_form.save_broker(config, fields, check)

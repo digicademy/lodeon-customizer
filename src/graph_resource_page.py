@@ -61,6 +61,7 @@ def handle(handler):
                     except FormError as error:
                         status, notice = 400, str(error)
                     else:
+                        handler.server.grants.catalog_changed(graphs=True)
                         target = {"kind": kind, "id": selected, "saved": "1"}
                         return redirect(handler, url.path + "?" + urlencode(target))
                 elif query.get("saved") == ["1"]:

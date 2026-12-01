@@ -1,6 +1,6 @@
-# LODEON Customizer personal model protocol v1
+# LODEON Customizer connection protocol v1
 
-This contract covers personal model invocation and broker discovery. The desktop
+This contract covers Editor connections, graph and model discovery, and personal model invocation. The desktop
 app bundles the Core runtime and its public payload schemas. Local model routes, the Core exchange and the hosted Settings catalog client
 are implemented. The Editor also runs the v1 invocation exchange for chat,
 probe and suggestions. Each reservation binds its own grant connection,
@@ -18,8 +18,7 @@ A model connection grant cannot authorize configuration or key edits.
 The desktop app listens on `http://127.0.0.1:8765`. The user saves one
 LODEON instance URL on the app's local settings page. HTTPS is required except
 for HTTP on the exact hosts `localhost`, `127.0.0.1` and `[::1]`. A deployment path is
-retained for display. Browser permission is granted to its serialized origin
-(scheme, hostname and port), which is the boundary a browser can enforce.
+part of the handshake. The Editor supplies its deployment URL, and the desktop compares its normalized origin and deployment path with the saved address. A trailing slash is optional. The browser enforces the origin (scheme, hostname and port). Deployments sharing an origin share that browser trust boundary.
 The desktop reads the service identity, saved URL and per-instance sampling settings from the package’s private `.data/customizer.yml`. Core assembly excludes that directory and the root `.env`. Its local-only `GET /connection-status` reports the saved URL and whether a grant is active. It returns no tokens or model data.
 
 The app starts with no authorized origin. The package, folder, instance, model, key and
@@ -27,8 +26,7 @@ broker management forms belong to the desktop origin. `POST /models/remove`
 and `POST /brokers/remove` delete one local definition at the form's recorded
 configuration revision. A broker reference blocks removal of its member.
 Only the key reference appears in YAML and the password field opens empty.
-Management writes require the local Host and its own Origin. Changing the
-personal target catalog revokes active connections. The hosted page cannot
+Management writes require the local Host and its own Origin. Changing the open package folder or its configured instance revokes active grants. Saving models, brokers and graph edits wakes the relevant catalog subscriptions. The hosted page cannot
 administer the app, read a key or change the permitted instance.
 
 The hosted client contacts the loopback service with credentials omitted,
@@ -42,9 +40,11 @@ instance. The existing browser evidence and its limits are in the roadmap.
 
 | Method and path | Request | Result |
 | --- | --- | --- |
-| POST `/v1/connect` | JSON `{models: boolean, knowledgeGraphs?: GraphSummary[]}` from the saved instance’s origin. The models flag grants model routes. When graph customization is permitted, the tab supplies its authorized graph summaries. | `200 {connectionId, grant, expiresInSeconds}` |
+| POST `/v1/connect` | JSON `{instance: deploymentURL, models: boolean, knowledgeGraphs?: GraphSummary[]}` from the saved instance’s origin. The models flag grants model routes. When graph customization is permitted, the tab supplies its authorized graph summaries. | `200 {connectionId, grant, expiresInSeconds}` |
 | GET `/v1/catalog` | Local bearer grant | `200 {revision, models}` |
-| GET `/v1/targets` | Local bearer grant | Models, broker summaries and optional default |
+| GET `/v1/targets` | Model-scoped bearer grant | Models, broker summaries and optional default |
+| GET `/v1/graphs` | Graph-scoped bearer grant | `{graphs: [{target, label, description?, instanceProfileId?}], defaultTarget?}`. A graph target contains `{source: "personal", serviceId, profileId}`. |
+| POST `/v1/changes` | Bearer grant and `{revision: string}` | `200 {revision: string}` containing the current opaque change cursor. Only one request may wait per grant. |
 | POST `/v1/instance-models` | Grant and `{models: [{id, label, provider, sampling}]}` from the current authorized instance status | Per-model sampling overrides for those IDs. Sampling accepts only optional temperature and topP. The connected tab can repeat this exchange with its authorized instance roster to refresh saved overrides. An empty result clears its previous overrides. The roster expires with its grant. |
 | POST `/v1/graph-authoring/next` | Local bearer grant and `{}` from the connected Editor. Requires both model and graph permissions. | One reviewed `{callId, modelProfileId, messages}` request, or 204 after an idle poll. |
 | POST `/v1/graph-authoring/result` | Same local grant and `{callId, content}` or `{callId, error}`. | 204 on completion. Only the grant which received the call may complete it, once. |
@@ -63,10 +63,18 @@ and `externalToolCount`. The last field counts configured assignments. Individua
 tool availability remains unknown. The tab omits the roster without graph
 permission and sends an empty list if it can share graphs but has none. The
 desktop keeps this metadata in the active grant. The Editor disconnects when
-the authorized roster or its permission changes. Disconnecting or expiry
+the session or its permissions change and obtains a new authorized grant when appropriate. Disconnecting or expiry
 removes the roster from the desktop view. A local contribution can override the shared label and description alone.
 Testing the endpoint requires a locally supplied address. Editing a published
 graph’s source files requires importing its package.
+
+### Remembering the connection and updating catalogs
+
+The Editor remembers the user's Connect choice for one deployment and account in the browser. Each tab pairs separately and keeps its grant, catalogs and change cursor in memory. An explicit Disconnect clears the shared choice, cancels requests and releases the active tab grants. When the app becomes available after a restart, a remembered connection performs the handshake again.
+
+At connection, send `{"revision": ""}` to `/changes` before reading the authorized catalogs. Poll again with the returned cursor. The service wakes the request after a successful change or returns the same cursor after at most 15 seconds. Expiry and revocation interrupt the poll. A waiting request holds no package lock and reads no files. The cursor reflects the grant's model and graph scopes. A connection-only grant sees a constant cursor. On a changed cursor, fetch the authorized catalogs again, including saved sampling overrides. A resource-only save can change the cursor while keeping every displayed label identical. Model operations continue to validate the separate `/targets` revision.
+
+Graph offers contain public labels, descriptions and identities. On **Customize for this package**, the desktop records the source deployment for the graph in the excluded `.data/instance-graph-sources.yml`. It only offers that override if the same deployment grants access to the original graph. An imported partial definition needs a matching entry in the grant's graph roster. A complete independently authored graph keeps its own personal identity even when a hosted graph has the same ID. Graph discovery grants no right to execute the graph or retrieve package files.
 
 ### Graph authoring with an instance model
 
@@ -115,7 +123,7 @@ browser starts the ordinary operation and relays calls concurrently. The new
 base path is `/api/assistant/delegation/v1`. Requests to Core use the existing
 instance authentication. The exchange additionally requires an exact same-origin
 Editor request. A disabled Assistant always takes precedence.
-Status exposes the effective session permissions in `customizer: {allowed, models, knowledgeGraphs}` independently of the installed-model count. The Editor requests the model scope only when `models` is true. A connection-only grant is denied on every local model route. The KG permission is reserved for the planned KG capability. Service
+Status exposes the effective session permissions in `customizer: {allowed, models, knowledgeGraphs}` independently of the installed-model count. The Editor requests the model scope only when `models` is true. A connection-only grant is denied on every local model route. The KG permission enables the authorized roster exchange and graph catalog. Service
 addresses, other users' offers and local pairing state stay out of status.
 
 1. **Reserve.** `POST /operations` accepts exactly one selection (personal offer, personal broker or installed model ID in `instance`) and
@@ -187,8 +195,9 @@ to 2 MiB per JSON request body.
 
 The local service allows up to 32 concurrent grants lasting up to one day.
 The active configuration has a shared budget of 1,024 calls and 2³¹ output
-tokens. Reconnection does not replenish it. Saving locally or restarting the
-app resets the budget and invalidates earlier grants. An invocation reserves
+tokens. Reconnecting and editing models or graphs retain the current budget.
+Opening another package, changing the configured instance or restarting the
+app starts a fresh grant store and budget. An invocation reserves
 its full output ceiling. Early cancellation consumes one call slot and
 prevents later execution of the same ID within that grant.
 

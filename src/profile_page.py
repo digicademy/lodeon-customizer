@@ -91,6 +91,7 @@ def handle(handler):
                                        create=data["create"], workflow=data.get("workflow"), preview=action == "resource-review")
                 if action == "resource-review":
                     return handler._reply(200, {"files":files})
+                server.grants.catalog_changed(graphs=True)
                 response = {"revision":snapshot(root, key)["revision"], "resourceRevision":GraphResources(root,key).digest.hexdigest()}
                 if book_revision:
                     response["portfolioRevision"] = portfolio(root,key)["revision"]
@@ -99,6 +100,8 @@ def handle(handler):
                 return handler._reply(200, {"markdown": section_text("", None, fields["entry"])})
             if action == "question":
                 book = save_question(root, key, fields["portfolioRevision"], fields["original"], fields["entry"], server.identity)
+                if book["revision"] != fields["portfolioRevision"]:
+                    server.grants.catalog_changed(graphs=True)
                 return handler._reply(200, {"portfolio": book, "revision": snapshot(root, key)["revision"]})
             if action == "review":
                 return handler._reply(200, preview_outputs(root, state, fields["profile"]))
@@ -111,6 +114,8 @@ def handle(handler):
                         pass
                 updated = save(root, key, state["revision"], fields["profile"],
                                replace_divergent=fields.get("replaceDivergent") is True)
+                if updated != state["revision"]:
+                    server.grants.catalog_changed(graphs=True)
                 response = {"key": key, "revision": updated}
                 if synchronize_book:
                     try:

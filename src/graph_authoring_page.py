@@ -81,6 +81,9 @@ def handle_graph_page(handler, *, title, snapshot, screen, edit, prepare=None):
                 grants = server.grants
             else:
                 result = edit(server, root, key, state, fields)
+                if (action == "save" and isinstance(result, dict) and "revision" in result
+                        and result["revision"] != state["revision"]):
+                    server.grants.catalog_changed(graphs=True)
 
         if action != "generate":
             # A reference query uses the checked graph connection without holding the package lock during HTTP.

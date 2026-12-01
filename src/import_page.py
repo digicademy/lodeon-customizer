@@ -176,7 +176,9 @@ def handle_import(handler):
                                 raise FormError("Confirm the shared resource changes before importing.")
                             models = plan.apply(identity)
                             if area != "graphs" or plan.shared_scope:
-                                server.set_models(models)
+                                server.set_models(models, graphs_changed=area == "graphs" or plan.shared_scope)
+                            else:
+                                server.grants.catalog_changed(graphs=True)
                             return redirect(handler, f"/{area}?imported")
                 elif action in {"review", "apply"}:
                     raise FormError("Choose at least one of the listed definitions.")

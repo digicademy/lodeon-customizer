@@ -11,6 +11,7 @@ from .model_form import FormError
 
 
 AUTHORING_POLL_SECONDS = 15
+CATALOG_POLL_SECONDS = 15
 # A connected tab keeps one long poll open, including during inference.
 AUTHORING_LEASE_SECONDS = AUTHORING_POLL_SECONDS * 3
 AUTHORING_ERRORS = {
@@ -66,6 +67,7 @@ class Grant:
     authoring_until: float = 0
     authoring_call: AuthoringCall | None = None
     authoring_polling: bool = False
+    catalog_polling: bool = False
     used: set = field(default_factory=set)
     cancelled: set = field(default_factory=set)
 
@@ -79,6 +81,44 @@ class Grants:
         self.tokens = tokens
         self.lifetime = lifetime
         self.active = {}
+        self.model_cursor = uuid4().hex
+        self.graph_cursor = uuid4().hex
+
+    def catalog_changed(self, *, models=False, graphs=False, profiles=None):
+        """Publish only a cursor. Catalogs remain behind their respective grant."""
+        with self.lock:
+            if models:
+                self.model_cursor = uuid4().hex
+            if graphs:
+                self.graph_cursor = uuid4().hex
+            if profiles is not None:
+                self.profiles = frozenset(profiles)
+                for grant in self.active.values():
+                    if grant.models_allowed:
+                        grant.profiles = self.profiles
+            self.lock.notify_all()
+
+    def next_change(self, origin, token, revision):
+        if not isinstance(revision, str) or len(revision) > 128:
+            raise ValueError("invalid_request")
+        with self.lock:
+            grant = self.get(origin, token)
+            if grant.catalog_polling:
+                raise ValueError("busy")
+            grant.catalog_polling = True
+            deadline = min(grant.ends, time.monotonic() + CATALOG_POLL_SECONDS)
+            try:
+                while True:
+                    self.get(origin, token)
+                    cursor = (self.model_cursor if grant.models_allowed else "") + (
+                        self.graph_cursor if grant.instance_graphs is not None else "")
+                    cursor = cursor or grant.connection
+                    remaining = deadline - time.monotonic()
+                    if revision != cursor or remaining <= 0:
+                        return {"revision": cursor}
+                    self.lock.wait(remaining)
+            finally:
+                grant.catalog_polling = False
 
     def permits_origin(self, origin):
         return self.origin is not None and self.origin == origin
@@ -126,7 +166,7 @@ class Grants:
         with self.lock:
             grant = next((g for g in self.active.values() if g.connection == connection_id), None)
             if grant is None or not grant.models_allowed or grant.instance_graphs is None:
-                raise FormError("Reconnect the Editor to use this instance model.")
+                raise FormError("Open the connected Editor to use this instance model.")
             if grant.authoring_call is not None:
                 raise FormError("The connected Editor is handling another suggestion. Try again when it finishes.")
             call = AuthoringCall(request_id, profile_id, messages, cancelled)
@@ -138,7 +178,7 @@ class Grants:
                         raise FormError("The authoring request was cancelled.")
                     remaining = min(grant.ends, grant.authoring_until) - time.monotonic()
                     if remaining <= 0 or not self.origin or profile_id not in (grant.instance_models or {}):
-                        raise FormError("The instance model is no longer available. Reconnect the Editor or choose another model.")
+                        raise FormError("The instance model is no longer available. Open the connected Editor or choose another model.")
                     if call.error:
                         raise FormError(AUTHORING_ERRORS[call.error])
                     if call.content is not None:
