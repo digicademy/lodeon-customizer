@@ -28,8 +28,6 @@
 .qb-no-paths {padding:.6rem 1rem}
 .qb-candidate {padding:.5rem 1rem;color:var(--lodeon-text);background:var(--ui-box-body)}
 .qb-candidate>span {color:var(--ui-accent-text);font-weight:600;margin-right:auto}
-.qb-delete-check {display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;padding:.6rem 1rem;background:var(--ui-box-body);border-block:1px solid var(--lodeon-border)}
-.qb-delete-check p {margin:0;margin-inline-end:auto}
 .qb-outputs {border:1px solid var(--lodeon-border);margin-top:.85rem;background:var(--lodeon-panel)}
 .qb-outputs h2 {margin:0}
 .qb-outputs p {margin:.65rem 1rem .85rem;line-height:1.45}

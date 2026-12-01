@@ -80,22 +80,10 @@ function builderPathArea(designer) {
           '">' +
           builderUiIcon('sliders-horizontal') +
           'Path settings</button>' +
-          (designer.candidate
-            ? ''
-            : '<button type="button" class="ld-icon-button" data-qb-act="delete-path" aria-label="Delete path" title="Delete path">' +
-              builderUiIcon('trash-2') +
-              '</button>') +
+          (designer.candidate || designer.options.readonly ? '' : pathDeleteButton(path)) +
           '</div>'
         : '') +
       '</div>';
-    if (designer.deletePathId && designer.deletePathId === path?.id)
-      body +=
-        '<div class="qb-delete-check" role="group" aria-label="Confirm deletion"><p>Delete <strong>' +
-        builderEscape(path.label || path.id) +
-        '</strong>? Its classes remain available for other paths.</p>' +
-        builderButton('Cancel', 'cancel-delete') +
-        builderButton('Delete path', 'confirm-delete', '', 'ld-button kg-primary') +
-        '</div>';
     if (designer.candidate)
       body +=
         '<div class="qb-candidate"><span>Suggested by ' +
@@ -119,7 +107,6 @@ function builderOpenPath(designer, id = '') {
   designer.mode = 'draw';
   designer.pathId = id;
   designer.message = '';
-  delete designer.deletePathId;
   const path = designer.graph.properties.find((p) => p.id === id);
   designer.openingPath = path ? structuredClone(path) : null;
   builderCanvasOpen(designer, id);
@@ -137,7 +124,6 @@ function builderDiscardCandidate(designer) {
 function builderLeaveDrawing(designer) {
   builderDiscardCandidate(designer);
   builderCloseInspector(designer);
-  delete designer.deletePathId;
   designer.pathId = '';
   designer.drawing = {};
   designer.mode = 'paths';
@@ -219,6 +205,12 @@ function builderRefreshDrawing(designer) {
   if (title) {
     const p = currentCanvasPath(designer);
     title.textContent = p?.label || p?.id || 'New path';
+    const remove = designer.host.querySelector('[data-qb-act="delete-path"]');
+    if (p && remove) {
+      remove.dataset.value = p.id;
+      remove.title = pathDeleteLabel(p);
+      remove.setAttribute('aria-label', remove.title);
+    }
   }
   const list = designer.host.querySelector('[data-qb-path-list]');
   if (list) list.innerHTML = builderGraphicalPathRows(designer);
@@ -332,13 +324,19 @@ async function builderAction(designer, action, value) {
     builderChanged(designer);
     designer.options.onSuggestionUsed?.(suggestion);
   } else if (action === 'delete-path') {
-    if (designer.pathId && !designer.candidate) designer.deletePathId = designer.pathId;
-  } else if (action === 'cancel-delete') delete designer.deletePathId;
-  else if (action === 'confirm-delete' && designer.deletePathId === designer.pathId && !designer.candidate) {
-    designer.graph.properties = designer.graph.properties.filter((p) => p.id !== designer.pathId);
-    canvasPathRemoved(designer, designer.pathId);
-    builderLeaveDrawing(designer);
+    if (designer.options.readonly || designer.candidate) return;
+    const path = designer.graph.properties.find(p => p.id === value);
+    if (!path || !await designer.options.confirmDelete(path.label || path.id)) return;
+    const rowIndex = [...designer.host.querySelectorAll('.qbg-edit')].findIndex(button => button.dataset.value === path.id);
+    designer.graph.properties = designer.graph.properties.filter(p => p !== path);
+    canvasPathRemoved(designer, path.id);
+    if (designer.mode === 'draw') builderLeaveDrawing(designer);
     builderChanged(designer);
+    builderRender(designer);
+    const rows = designer.host.querySelectorAll('.qbg-edit');
+    const next = rows[rowIndex] || rows[rowIndex - 1] || rows[0] || designer.host.querySelector('[data-qb-input="path-filter"]');
+    next.focus();
+    return;
   } else if (action === 'question') {
     const p = currentCanvasPath(designer);
     if (p)

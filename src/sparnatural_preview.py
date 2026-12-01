@@ -14,8 +14,9 @@ import yaml
 from .desktop import compiled_ui, icon
 from .import_source import local_path, resource_name
 from .model_form import FormError
+from .profile_compiler import compile_profile
 from .profile_discovery import query_endpoint
-from .profile_workspace import snapshot
+from .profile_workspace import equivalent_output, snapshot
 
 
 @cache
@@ -28,13 +29,25 @@ def icon_names():
     return json.loads(asset("icon-names.json"))
 
 
+def is_empty_designer_output(state):
+    source, _, turtle = state["original"]
+    if source is None or turtle is None or state["readonly"] or state["profile"].get("properties") != []:
+        return False
+    # An independently edited Turtle file can still offer paths of its own.
+    try:
+        _, generated = compile_profile(state["profile"])
+    except FormError:
+        return False
+    return equivalent_output(2, turtle, generated.encode())
+
+
 def preview_panel(key, state):
     url = "/graphs/sparnatural/" + quote(key, safe="") + "?revision=" + state["revision"]
     sparql = state["graph"].get("sparql", {})
     address = sparql.get("endpoint")
     endpoint = ((sparql.get("method") or "POST") + " · " + address if address else
                 "Enter a local endpoint under Connection to try this query.")
-    if state["registered"][1] or state["paths"][2].is_file():
+    if (state["registered"][1] or state["paths"][2].is_file()) and not is_empty_designer_output(state):
         turtle = state["original"][2]
         signature = sha256(turtle).hexdigest() if turtle is not None else ""
         host = (f'<iframe title="Sparnatural query builder" class="qb-sparnatural-frame" '

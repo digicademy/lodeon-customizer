@@ -1008,16 +1008,18 @@ function builderFieldInput(element, designer, type) {
   const key = element.dataset.qbfKey;
   if (!key) return;
   if (element.tagName === 'SELECT' && type !== 'change') return;
+  if (element.type === 'checkbox' && type !== 'change') return;
   if (key === 'id') {
     if (type !== 'change') return;
     if (!inspectorRename(designer, e, element.value)) {
       element.value = e.id;
       return;
     }
-    return inspectorChanged(designer, true);
-  }
-  if (element.type === 'checkbox' && type !== 'change') return;
-  if (key === 'guidance')
+    element.value = e.id;
+    if (designer.inspectorKind !== 'property') return inspectorChanged(designer, true);
+    // The change fires on blur, between pointerdown and click on the toolbar.
+    // Keep that button mounted while refreshing the active path's ID.
+  } else if (key === 'guidance')
     designer.graph.guidance = element.value
       .split(/\r?\n/)
       .map((s) => s.trim())
@@ -1036,7 +1038,7 @@ function builderFieldInput(element, designer, type) {
       delete target[key];
     else target[key] = val;
   }
-  if (key === 'label') {
+  if (key === 'label' || key === 'id') {
     const panel = element.closest('[data-qbf-editor]'),
       title = (designer.inspectorKind === 'class' ? 'Class' : 'Path') + ' · ' + inspectorName(e);
     if (panel) {

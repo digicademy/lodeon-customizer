@@ -93,7 +93,19 @@ function galleryChain(designer, p, sections, labels, words) {
   return '<span class="qbg-chain">' + chain + '</span>';
 }
 
-function galleryRow(action, id, name, graphic, changed = false) {
+function pathDeleteLabel(path) {
+  return 'Delete path · ' + (path.label || path.id);
+}
+
+function pathDeleteButton(path) {
+  const label = builderEscape(pathDeleteLabel(path));
+  return '<button type="button" class="ld-icon-button" data-qb-act="delete-path" data-value="' +
+    builderEscape(path.id) + '" aria-haspopup="dialog" aria-label="' + label + '" title="' + label + '">' +
+    builderUiIcon('trash-2') + '</button>';
+}
+
+function galleryRow(path, graphic, changed, readonly) {
+  const name = path.label || path.id;
   return (
     '<div class="ui-list-row qbg-row"><div class="qbg-diagram"><div class="qbg-heading"><strong>' +
     builderEscape(name) +
@@ -102,15 +114,13 @@ function galleryRow(action, id, name, graphic, changed = false) {
     '</div>' +
     graphic +
     '</div>' +
-    '<button type="button" class="ld-button qbg-edit" data-qb-act="' +
-    action +
-    '" data-value="' +
-    builderEscape(id) +
+    '<div class="ld-action-group"><button type="button" class="ld-button qbg-edit" data-qb-act="path" data-value="' +
+    builderEscape(path.id) +
     '" aria-label="' +
     builderEscape('Edit path · ' + name) +
     '">' +
     builderUiIcon('pencil') +
-    'Edit path</button></div>'
+    'Edit path</button>' + (readonly ? '' : pathDeleteButton(path)) + '</div></div>'
   );
 }
 
@@ -133,7 +143,7 @@ function builderGraphicalPathRows(designer) {
     )
       continue;
     const changed = designer.changed && JSON.stringify(saved.get(p.id)) !== JSON.stringify(p);
-    rows.push(galleryRow('path', p.id, name, graphic, changed));
+    rows.push(galleryRow(p, graphic, changed, designer.options.readonly));
   }
   return rows.join('') || '<p class="qb-no-paths">' + (search ? 'No paths match this search.' : 'No paths yet.') + '</p>';
 }

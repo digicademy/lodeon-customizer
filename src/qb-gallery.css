@@ -12,6 +12,7 @@
 .qbg-heading {display:flex;align-items:baseline;gap:.5rem;font-size:.89rem;line-height:1.3}
 .qbg-heading strong {overflow-wrap:anywhere}
 .qbg-edit {white-space:nowrap;align-self:start}
+.qbg-row > .ld-action-group {align-self:start}
 .qbg-choice {display:flex;align-items:flex-start;gap:.65rem;min-width:0;cursor:pointer}
 .kg-page .qbg-choice > input[type=checkbox] {flex:none;margin:.1rem 0 0}
 .qbg-choice .qbg-diagram {min-width:0}

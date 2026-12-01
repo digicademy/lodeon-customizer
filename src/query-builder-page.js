@@ -36,14 +36,23 @@
       location.reload();
     });
   }
-  const discardDialog = byId("qb-discard");
-  byId("qb-discard-path").addEventListener("click", () => discardDialog.close("discard"));
+  const discardDialog = byId("qb-discard"), deleteDialog = byId("qb-delete");
+  for (const dialog of [discardDialog, deleteDialog]) {
+    dialog.querySelector("[data-qb-confirm]").addEventListener("click", () => dialog.close("confirmed"));
+  }
+  function confirmAction(dialog) {
+    if (dialog.open) return false;
+    dialog.returnValue = "";
+    dialog.showModal();
+    return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirmed"), {once:true}));
+  }
   function confirmDiscard(issue) {
-    if (discardDialog.open) return false;
     discardDialog.querySelector("[data-qb-issue]").textContent = issue + " Discard the unfinished edits to this path or keep drawing.";
-    discardDialog.returnValue = "";
-    discardDialog.showModal();
-    return new Promise(resolve => discardDialog.addEventListener("close", () => resolve(discardDialog.returnValue === "discard"), {once:true}));
+    return confirmAction(discardDialog);
+  }
+  function confirmDelete(name) {
+    deleteDialog.querySelector("[data-qb-delete-name]").textContent = name;
+    return confirmAction(deleteDialog);
   }
   let savedSource;
   function dirty(source) {
@@ -71,7 +80,7 @@
   }
   const designer = createPathDesigner(byId("qb-designer"), {
     profile:state.profile, ontology:state.ontology, icons:state.icons, readonly:state.readonly,
-    onChange:dirty, report, onSelectModel:author.choose, confirmDiscard,
+    onChange:dirty, report, onSelectModel:author.choose, confirmDiscard, confirmDelete,
     onQuestion: wording => location.assign("/graphs/questions/" + encodeURIComponent(state.key) + "?" +
       new URLSearchParams({example:wording})),
     onSuggest: (kind, entry) => infer("setting", {kind, entry}),

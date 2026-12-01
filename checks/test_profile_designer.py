@@ -16,6 +16,7 @@ from lodeon_customizer.model_review import evaluate_drafts
 from lodeon_customizer.profile_discovery import ontology_terms
 from lodeon_customizer.profile_workspace import DivergentOutputs, preview_outputs, save, saved_files, snapshot
 from lodeon_customizer.question_portfolio import portfolio, save_question, save_questions
+from lodeon_customizer.sparnatural_preview import preview_panel
 
 
 class ProfileDesignerTest(TestCase):
@@ -94,6 +95,14 @@ class ProfileDesignerTest(TestCase):
             self.assertTrue(artifacts[0].read_bytes().startswith(b"\xef\xbb\xbf# Author's note\r\n"))
             self.assertNotIn(b"\n", artifacts[0].read_bytes().replace(b"\r\n", b""))
             self.assertNotIn(b"<urn:manual>", artifacts[2].read_bytes())
+            turtle_with_path = artifacts[2].read_bytes()
+            source["properties"].clear()
+            save(root, key, snapshot(root, key)["revision"], source)
+            empty = snapshot(root, key)
+            self.assertEqual(empty["profile"]["properties"], [])
+            self.assertNotIn("<iframe", preview_panel(key, empty))
+            artifacts[2].write_bytes(turtle_with_path)
+            self.assertIn("<iframe", preview_panel(key, snapshot(root, key)))
             artifacts[0].unlink()
             self.assertTrue(snapshot(root, key)["readonly"])
             independent = root / "graph-schema.json"

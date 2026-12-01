@@ -48,7 +48,11 @@ def screen(handler, root, key, state):
                                   heading_action=close)
                + workspace_dialog("qb-discard", "Leave this unfinished path?", '<p data-qb-issue></p>',
                    '<button type="button" class="ld-button" data-dialog-close autofocus>Keep editing</button>'
-                   '<button type="button" class="ld-button" id="qb-discard-path">Discard unfinished edits</button>')
+                   '<button type="button" class="ld-button" data-qb-confirm>Discard unfinished edits</button>')
+               + workspace_dialog("qb-delete", "Delete path?", '<p><strong data-qb-delete-name></strong> will be removed '
+                   'from the Path designer. Save to update the package files.</p>',
+                   '<button type="button" class="ld-button" data-dialog-close autofocus>Cancel</button>'
+                   '<button type="button" class="ld-button ui-danger" data-qb-confirm>Delete path</button>')
                + workspace_dialog("qb-review", "Review generated files",
                    '<p>These files contain independent edits. Compare the saved and generated versions before replacing them.</p>'
                    '<div id="qb-comparison"></div>', '<button type="button" class="ld-button" data-dialog-close>Keep editing</button>'
