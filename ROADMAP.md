@@ -2,9 +2,9 @@
 
 **LODEON Customizer is a desktop app for editing LODEON packages.** The folder chosen on the start page is the one open package and the sole destination for package edits across the app. Its manifest, `config.yml` and full file tree form one workspace. A package may contain models, brokers, knowledge graphs, any combination of these, or further package resources. A LODEON instance connection is optional for local authoring.
 
-## Current work package — deliver the approved Customizer
+## Completed work package — delivery of the approved Customizer
 
-**The complete interactive mockup was accepted on 29 November 2026. Steps 1–12 are accepted. The local GUI and functional review for Step 13 has passed. Publication and verification of the five public downloads are pending.**
+**All 13 steps are complete.** The interactive mockup was accepted on 29 November 2026. Final acceptance closed on 2 December 2026 after verification of the desktop workflows, all five public `latest` downloads and the published User Guide.
 
 | Area | Position at handover |
 | --- | --- |
@@ -13,7 +13,7 @@
 | Package foundation | The first three earlier steps were accepted for opening one package, importing into it and resolving inherited resources. Reuse the manifest, inventory, import, file-writing and conflict checks. |
 | Models and graphs | The app edits models, brokers and graphs, runs endpoint checks, compiles graph outputs, persists questions and supports local model-assisted graph work. Step 1 aligned graph instructions and broker prompt handling with Core. Step 3 connects model and broker cards, both model forms and the seven-task broker editor to the open package. Step 4 adds the graph cards, offline connection settings and per-file ontology editing. Step 5 connects the editable path canvas, reviewed personal-model suggestions, generated package files and live Sparnatural. |
 | Connected Editor | A remembered connection refreshes the authorized catalogs. The selected personal graph or instance override applies to SPARQL, the visual query builder, Graph Explorer and Assistant operations. Each operation uses the selected source and saved revision. |
-| Delivery | Local macOS Apple Silicon acceptance is complete, including the connected Editor workflow and both corrected dialogs. The five public native archives will be verified after publication. |
+| Delivery | All five public `latest` archives passed verification on 2 December 2026. The public Apple Silicon build also passed local startup, path deletion and delegated HTTPS query checks. |
 
 ### Binding design reference
 
@@ -217,13 +217,17 @@ The extracted app and the approved reference were compared in 38 views and dialo
 
 **Local release decision.** Cleared for merge and push on 1 December 2026. The extracted macOS arm64 development archive was built from the working-tree corrections on Customizer `fdf537d2` and Core `58df0adc` (archive SHA-256 `9d10e694fa43fae0260e6660ec2694cb6c5129e64cd01f6fe1936c7e4bbcc597`). All 59 package checks and the native launch, restart and provider checks passed. Both dialogs passed the eight focused browser comparisons in Day and Night at 1440 × 900 and 390 × 844. The file viewer matched the reference dimensions at both sizes and scrolled on both axes. Both additional feature actions opened and returned to the form.
 
-The local download and help links point to the documented destinations. The download page lists the five expected platform filenames and both control files. Public availability, checksums and matching build revisions will be checked against the published `latest` archives after the human merges Core into `main` and pushes Customizer `main`.
+**Windows release check.** The Windows x64 job initially stopped before packaging when two tests assumed host-specific text and path formats. The shared-feature test now exercises CRLF input on every platform and checks that editing the second graph preserves the first graph’s file byte for byte. The scenario test writes a portable `/` path into its package registry reference and verifies both graphs and editor links. Both failures were reproduced locally. All 59 corrected tests passed on macOS, and the published Windows build passed its native job.
 
-**Windows release check.** The Windows x64 job stopped before packaging when two tests assumed host-specific text and path formats. The shared-feature test now exercises CRLF input on every platform and checks that editing the second graph preserves the first graph’s file byte for byte. The scenario test writes a portable `/` path into its package registry reference and verifies both graphs and editor links. Both failures were reproduced locally. All 59 corrected tests passed on macOS. Native Windows verification is pending the next release build.
+**Public release acceptance, 2 December 2026.** The five download links on the public page delivered Windows x64, macOS Intel and Apple Silicon, and Linux x64 and ARM64 without signing in. Each archive passed its published SHA-256 checksum and archive integrity check. Its executable architecture matched the download label. Each contained version `0.2.0`, channel `latest`, build `46739516056` (attempt 1), Customizer `5db7ad2f` and Core `58df0adc`. On each native runner the extracted app passed first launch, package setup, restart and an HTTP model call against a local test provider. GitLab imported all five archives and published the download page. [Native build](https://github.com/digicademy/lodeon-customizer/actions/runs/46739516056) · [Publication pipeline](https://gitlab.rlp.net/adwmainz/digicademy/lodeon/lodeon-customizer/-/pipelines/864212) · [Build-specific checksums](https://gitlab.rlp.net/api/v4/projects/62371/jobs/2536927/artifacts/dist/SHA256SUMS)
+
+The downloaded Apple Silicon app also passed a second native run on the review machine. In the Query Builder, deleting paths from the list and the detail view, cancelling a deletion, saving and reopening produced the expected paths in the YAML, Assistant schema and Sparnatural file. A direct graph query and the delegated Assistant tool `run_sparql` each returned ten GND resources from the DNB endpoint. The app rejected an untrusted test certificate.
+
+**Documentation and final acceptance, 2 December 2026.** The published User Guide now explains how to test and save full-text search settings, open and expand a real record in Graph Explorer, and use a saved graph in the connected Editor and Assistant. All three sections were verified on the public page after publication of Documentation revision `db5fe5d8`. This completes Step 13. [Public User Guide](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/)
 
 ## Earlier package-editor work and evidence
 
-The first three steps of the following sequence were accepted. Later work verified individual authoring workflows in the earlier desktop design. The active delivery sequence above replaces its screen layout and step numbering. The records below identify reusable behavior and prior evidence.
+The first three steps of the following sequence were accepted. Later work verified individual authoring workflows in the earlier desktop design. The completed delivery sequence above replaces its screen layout and step numbering. The records below identify reusable behavior and prior evidence.
 
 | User action | What opens | Where changes go |
 | --- | --- | --- |
@@ -712,6 +716,8 @@ omits the tracked diagnostics module. Resolve these before freezing the
 inputs for consolidated acceptance.
 
 ### Step 7 — Consolidated Acceptance, Documentation And Closure
+
+This section records the earlier personal-model release plan. Step 13 above records the final acceptance of the public `latest` builds. Tagged releases remain optional.
 
 The Assistant's connection dialog links to this package's GitLab Pages download
 site and the Customizer chapter in the LODEON User Guide. The download page
