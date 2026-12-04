@@ -2,7 +2,7 @@
 
 **LODEON Customizer is a desktop app for editing LODEON packages.** The folder chosen on the start page is the one open package and the sole destination for package edits across the app. Its manifest, `config.yml` and full file tree form one workspace. A package may contain models, brokers, knowledge graphs, any combination of these, or further package resources. A LODEON instance connection is optional for local authoring.
 
-**Current work package.** [Story Git sync](#story-git-sync) Step 3 is ready for review in **Stories → Git sync**. Configure a GitLab repository and select a branch, folder and optional outputs for each story. Step 4 adds the first reviewed push.
+**Current work package.** [Story Git sync](#story-git-sync) Steps 1–3 are accepted. Step 4 is in progress. Its first part prepares a single selected story for the push preview.
 
 ## Completed work package — delivery of the approved Customizer
 
@@ -907,7 +907,7 @@ The English model-check mockups use observed local Ollama results. Each graph ha
 
 ## Story Git sync
 
-**Status.** Steps 1 and 2 are accepted. Step 3 is implemented and ready for review. The next step is **4. Preview and push one story**.
+**Status.** Steps 1–3 are accepted. Work is underway on **4. Preview and push one story**.
 
 **Stories** sits between **Knowledge Graphs** and **Files**. Its landing page is a collection of story tools. **Git sync** is the first tile and opens its own view with the connected Editor’s stories, repository setup and manual push and pull. The Editor supplies the same working copies as its story picker, including closed stories, and applies reviewed updates to browser storage.
 
@@ -968,3 +968,9 @@ An authenticated Chromium session connected to a local test instance with both m
 Open **Stories → Git sync → Repositories**, add a GitLab HTTPS URL and use **Test access** to list its branches. Save it, then use a story’s gear to select its branch and folder. Saved chats, HTML and ZIP are independent choices. Destinations survive restart. Changing the destination or reconnecting with a token whose previous identity cannot be verified clears chat permission for the affected stories.
 
 All 81 desktop tests passed. A browser check configured two stories in sibling folders, rejected a nested folder, restored the settings after restart and exercised unlink and removal. The public GitLab RLP project advertised `main` over HTTPS. The macOS arm64 test archive passed launch and restart. Its packaged app also read two branches from an authenticated local Git HTTPS server. Automated checks used isolated credential stores. Real native credential storage on the supported operating systems remains part of Step 7.
+
+### Step 4 in progress · 4 December 2026
+
+The Editor can capture a selected story as an ordinary LODEON archive. Chromium reopened four archives using the standard project importer: one open and one closed story, each with chats included and excluded. The open story included its pending edit. Capturing the closed story kept the open story and its pending edits in place. The archives contained the selected story’s media bytes, and the chat setting governed both the project JSON and the separate chat files.
+
+The desktop preview and confirmed Git push are still open. The [decisions for review](design/story-sync/connection.md#step-4-decisions-for-review) cover commit attribution, portable HTML rendering and delivery of one selected archive to the desktop.
