@@ -2,7 +2,7 @@
 
 **LODEON Customizer is a desktop app for editing LODEON packages.** The folder chosen on the start page is the one open package and the sole destination for package edits across the app. Its manifest, `config.yml` and full file tree form one workspace. A package may contain models, brokers, knowledge graphs, any combination of these, or further package resources. A LODEON instance connection is optional for local authoring.
 
-**Current work package.** [Story Git sync](#story-git-sync) Steps 1–3 are accepted. The single-story push in Step 4 is ready for human review. Step 5 covers pulling and opening stories from Git.
+**Current work package.** [Story Git sync](#story-git-sync) Steps 1–4 are accepted. Step 5 covers pulling a bound story and opening a story from Git in a fresh Editor.
 
 ## Completed work package — delivery of the approved Customizer
 
@@ -907,7 +907,7 @@ The English model-check mockups use observed local Ollama results. Each graph ha
 
 ## Story Git sync
 
-**Status.** Steps 1–3 are accepted. **4. Preview and push one story** is ready for human review.
+**Status.** Steps 1–4 are accepted. **5. Pull and open from Git** is in progress.
 
 **Stories** sits between **Knowledge Graphs** and **Files**. Its landing page is a collection of story tools. **Git sync** is the first tile and opens its own view with the connected Editor’s stories, repository setup and manual push and pull. The Editor supplies the same working copies as its story picker, including closed stories, and applies reviewed updates to browser storage.
 
@@ -975,8 +975,20 @@ The Editor can capture a selected story as an ordinary LODEON archive. Chromium 
 
 The [three approved decisions](design/story-sync/connection.md#approved-single-story-push) are implemented. The arrows beside a configured story open its actual Git change list and chat choice. The desktop captures that story again before confirming, compares the reviewed branch head and sends only the agreed file changes. The first push records the name and email for its local credential. A confirmed commit can be recovered after an interrupted response or local save by checking its exact commit ID on GitLab.
 
-Checks covered all eight combinations of saved chats, website and ZIP, repeat previews with new export timestamps, and protection of unrelated or externally changed files. Chromium loaded the standalone page at another host path, decoded its local image and displayed a saved SPARQL row using only the page’s own resources. Git protocol checks exercised accepted and rejected updates with recorded-format responses. A live read of GitLab RLP verified branch access. A user-confirmed write to a real repository remains for human acceptance.
+Checks covered all eight combinations of saved chats, website and ZIP, repeat previews with new export timestamps, and protection of unrelated or externally changed files. Chromium loaded the standalone page at another host path, decoded its local image and displayed a saved SPARQL row using only the page’s own resources. Git protocol checks exercised accepted and rejected updates with recorded-format responses. A live read of GitLab RLP verified branch access. The end-to-end check using the author’s GitLab repository belongs to Step 7.
 
 The macOS arm64 test build passed all 96 desktop checks. Its extracted app passed first launch, setup, restart and provider invocation. The 22 focused Editor checks covered the connection and the standard story capture. In Chromium, the actual sync dialog rejected a closed story edited after preview. A fresh confirmation produced nine files including one opted-in chat, a website and the Editor ZIP. The repeat preview showed **Up to date**. Both tabs used the actual roster and binary archive exchange, with a simulated account check and Git destination.
 
 The current in-memory desktop reader accepts up to 64 MiB of expanded story files. Larger media stories remain an open scope decision for Git sync. The Editor’s ordinary ZIP export uses its own implementation.
+
+### Step 5 · Pull and open from Git
+
+The source is one reviewed commit, the canonical `project.lodeon.json` in the selected folder and the media it lists. Edited Markdown, chat transcripts, HTML and downloadable ZIPs are exports. The Editor validates the project and media before applying them together.
+
+- **Pull a linked story.** Review the changes in the existing **Review sync** dialog. Keep the story ID and any other active story. With chats off, preserve the Editor's saved conversations, tool evidence and retention setting. With chats on, disclose the effect of replacing the local conversations.
+- **Open in a fresh Editor.** Use **Repositories → Open story from Git…**. Opening requires an absent story ID. Importing chats is a choice for this copy and starts off. **Sync settings** is the separate action that binds the new story to a destination.
+- **Decisions for the connected workflow.** The current wire transfers a story from the Editor to the desktop. The proposed reverse direction uses the same tab, grant and change poll for preview and confirmation. A second tab may have pending edits that IndexedDB cannot see. The proposed handling pauses the pull while another tab has that story open. These decisions govern the desktop-to-Editor handoff.
+
+The local reader retrieves the selected project JSON and the media it declares at the reviewed revision. It uses Git's filtered reads and reports when a server cannot retrieve a single story this way. The Editor can prepare the resulting archive, show how many local and incoming chats are involved, and apply the story and its media together. It checks the stored story and the actual media bytes again at confirmation.
+
+Seven Chromium checks exercised archives produced by the reader from Git protocol fixtures. They restored an image and a saved interactive SPARQL result, preserved or replaced chats as requested, kept a different open story selected and rejected incomplete or stale imports. A separate read against GitLab RLP verified retrieval of a single file by object ID. The connected **Review sync** and **Open story from Git…** actions still require the handoff above.

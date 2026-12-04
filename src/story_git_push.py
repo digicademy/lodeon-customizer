@@ -41,6 +41,25 @@ def _branch_ref(branch):
     return ref
 
 
+@contextmanager
+def _received_pack(client, ref, want, *, depth=None, filter_spec=None, max_bytes=None):
+    """Verify one smart HTTPS response without creating a checkout or object database."""
+    walker = ObjectStoreGraphWalker([], lambda _: [])
+    with SpooledTemporaryFile(max_size=PACK_SPOOL_FILE_MAX_SIZE) as incoming:
+        def receive(chunk):
+            if max_bytes is not None and incoming.tell() + len(chunk) > max_bytes:
+                raise FormError("The Git response exceeds the local story reader’s size budget.")
+            incoming.write(chunk)
+
+        result = client.fetch_pack("", want, walker, receive, depth=depth, filter_spec=filter_spec,
+                                   protocol_version=2, ref_prefix=[ref])
+        size = incoming.tell()
+        incoming.seek(0)
+        with PackData.from_file(incoming, DEFAULT_OBJECT_FORMAT, size) as pack:
+            pack.check()
+            yield result, pack
+
+
 def _read_branch(client, ref, *, history=False):
     # No working tree, index or persistent object database. Ask only for
     # the selected tip and its trees; recovery only needs commit parents.
@@ -48,22 +67,15 @@ def _read_branch(client, ref, *, history=False):
         if client.dumb or ref not in refs:
             raise FormError("The selected branch is unavailable. Test repository access again.")
         if len(refs[ref]) != 40:
-            raise FormError("The bundled Git HTTPS client supports pushes to SHA-1 repositories.")
+            raise FormError("Story sync requires a Git repository using SHA-1 object IDs.")
         return [refs[ref]]
 
     store = MemoryObjectStore()
-    walker = ObjectStoreGraphWalker([], lambda _: [])
-    with SpooledTemporaryFile(max_size=PACK_SPOOL_FILE_MAX_SIZE) as incoming:
-        result = client.fetch_pack("", want, walker, incoming.write, depth=None if history else 1,
-                                   filter_spec=b"tree:0" if history else b"blob:none", protocol_version=2,
-                                   ref_prefix=[ref])
-        size = incoming.tell()
-        incoming.seek(0)
-        with PackData.from_file(incoming, DEFAULT_OBJECT_FORMAT, size) as pack:
-            pack.check()
-            for obj in PackInflater.for_pack_data(pack):
-                if isinstance(obj, (Tree, Commit)):
-                    store.add_object(obj)
+    with _received_pack(client, ref, want, depth=None if history else 1,
+                        filter_spec=b"tree:0" if history else b"blob:none") as (result, pack):
+        for obj in PackInflater.for_pack_data(pack):
+            if isinstance(obj, (Tree, Commit)):
+                store.add_object(obj)
     return result.refs[ref], store
 
 

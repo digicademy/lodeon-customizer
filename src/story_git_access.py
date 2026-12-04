@@ -6,6 +6,7 @@ import re
 import sys
 from urllib.parse import unquote, urlsplit
 
+from dulwich.client import Urllib3HttpGitClient
 from urllib3 import PoolManager
 from urllib3.util import parse_url
 
@@ -71,10 +72,16 @@ class _GitLabPool(PoolManager):
         return super().urlopen(method, url, **options)
 
 
+class _ScopedReadClient(Urllib3HttpGitClient):
+    @staticmethod
+    def _warn_filter_objects():
+        # Dulwich normally falls back to fetching the entire branch.
+        raise FormError("This Git server cannot read a single story without downloading unrelated files.")
+
+
 @contextmanager
-def git_client(url, token):
+def git_client(url, token, *, scoped_read=False):
     """Keep the supplied credential on one HTTPS origin, including when a project moves."""
-    from dulwich.client import Urllib3HttpGitClient
     from urllib3.util.retry import Retry
 
     from .graph_request import certificate_context
@@ -86,8 +93,9 @@ def git_client(url, token):
     # discovery. A moved project must be reviewed at its new clone address.
     retry = Retry(total=0, redirect=0, raise_on_redirect=False)
     with _GitLabPool(url, ssl_context=certificate_context(), retries=retry) as pool:
-        yield Urllib3HttpGitClient(url, pool_manager=pool, username="git" if token else None,
-                                   password=token or None, timeout=15)
+        client = _ScopedReadClient if scoped_read else Urllib3HttpGitClient
+        yield client(url, pool_manager=pool, username="git" if token else None,
+                     password=token or None, timeout=15)
 
 
 def discover_branches(url, token=""):
