@@ -2,7 +2,7 @@
 
 **LODEON Customizer is a desktop app for editing LODEON packages.** The folder chosen on the start page is the one open package and the sole destination for package edits across the app. Its manifest, `config.yml` and full file tree form one workspace. A package may contain models, brokers, knowledge graphs, any combination of these, or further package resources. A LODEON instance connection is optional for local authoring.
 
-**Current work package.** The [Story Git sync](#story-git-sync) mockup is accepted. Step 2 implements automatic discovery of the connected Editor’s saved stories and is ready for review.
+**Current work package.** [Story Git sync](#story-git-sync) Step 3 is ready for review in **Stories → Git sync**. Configure a GitLab repository and select a branch, folder and optional outputs for each story. Step 4 adds the first reviewed push.
 
 ## Completed work package — delivery of the approved Customizer
 
@@ -138,6 +138,10 @@ The bundled Core assembler and prompt renderer verified the package registration
 A separate real local Ollama call with `ministral-3:14b` returned editable suggestions. One suggestion misinterpreted a permitted variable. The registry check can verify where a variable is available, while the author judges whether its use makes sense. The extracted macOS arm64 app passed launch, setup, restart and provider invocation. The next implementation step is **8 — Questions**.
 
 ### Step 8 — Questions
+
+The starter label is the message the reader selects. The desktop returns only
+the label and its question ID for each starter. The full portfolio question
+remains editable and is the wording used for benchmarks.
 
 Open **Knowledge Graphs → a graph → Questions**. Combine **Starter question** and **Benchmark case** to find questions with both uses. Open a card, edit its wording and use **Run reference query** on the current text. Save and reopen the card to check its wording, answer expectations and uses. In **Suggest questions**, choose several proposals and save them together. In the question editor, **Suggest an expectation** lets the author edit and apply several criteria before saving. In both places, unselected proposals stay available.
 
@@ -903,7 +907,7 @@ The English model-check mockups use observed local Ollama results. Each graph ha
 
 ## Story Git sync
 
-**Status.** Step 1 is accepted. Step 2 implements the approved connection and list exchange and is ready for review.
+**Status.** Steps 1 and 2 are accepted. Step 3 is implemented and ready for review. The next step is **4. Preview and push one story**.
 
 **Stories** sits between **Knowledge Graphs** and **Files**. Its landing page is a collection of story tools. **Git sync** is the first tile and opens its own view with the connected Editor’s stories, repository setup and manual push and pull. The Editor supplies the same working copies as its story picker, including closed stories, and applies reviewed updates to browser storage.
 
@@ -951,10 +955,16 @@ The [mockup sources](design/story-sync/) extend the approved desktop design. Fro
 2. Select the two arrows beside **Harbour collections** to review its sync. Its sample push includes a website and a ZIP with chats off. Change either output under **Sync settings** and review the new file list. Enable chat sharing and check which output will contain the saved conversations.
 3. Use **Sync all stories** to review a push, a pull that preserves local chats, and a conflict. **Repositories** manages reusable connections. For design review only, the footer link **Simulate connection** switches between authorized, disconnected and unavailable examples.
 
-The [connection design](design/story-sync/connection.md) specifies story discovery and the later read and apply operations. The choice of Git provider and credential storage is still open.
+The [connection design](design/story-sync/connection.md) specifies story discovery and the later read and apply operations. GitLab over HTTPS and optional native credential storage were approved for Step 3.
 
 **Mockup verification.** Interaction checks on the assembled preview covered the Stories landing page and the Git sync view, one settings action per row, shared repositories with sibling folders, rejection of nested folders, chat consent reset, website removal, ZIP chat inclusion and batch review. All transfers and credentials in this review are simulated.
 
 ### Step 2 verification · 4 December 2026
 
 An authenticated Chromium session connected to a local test instance with both model and graph customization switched off. The first update contained only the IDs and titles of the two saved stories, including the closed one. Renaming the open story updated its existing row under the same grant. Disconnecting cleared the desktop list. A second authenticated run with both permissions enabled supplied the installed model, graph and both stories in one update. The desktop displayed all three lists. All 61 desktop tests passed, including authorization, partial roster replacement, empty and unavailable story lists, and grant expiry. Editor tests verified that a failed story update leaves an in-flight model call available to complete. Git destinations and transfers belong to the following steps.
+
+### Step 3 verification · 4 December 2026
+
+Open **Stories → Git sync → Repositories**, add a GitLab HTTPS URL and use **Test access** to list its branches. Save it, then use a story’s gear to select its branch and folder. Saved chats, HTML and ZIP are independent choices. Destinations survive restart. Changing the destination or reconnecting with a token whose previous identity cannot be verified clears chat permission for the affected stories.
+
+All 81 desktop tests passed. A browser check configured two stories in sibling folders, rejected a nested folder, restored the settings after restart and exercised unlink and removal. The public GitLab RLP project advertised `main` over HTTPS. The macOS arm64 test archive passed launch and restart. Its packaged app also read two branches from an authenticated local Git HTTPS server. Automated checks used isolated credential stores. Real native credential storage on the supported operating systems remains part of Step 7.

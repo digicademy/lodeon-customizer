@@ -1,27 +1,13 @@
 """Serve local graph editors with the same model choice, input review and revision checks."""
 
-import json
 from urllib.parse import unquote, urlsplit
 
 from .authoring_model import claim_review, generate_review, invoke_personal, prepare_review
 from .authoring_selection import active_model, authoring_state, choose_model
 from .configuration import ConfigError
 from .desktop import page
+from .desktop_submission import submission
 from .model_form import FormError
-
-
-def submission(handler):
-    if handler.headers.get_all("Origin") != ["http://" + handler.headers["Host"]]:
-        raise ValueError("denied")
-    lengths = handler.headers.get_all("Content-Length", [])
-    if ("Transfer-Encoding" in handler.headers or handler.headers.get_content_type() != "application/json"
-            or len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdecimal()
-            or not 0 < int(lengths[0]) <= 2_097_152):
-        raise ValueError("invalid_request")
-    fields = json.loads(handler.rfile.read(int(lengths[0])))
-    if not isinstance(fields, dict):
-        raise ValueError("invalid_request")
-    return fields
 
 
 def cancel_review(server, token):

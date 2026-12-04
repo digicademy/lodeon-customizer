@@ -99,7 +99,7 @@ revision independently binds each request.
 | `assistant` | Report the graph capabilities necessary to reserve one Assistant operation. May also identify a method override and a narrower set of installed external Tool assignments. |
 | `tool`, `tool-inputs` | Run the selected graph Tool locally or supply the schema and search inputs required by that particular Tool when some configuration is inherited. When schema and ontologies have different owners, only the schema prefix map crosses the boundary for ontology inspection or prefix lookup. |
 | `prompt-step` | Apply package changes to the current step, its conditions and triggering rule. Return the active local instruction text and registered variable names needed by the hosted composer. |
-| `question-list`, `question-reference` | Supply eligible suggested question records. Resolve only the selected question's reference query for the Query worker. |
+| `question-list`, `question-reference` | A starter record contains only `id` and `label`: the reader sees and sends that label. Follow-up examples contain `label`, `category` and an optional `id`. Resolve only the selected question's reference query for the Query worker. |
 | `scenarios`, `scenario-query` | Supply applicable local Gherkin contributions for this phase and model task and any explicit chain or limit changes. Resolve a query template only for a scenario which references it. |
 
 For `prompt-step`, a hosted prompt ID alone cannot authorize local wording.

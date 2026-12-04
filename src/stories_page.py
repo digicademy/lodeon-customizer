@@ -1,8 +1,81 @@
-"""Desktop Stories workspace and Git sync list view."""
+"""Desktop Stories workspace and Git repository and destination dialogs."""
+
+from functools import partial
 
 from .desktop import layout, send_editor, send_html
+from .form_fields import form_field
 from .overview_ui import overview_tile
-from .workspace_ui import help_button, lead
+from .workspace_ui import help_button, lead, workspace_dialog, workspace_footer
+
+
+field = partial(form_field, workspace=True)
+
+
+def checkbox(key, label, explanation):
+    return (f'<div class="sync-check"><input type="checkbox" id="{key}" name="{key}">'
+            f'<label for="{key}">{label}</label>{help_button(label, explanation)}</div>')
+
+
+def button(action, label, style="primary"):
+    return f'<button type="button" class="ld-button {style}" data-action="{action}">{label}</button>'
+
+
+def form_actions(remove, save):
+    return (f'<div class="between sync-form-actions"><div>{button("remove", remove, "ui-danger")}</div>'
+            f'<div class="dialog-footer">{button("cancel", "Cancel")}'
+            f'<button type="submit" class="ld-button primary">{save}</button></div></div>')
+
+
+def repository_form():
+    url = field("repo-url", "Repository URL", "Paste the HTTPS project address of an existing GitLab repository.",
+                kind="url", attrs='required placeholder="https://gitlab.example.org/team/stories"')
+    name = field("repo-name", "Display name", "This name appears in each linked story’s sync settings and preview.",
+                 attrs='required placeholder="Team stories"')
+    credentials = field("repo-credential", "Local credential",
+                        "The local app sends the token only to the GitLab host in the repository URL.", options={})
+    credential_name = field("credential-name", "Credential name", "Give the token a name you will recognize for this GitLab server.",
+                            attrs='placeholder="Research project token"')
+    token = field("credential-token", "GitLab token",
+                  "Use read_repository access to list branches. A push will need write_repository and branch permission. If the previous token is unavailable, saving a token reconnects this repository and clears its saved chat permissions.",
+                  kind="password", attrs='autocomplete="off" spellcheck="false" autocapitalize="none"')
+    remember = checkbox("remember-token", "Remember token on this computer",
+                        "Your system credential store keeps the token for the next time you open the Customizer. Leaving this unchecked keeps the entered token for this session.")
+    return (f'<form id="repo-editor" method="dialog" autocomplete="off">{url}{name}{credentials}'
+            f'<div data-new-credential>{credential_name}</div>{token}<div data-remember>{remember}</div>'
+            f'<div class="tools">{button("test", "Test access")}<small class="kg-note" data-test-result role="status"></small></div>'
+            '<p class="kg-note" data-consent-change hidden>Changing this connection turns off chat sharing for the linked stories. Review their sync settings to include chats again.</p>'
+            f'{form_actions("Remove repository", "Save repository")}</form>')
+
+
+def destination_form():
+    repository = field("dest-repo", "Repository", "Choose the repository for this story. Saving a different repository replaces the current link.", options={})
+    branch = field("dest-branch", "Branch", "This branch receives your pushes and supplies updates to the Editor.", options={}, attrs="required")
+    folder = field("dest-folder", "Folder", "Enter a folder relative to the repository root, for example stories/catalogue. Stories sharing a branch need separate folders. Use . to give this story the whole branch.", attrs="required")
+    chats = checkbox("dest-chats", "Include saved chats", "This choice covers conversations saved in the Editor and their tool evidence. Switching repository, branch or folder requires a fresh opt-in.")
+    html = checkbox("dest-html", "HTML website", "Host the site/ folder on your own web server. Its index.html contains the authored story and omits saved chats. Views that require the instance use a saved view where available.")
+    archive = checkbox("dest-zip", "Downloadable story ZIP", "Push story.lodeon.zip alongside the editable files. Recipients can import this archive into LODEON.")
+    return ('<p><strong data-story-title></strong></p><form id="destination-editor" method="dialog">'
+            f'{repository}{branch}<p class="kg-note" data-branch-note hidden></p>{folder}{chats}'
+            '<p class="kg-note" id="dest-chat-help" role="status"></p>'
+            f'<fieldset><legend>Additional files on push</legend>{html}{archive}</fieldset>'
+            f'{form_actions("Unlink repository", "Save settings")}</form>')
+
+
+def dialogs():
+    repository_list = ('<p>Choose the Git repositories you use for stories.</p><ul class="sync-repo-list"></ul>'
+                       '<p class="kg-note" data-empty>Add a repository to use it in a story’s sync settings.</p>'
+                       f'<div class="dialog-footer">{button("add", "Add repository")}</div>')
+    needs_repo = ('<p><strong data-story-title></strong></p><p>Add a Git repository, then choose its branch and story folder.</p>'
+                  f'<div class="dialog-footer">{button("add", "Add repository")}</div>')
+    confirm = (f'<p data-confirm></p><div class="dialog-footer">{button("cancel", "Cancel")}'
+               f'{button("confirm", "Remove", "ui-danger")}</div>')
+    views = {"repositories": repository_list, "repository": repository_form(), "needs-repository": needs_repo,
+             "destination": destination_form(), "confirm": confirm}
+    templates = ''.join(f'<template id="sync-{key}"><div>{body}</div></template>' for key, body in views.items())
+    dialog = workspace_dialog("sync-dialog", "Repositories", '<div data-sync-body></div>'
+                              '<p class="feedback error" data-sync-error role="alert" hidden></p>'
+                              f'<div data-reload-settings hidden>{button("reload", "Reload settings")}</div>')
+    return templates + dialog
 
 
 def stories_page(handler):
@@ -15,17 +88,17 @@ def stories_page(handler):
         return send_html(handler, layout(body, server=handler.server, area="stories", title="Stories"))
 
     heading = lead("Git sync", "Choose a repository for each story. Review what will change before you push to Git or pull into the Editor.")
-    help_control = help_button("Editor stories", "This list shows the saved stories in the connected Editor’s story picker, including closed stories. Repository settings and transfers will be available in a later step.")
+    help_control = help_button("Editor stories", "This list shows the saved stories in the connected Editor’s story picker, including closed stories. The gear sets a story’s repository, branch, folder, saved chats and additional files. Repositories manages the Git connections on this computer.")
     body = (f'<div class="story-sync-page">{heading}<section class="setting-box" aria-labelledby="sync-list-title">'
             f'<header class="ui-section-heading"><div class="titleline"><h2 id="sync-list-title">Editor stories</h2>{help_control}</div>'
-            '<div class="tools"><button type="button" class="ld-button primary" disabled title="Repository management will be available in a later step.">Repositories</button>'
+            '<div class="tools"><button type="button" class="ld-button primary" data-repositories aria-haspopup="dialog">Repositories</button>'
             '<button type="button" class="ld-button primary" disabled title="Batch sync will be available in a later step.">Sync all stories</button></div></header>'
             '<div data-editor-stories><div class="sync-empty" role="status"><h3>Loading Editor stories…</h3><p></p></div>'
             '<table class="sync-stories" aria-labelledby="sync-list-title" hidden><thead><tr>'
             '<th scope="col">Story</th><th scope="col">Repository · Branch / Folder</th><th scope="col">Saved chats</th>'
             '<th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody></tbody></table>'
-            '<template><tr class="sync-story"><th scope="row"></th><td class="sync-location">No repository selected</td>'
-            '<td></td><td class="sync-state"></td><td><div class="tools sync-row-actions">'
-            '<button type="button" class="ld-icon-button" disabled></button></div></td></tr></template>'
-            '</div></section></div>')
-    return send_editor(handler, body, 200, area="stories", title="Git sync", scripts=("workspace-icons.js", "stories-list.js"))
+            '<template><tr class="sync-story"><th scope="row"></th><td class="sync-location"></td><td></td><td class="sync-state"></td>'
+            '<td><div class="tools sync-row-actions"><button type="button" class="ld-icon-button" aria-haspopup="dialog"></button></div></td></tr></template>'
+            f'</div></section>{dialogs()}</div>')
+    scripts = ("workspace-icons.js", "stories-repositories.js", "stories-destinations.js", "stories-list.js")
+    return send_editor(handler, body, 200, area="stories", title="Git sync", footer=workspace_footer(""), scripts=scripts)

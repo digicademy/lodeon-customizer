@@ -10,6 +10,8 @@ import yaml
 from lodeon_model_runtime.wire import validate_payload
 from .files_page import handle as files_page
 from .stories_page import stories_page
+from .story_settings_page import STORY_ACTIONS, handle_story_settings
+from .story_git_access import GitCredentials
 from . import graph_execution
 from .desktop import local_action, model_get, page
 from .query_builder_page import handle as handle_query_builder
@@ -127,6 +129,7 @@ class ModelService(ThreadingHTTPServer):
         self.folder_warning = ""
         self.identity = identity
         self.settings_lock = RLock()
+        self.story_settings_lock = RLock()
         self.authoring_choices = {}
         self.set_models(models)
         super().__init__(address, ModelHandler)
@@ -135,6 +138,7 @@ class ModelService(ThreadingHTTPServer):
     def set_models(self, models, *, new_package=False, graphs_changed=False):
         if not hasattr(self, "graph_revisions") or new_package:
             self.graph_revisions = {}
+            self.git_credentials = GitCredentials()
         profiles = set(models.profile_ids) | set(models.brokers)
         if hasattr(self, "grants") and not new_package and self.models.instance == models.instance:
             self.grants.catalog_changed(models=True, graphs=graphs_changed, profiles=profiles)
@@ -193,6 +197,9 @@ class ModelHandler(BaseHTTPRequestHandler):
             ):
                 raise ValueError("denied")
             desktop_request = self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
+            if ((self.command == "POST" and self.path in STORY_ACTIONS)
+                    or (self.command == "GET" and self.path == "/stories/settings" and "Origin" not in self.headers)):
+                return handle_story_settings(self)
             if self.path.startswith("/graphs/query-builder/") and desktop_request:
                 return handle_query_builder(self)
             if self.path.startswith("/graphs/prompts/") and desktop_request:

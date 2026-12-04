@@ -126,8 +126,6 @@ def read_editorial(root, key, action, request):
     for q in sample_suggestion_questions(eligible, selected):
         if starter:
             row = {"id": q.id, "label": q.suggestion_label}
-            if q.user_question != q.suggestion_label:
-                row["userQuestion"] = q.user_question
         else:
             row = {"label": q.suggestion_label, "category": q.category}
             if q.reference_sparql:

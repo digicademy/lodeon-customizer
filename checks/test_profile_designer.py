@@ -10,6 +10,7 @@ import yaml
 from rdflib import Graph
 
 from lodeon_customizer.configuration import ConfigError, config_revision, initialize
+from lodeon_customizer.graph_editorial import read_editorial
 from lodeon_customizer.graph_form import save_graph
 from lodeon_customizer.model_form import FormError
 from lodeon_customizer.model_review import evaluate_drafts
@@ -127,6 +128,10 @@ class ProfileDesignerTest(TestCase):
                          suggestion=dict(enabled=True, initial=True, label="Find titles"), benchmark=dict(enabled=False),
                          evaluation=dict(textToSparql=dict(enabled=True, orderMatters=False))))
             book = save_question(root, key, portfolio(root, key)["revision"], "", entry, identity)
+            self.assertEqual(read_editorial(root, key, "question-list", {"starter": True}),
+                             {"questions": [{"id": "titles", "label": "Find titles"}]})
+            self.assertEqual(read_editorial(root, key, "question-reference", {"questionId": "titles"}),
+                             {"query": entry["reference"]})
             path = root / book["path"]
             original = path.read_bytes().replace(b"\n", b"\r\n")
             tail = original[original.index(b"## Stored title"):].replace(b"id: titles", b"id: other")

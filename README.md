@@ -85,7 +85,9 @@ The open package’s own prompt registry controls the Assistant when somebody la
 
 ## Instance settings and connections
 
-Open **Stories → Git sync** to see saved stories from the connected browser, including stories that are closed. Connecting shares their IDs and titles automatically. A rename in the Editor updates the same entry in the Customizer. Repository settings and transfers are planned for later steps.
+Open **Stories → Git sync** to see saved stories from the connected browser, including stories that are closed. Connecting shares their IDs and titles automatically. A rename in the Editor updates the same entry in the Customizer. Under **Repositories**, add an existing GitLab project by its HTTPS URL, enter the token and choose **Test access** to list its branches. A saved repository can serve several stories. The gear beside a story opens **Sync settings** for its repository, branch, folder, and optional chat, website and ZIP outputs. Saving records those choices locally. Push and pull are planned for the following steps.
+
+Git tokens stay in the local app for the session by default. Choose **Remember token on this computer** to use the operating system's credential store. If secure storage is unavailable, the app reports session-only use. A credential is reusable for repositories on the same GitLab origin. Repository settings, credential references and story bindings are private to the open package under `.data/`. Destinations survive a restart. If a replacement token cannot be compared with the previous one, the repository keeps its linked stories and requires a fresh choice to share their chats.
 
 The Customizer stores temperature and Top P overrides in `instanceModelSettings` in `.data/customizer.yml`, keyed by the saved instance URL and model ID. **Reset settings** removes that model’s overrides. Saving or importing updates the permitted offerings in connected Editor tabs. This includes changes to a referenced file when its registered path stays the same.
 

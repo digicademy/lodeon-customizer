@@ -100,23 +100,23 @@ function cqReference(q, state) {
 function cqDetail(q, view, state, model) {
   const m = q.metadata, enabled = m.enabled;
   const toggles = cqToggle("Offer as a starter question","starter",enabled && m.suggestion.enabled && m.suggestion.initial,
-    "In an empty chat with suggestions turned on and no prior tool activity or project memory, LODEON draws up to three starter questions at random. Readers see the suggestion label. Clicking it sends the full question. Selecting this option also enables chat suggestions.",!enabled)
+    "In an empty chat with suggestions turned on and no prior tool activity or project memory, LODEON draws up to three starter questions at random. Clicking a starter sends its visible label as the reader’s message. Selecting this option also enables chat suggestions.",!enabled)
     + cqToggle("Use in benchmarks","benchmark",enabled && m.benchmark.enabled,
       "Makes this question available to the LODEON Tracer. When you run its benchmark, the Tracer sends the full question to the Assistant and checks the recorded result against your expectations. Saving here does not start a run.",!enabled);
   const extras = '<div class="cq-checks">' + cqToggle("Enable this question","enabled",enabled,"Turn this off to keep the question on file while excluding it from suggestions, benchmark runs and Text-to-SPARQL evaluation.")
     + cqToggle("Allow chat suggestions","suggestion",enabled && m.suggestion.enabled,"The model can receive this question’s suggestion label as an example when it proposes what to ask next. It can adapt the wording to the conversation. Also select “Offer as a starter question” to make the label eligible for an empty chat.",!enabled) + '</div>'
-    + cqField("Suggestion label","slabel",m.suggestion.label,"Short text for the starter button. Clicking it sends the full question as the reader’s message.")
+    + cqField("Suggestion label","slabel",m.suggestion.label,"Write the question readers will see and send when they click this starter.")
     + cqField("Expected mentions","mentions",(m.benchmark.expectedMention || []).join("\n"),"Enter one word or phrase per line. For example, enter “Paris” if you expect a record to name that city. The Tracer looks for each entry in the response or recorded turn, ignoring case. A match in a tool result or even in the recorded question counts.","area")
     + cqReference(q,state) + cqFold("Portfolio and benchmark metadata",cqMetadata(q,view.current === ""), "metadata",view.folds);
   return cqButton("← All questions","list") + `<div class="cq-paper">${view.current === "" && view.seeded ? '<p class="cq-draft-note">Draft from a path example. Add your expectations, then save the question to this profile.</p>' : ""}
-    ${cqField("Question","wording",q.wording,"Write what a reader would ask in their own words.","area")}
+    ${cqField("Question","wording",q.wording,"Write the question used in benchmarks. Clicking a starter sends its Suggestion label.","area")}
     ${cqField("What a good answer should include","guidance",q.guidance,"Write down what you would look for when reviewing an answer. This note stays with the question for human reviewers. To give the model an instruction, use Prompts.","area")}
     ${cqButton("Suggest an expectation","expectation","ld-button",model && q.wording.trim() ? "" : "disabled")}${cqSuggestionPanel(view.expectations)}
     <div class="cq-checks">${toggles}</div>${cqFold("Additional question settings",extras,"settings",view.folds)}</div>
     <div class="cq-secondary"><a id="cq-to-builder" class="kg-link" href="${cqEscape(cqBuilderLink(q.wording))}">Open this question in Query Builder →</a></div>`;
 }
 const cqHelpContent = `<div class="pw-help-body"><dl class="pw-turn-others">
-  <div><dt>Before the first turn</dt><dd>In an empty chat with no prior tool activity or project memory, LODEON can show up to three starter labels without calling a model. Clicking one sends its full question. If you supplied reference SPARQL, the Query worker can use it when writing the query.</dd></div>
+  <div><dt>Before the first turn</dt><dd>In an empty chat with no prior tool activity or project memory, LODEON can show up to three starter questions without calling a model. Clicking one sends exactly the displayed label. If you supplied reference SPARQL, the Query worker can use it when writing the query.</dd></div>
   <div><dt>When suggesting what to ask next</dt><dd>The model receives the recent conversation, available tool context and up to three short examples. A reference used in the last turn gets one of those places. The model can link a new question to an example with a reference query. Clicking that suggestion sends the new wording and makes the linked query available to the Query worker. Edit the instructions under Prompts → Follow-up suggestions.</dd></div>
   <div><dt>In a benchmark</dt><dd>The Tracer sends the full question as a user message. Once the Assistant has answered, the Tracer checks the result. The expected mentions and reference query stay on the evaluation side.</dd></div>
   </dl><p>During ordinary research and answer writing, the model receives the reader’s message and the instructions configured in Prompts. The other questions in this list stay in the portfolio.</p></div>`;

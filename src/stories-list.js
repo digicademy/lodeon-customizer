@@ -1,30 +1,63 @@
-// Render the live picker rows delivered by the desktop connection-status refresh.
+// Join the live picker rows with settings kept on this computer.
 (() => {
   const list = document.querySelector("[data-editor-stories]");
   const table = list.querySelector("table");
   const empty = list.querySelector(".sync-empty");
-  const template = list.querySelector("template");
-  template.content.querySelector("button").innerHTML = workspaceUiIcon("settings");
+  const rowTemplate = list.querySelector("template");
+  rowTemplate.content.querySelector("button").innerHTML = workspaceUiIcon("settings");
+  const repositoriesButton = document.querySelector("[data-repositories]");
+  const dialog = document.getElementById("sync-dialog");
+  const body = dialog.querySelector("[data-sync-body]");
+  const errorNote = dialog.querySelector("[data-sync-error]");
+  const reload = dialog.querySelector("[data-reload-settings]");
+  const instance = document.querySelector("[data-connection-status]").dataset.instance;
   const messages = {
     disconnected: ["Editor disconnected", "Open the Editor and connect through Settings → Customize Workbench to see its stories."],
     unavailable: ["Editor story list unavailable", "The saved stories could not be read from the connected Editor."],
     ready: ["No saved stories", "Save a story in the connected Editor to see it here."]
   };
-  let previous;
-  list.addEventListener("stories-status", event => {
-    const state = event.detail;
-    const status = state && Object.hasOwn(messages, state.status) ? state.status : "unavailable";
-    const stories = status === "ready" ? state.stories : [];
-    const snapshot = JSON.stringify([status, stories]);
-    if (snapshot === previous) return;
-    previous = snapshot;
+  let status = "disconnected", stories = [], snapshot, lastRoster, settingsRead = 0;
+  let launchId = 0, selectedStory, rowsShown, settingsProblem = false;
+
+  function element(tag, text, className = "") {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+  function notify(message, alsoInDialog = false) {
+    document.getElementById("footnote").textContent = message;
+    if (alsoInDialog && dialog.open) {
+      const notice = element("p", message, "kg-note");
+      notice.setAttribute("role", "status");
+      body.prepend(notice);
+    }
+  }
+  function storyButton(id) {
+    return Array.from(table.tBodies[0].rows).find(row => row.dataset.story === id)?.querySelector("button");
+  }
+  function render() {
+    const view = JSON.stringify([status, stories, snapshot?.repositories, snapshot?.destinations, settingsProblem]);
+    if (rowsShown === view) return;
+    rowsShown = view;
+    const focused = document.activeElement?.closest("tr[data-story]")?.dataset.story;
     const rows = stories.map(story => {
-      const row = template.content.firstElementChild.cloneNode(true);
+      const row = rowTemplate.content.firstElementChild.cloneNode(true);
       row.dataset.story = story.id;
-      row.querySelector("th").textContent = story.title;
-      const settings = row.querySelector("button");
-      settings.setAttribute("aria-label", "Sync settings for " + story.title);
-      settings.title = "Sync settings for " + story.title + " will be available in a later step.";
+      row.cells[0].textContent = story.title;
+      const target = snapshot && Object.hasOwn(snapshot.destinations, story.id) ? snapshot.destinations[story.id] : null;
+      const repo = target && snapshot.repositories.find(item => item.id === target.repo);
+      if (repo) {
+        row.cells[1].append(element("strong", repo.name), " · " + target.branch, element("small", target.folder));
+        row.cells[2].append(element("span", "Saved chats ", "sync-mobile-label"), element("span", target.chats ? "Included" : "Off", "sync-chip"));
+        row.cells[3].textContent = "First sync";
+      } else {
+        row.cells[1].textContent = settingsProblem ? "Settings unavailable" : snapshot ? "No repository selected" : "Loading settings…";
+      }
+      const gear = row.querySelector("button");
+      gear.title = "Sync settings for " + story.title;
+      gear.setAttribute("aria-label", gear.title);
+      gear.onclick = () => openWorkspace(story.id);
       return row;
     });
     table.tBodies[0].replaceChildren(...rows);
@@ -35,5 +68,139 @@
       empty.querySelector("h3").textContent = heading;
       empty.querySelector("p").textContent = explanation;
     }
+    if (focused) storyButton(focused)?.focus();
+  }
+  async function request(path, fields) {
+    const options = {mode: "same-origin", redirect: "error", cache: "no-store"};
+    if (fields) Object.assign(options, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(fields)});
+    let response, result;
+    try {
+      response = await fetch("/stories/" + path, options);
+      result = await response.json();
+    } catch {
+      throw new Error("The local Customizer could not be reached. Try again after checking the connection.");
+    }
+    if (!response.ok) throw Object.assign(new Error(result.error || "The settings could not be read or saved."), {status: response.status});
+    return result;
+  }
+  function checkInstance(result) {
+    if (result.instance !== instance) throw new Error("The selected Editor instance changed. Reload this page to open its settings.");
+  }
+  function useSnapshot(result) {
+    snapshot = result;
+    settingsProblem = false;
+    render();
+  }
+  async function readSettings() {
+    const sequence = ++settingsRead;
+    try {
+      const result = await request("settings");
+      checkInstance(result);
+      if (sequence === settingsRead) useSnapshot(result);
+      return snapshot || result;
+    } catch (error) {
+      if (sequence === settingsRead) {
+        settingsProblem = true;
+        snapshot = undefined;
+        render();
+      }
+      throw error;
+    }
+  }
+  async function save(path, fields) {
+    const result = await request(path, fields);
+    checkInstance(result);
+    ++settingsRead;
+    useSnapshot(result);
+    return result;
+  }
+  function show(template, title) {
+    const view = document.getElementById("sync-" + template).content.firstElementChild.cloneNode(true);
+    body.replaceChildren(view);
+    dialog.querySelector("h2").textContent = title;
+    for (const tip of view.querySelectorAll("[data-help-text]")) {
+      tip.removeAttribute("aria-haspopup");
+      tip.setAttribute("aria-expanded", "false");
+    }
+    errorNote.hidden = true;
+    errorNote.textContent = "";
+    reload.hidden = true;
+    if (!dialog.open) dialog.showModal();
+    else dialog.querySelector("[data-dialog-close]").focus();
+    return view;
+  }
+  async function run(view, operation, done) {
+    if (view.inert) return;
+    view.inert = true;
+    view.setAttribute("aria-busy", "true");
+    errorNote.hidden = true;
+    let stale = false;
+    try {
+      const result = await operation();
+      if (dialog.open && view.isConnected) done(result);
+    } catch (error) {
+      if (dialog.open && view.isConnected) {
+        stale = error.status === 409;
+        errorNote.textContent = error.message;
+        errorNote.hidden = false;
+        reload.hidden = !stale;
+        if (stale) reload.querySelector("button").focus();
+      }
+    } finally {
+      view.inert = stale;
+      view.removeAttribute("aria-busy");
+    }
+  }
+  function confirmRemoval(title, explanation, back, operation, done) {
+    const view = show("confirm", title);
+    view.querySelector("[data-confirm]").textContent = explanation;
+    view.querySelector('[data-action="cancel"]').onclick = back;
+    view.querySelector('[data-action="confirm"]').onclick = () => run(view, operation, done);
+  }
+  const ui = {element, show, run, request, save, confirmRemoval, notify, close: () => dialog.close()};
+
+  async function openWorkspace(storyId) {
+    const sequence = ++launchId;
+    selectedStory = storyId;
+    try {
+      const settings = await readSettings();
+      if (sequence !== launchId) return;
+      if (storyId === undefined) showStoryRepositories(ui, settings);
+      else {
+        const story = stories.find(item => item.id === storyId);
+        if (story) showStoryDestination(ui, settings, story);
+      }
+    } catch (error) {
+      if (sequence !== launchId) return;
+      if (dialog.open) {
+        errorNote.textContent = error.message;
+        errorNote.hidden = false;
+      } else notify(error.message);
+    }
+  }
+  repositoriesButton.onclick = () => openWorkspace();
+  reload.querySelector("button").onclick = () => openWorkspace(selectedStory);
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    ++launchId;
+    body.replaceChildren(); // Release unsaved password fields as soon as the dialog closes.
+    (storyButton(selectedStory) || repositoriesButton).focus();
+    selectedStory = undefined;
+  });
+  list.addEventListener("stories-status", event => {
+    const state = event.detail;
+    status = state && Object.hasOwn(messages, state.status) ? state.status : "unavailable";
+    stories = status === "ready" ? state.stories : [];
+    if (selectedStory !== undefined && !stories.some(story => story.id === selectedStory)) {
+      ++launchId;
+      if (dialog.open) dialog.close();
+      selectedStory = undefined;
+    }
+    render();
+    const ids = JSON.stringify([status, stories.map(story => story.id)]);
+    if (lastRoster === ids) return;
+    lastRoster = ids;
+    // readSettings marks rows unavailable on failure. Opening the gear retries the read.
+    readSettings().catch(() => {});
   });
 })();
