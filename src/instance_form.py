@@ -11,11 +11,11 @@ from .form_fields import TEMPERATURE_HELP, TOP_P_HELP, form_field
 from .model_form import FormError, PROVIDERS
 
 
-def read_catalog(body):
-    if not isinstance(body, dict) or set(body) != {"models"} or not isinstance(body["models"], list):
+def model_roster(items):
+    if not isinstance(items, list):
         raise ValueError("invalid_request")
     models = {}
-    for item in body["models"]:
+    for item in items:
         if not isinstance(item, dict) or set(item) != {"id", "label", "provider", "sampling"}:
             raise ValueError("invalid_request")
         key = item["id"]

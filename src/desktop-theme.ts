@@ -138,6 +138,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const statuses = document.querySelectorAll<HTMLElement>("[data-connection-status]");
   if (!statuses.length) return;
+  const storyList = document.querySelector<HTMLElement>("[data-editor-stories]");
   const instanceGroup = document.querySelector<HTMLElement>(".instance-group");
   async function refreshInstanceGroup() {
     if (!instanceGroup) return;
@@ -159,16 +160,31 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   let pending = false;
   let refreshRoster = false;
+  async function localStatus(path: string) {
+    const reply = await fetch(path, { mode: "same-origin", cache: "no-store" });
+    if (!reply.ok) throw Error();
+    return reply.json();
+  }
   async function refresh() {
     if (document.hidden || pending) return;
     pending = true;
     let current: { connected: boolean, instance: string } | undefined;
-    try {
-      const reply = await fetch("/connection-status", { mode: "same-origin", cache: "no-store" });
-      if (!reply.ok) throw Error();
-      current = await reply.json();
-    } catch {
-      current = undefined;
+    if (storyList) {
+      try {
+        const result = await localStatus("/stories/status");
+        current = result;
+        const detail = result.instance === statuses[0].dataset.instance ? result : { status: "disconnected" };
+        storyList.dispatchEvent(new CustomEvent("stories-status", { detail }));
+      } catch {
+        storyList.dispatchEvent(new CustomEvent("stories-status"));
+      }
+    }
+    if (!current) {
+      try {
+        current = await localStatus("/connection-status");
+      } catch {
+        current = undefined;
+      }
     }
     for (const status of statuses) {
       const connected = current?.connected && current.instance === status.dataset.instance;
@@ -196,6 +212,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
   document.addEventListener("visibilitychange", resume);
-  if (instanceGroup) window.addEventListener("focus", resume);
+  if (instanceGroup || storyList) window.addEventListener("focus", resume);
+  if (storyList) void refresh();
   window.setInterval(refresh, 3000);
 });

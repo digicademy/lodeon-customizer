@@ -85,6 +85,8 @@ The open package’s own prompt registry controls the Assistant when somebody la
 
 ## Instance settings and connections
 
+Open **Stories → Git sync** to see saved stories from the connected browser, including stories that are closed. Connecting shares their IDs and titles automatically. A rename in the Editor updates the same entry in the Customizer. Repository settings and transfers are planned for later steps.
+
 The Customizer stores temperature and Top P overrides in `instanceModelSettings` in `.data/customizer.yml`, keyed by the saved instance URL and model ID. **Reset settings** removes that model’s overrides. Saving or importing updates the permitted offerings in connected Editor tabs. This includes changes to a referenced file when its registered path stays the same.
 
 **Connect** remembers the choice for the exact deployment and account in that browser. Each tab checks its current permissions and obtains a fresh grant from the desktop app. Restarting the app or browser resumes the connection. **Disconnect** in one tab clears the choice across tabs for that deployment and account.

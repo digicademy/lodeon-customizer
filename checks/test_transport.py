@@ -39,15 +39,16 @@ class TransportTest(unittest.TestCase):
 
                 next_call = "graph-authoring/next"
                 result = "graph-authoring/result"
-                models_only = post("connect", {"instance": origin, "models": True})[1]["grant"]
+                models_only = post("connect", {"instance": origin, "models": True, "knowledgeGraphs": False})[1]["grant"]
                 self.assertEqual(post(next_call, {}, models_only)[0], 403)
                 self.assertEqual(post(result, {"callId": "x", "content": "x"}, models_only)[0], 403)
                 model = {"id": "worker", "label": "Worker", "provider": "ollama", "sampling": {}}
 
                 def connect():
-                    status, pair = post("connect", {"instance": origin, "models": True, "knowledgeGraphs": []})
+                    status, pair = post("connect", {"instance": origin, "models": True, "knowledgeGraphs": True})
                     self.assertEqual(status, 200)
-                    self.assertEqual(post("instance-models", {"models": [model]}, pair["grant"])[0], 200)
+                    self.assertEqual(post("update", {"models": [model], "knowledgeGraphs": []}, pair["grant"]),
+                                     (200, {"modelSettings": {}}))
                     return pair
 
                 owner = connect()
@@ -145,12 +146,13 @@ class TransportTest(unittest.TestCase):
         self.assertIn("Enter an HTTPS instance URL", html)
         self.assertIn(f'value="{address}"', request("GET", "/")[1])
         server.set_models(LocalModels.load(config, identity))
-        status, result = request("POST", "/v1/connect", origin=origin, payload={"instance": address, "models": False})
+        handshake = {"instance": address, "models": False, "knowledgeGraphs": False}
+        status, result = request("POST", "/v1/connect", origin=origin, payload=handshake)
         self.assertEqual(status, 200)
         basic = json.loads(result)["grant"]
         self.assertTrue(json.loads(request("GET", "/connection-status")[1])["connected"])
         self.assertNotEqual(request("GET", "/connection-status", origin=origin)[0], 200)
-        for method, route in (("GET", "catalog"), ("GET", "targets"), ("POST", "instance-models"),
+        for method, route in (("GET", "catalog"), ("GET", "targets"), ("GET", "graphs"),
                               ("POST", "broker"), ("POST", "invoke"), ("POST", "cancel")):
             with self.subTest(route=route):
                 self.assertEqual(request(method, "/v1/" + route, origin=origin, token=basic)[0], 403)
@@ -160,35 +162,39 @@ class TransportTest(unittest.TestCase):
         graph = {"id": "index", "label": "Open index", "description": "Music", "active": True, "externalToolCount": 2}
         for records in ([], [graph]):
             status, paired = request("POST", "/v1/connect", origin=origin,
-                                     payload={"instance": address, "models": False, "knowledgeGraphs": records})
+                                     payload={**handshake, "knowledgeGraphs": True})
             self.assertEqual(status, 200, paired)
             token = json.loads(paired)["grant"]
+            for invalid in (None, [dict(graph, sparql={"endpoint": "private"})], [graph, graph]):
+                self.assertEqual(request("POST", "/v1/update", origin=origin, token=token,
+                                         payload={"knowledgeGraphs": invalid})[0], 400)
+            self.assertEqual(request("POST", "/v1/update", origin=origin, token=token,
+                                     payload={"knowledgeGraphs": records}), (200, "{}"))
             self.assertEqual(server.grants.visible_graphs(), {item["id"]: item for item in records})
             self.assertEqual(request("GET", "/v1/targets", origin=origin, token=token)[0], 403)
             self.assertEqual(request("POST", "/v1/disconnect", origin=origin, token=token)[0], 204)
             self.assertIsNone(server.grants.visible_graphs())
-        for records in (None, [dict(graph, sparql={"endpoint": "private"})], [graph, graph]):
-            self.assertEqual(request("POST", "/v1/connect", origin=origin,
-                                     payload={"instance": address, "models": False, "knowledgeGraphs": records})[0], 400)
-        for invalid in (None, {}, {"models": 1}, {"models": True, "git": True}):
+        for invalid in (None, {}, {"instance": address, "models": True}, {**handshake, "models": 1},
+                        {**handshake, "git": True}, {**handshake, "knowledgeGraphs": [graph]},
+                        {**handshake, "models": []}, {**handshake, "stories": []}):
             self.assertEqual(request("POST", "/v1/connect", origin=origin, payload=invalid)[0], 400)
         for other in ("http://localhost:7015", "http://127.0.0.1:7014", "https://localhost:7014"):
             with self.subTest(origin=other):
                 self.assertEqual(request("POST", "/v1/connect", origin=other)[0], 403)
 
         local = f"http://127.0.0.1:{server.server_port}"
-        token = json.loads(request("POST", "/v1/connect", origin=origin, payload={"instance": address, "models": True})[1])["grant"]
+        token = json.loads(request("POST", "/v1/connect", origin=origin, payload={**handshake, "models": True})[1])["grant"]
         shared = {"models": [{"id": "worker", "label": "Hosted model", "provider": "ollama", "sampling": {"topP": 1}}]}
         def share(grant):
-            return request("POST", "/v1/instance-models", origin=origin, payload=shared, token=grant)
-        self.assertEqual(share(token), (200, "{}"))
+            return request("POST", "/v1/update", origin=origin, payload=shared, token=grant)
+        self.assertEqual(json.loads(share(token)[1]), {"modelSettings": {}})
         self.assertIn("Hosted model", request("GET", "/models")[1])
         self.assertNotIn(">Customized<", request("GET", "/models")[1])
         revision = lambda: config_revision(config, config.read_bytes())
         form = {"profile": "worker", "temperature": "0", "topP": "", "revision": config_revision(private, private.read_bytes())}
         self.assertEqual(request("POST", "/instance-model", origin=origin, form=form)[0], 403)
         self.assertEqual(request("POST", "/instance-model", origin=local, form=form), (303, "/models?saved=settings"))
-        self.assertEqual(json.loads(share(token)[1]), {"worker": {"temperature": 0}})
+        self.assertEqual(json.loads(share(token)[1]), {"modelSettings": {"worker": {"temperature": 0}}})
         self.assertIn(">Customized<", request("GET", "/models")[1])
         edit = request("GET", "/instance-models/edit/worker")[1]
         self.assertIn('name="reset" value="1"', edit)
@@ -196,7 +202,7 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(request("POST", "/instance-model", origin=local, form=reset)[0], 409)
         reset["revision"] = config_revision(private, private.read_bytes())
         self.assertEqual(request("POST", "/instance-model", origin=local, form=reset), (303, "/models?reset"))
-        self.assertEqual(share(token), (200, "{}"))
+        self.assertEqual(json.loads(share(token)[1]), {"modelSettings": {}})
         overview = request("GET", "/models?reset")[1]
         self.assertIn("Instance settings restored.", overview)
         self.assertNotIn(">Customized<", overview)
@@ -408,7 +414,7 @@ class TransportTest(unittest.TestCase):
                 conn.close()
 
         self.assertEqual(request("connect", Origin="https://foreign.example")[0], 403)
-        status, pair = request("connect", payload={"instance": origin, "models": True})
+        status, pair = request("connect", payload={"instance": origin, "models": True, "knowledgeGraphs": False})
         self.assertEqual(status, 200, pair)
         token = pair["grant"]
         self.assertEqual(request("targets", token, Host="foreign.example")[0], 403)

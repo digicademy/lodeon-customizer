@@ -142,9 +142,10 @@ class ConnectedGraphTest(TestCase):
                                                       headers={"Origin": origin}, trust_env=False))
 
             def connect(ids):
-                reply = client.post("/v1/connect", json={"instance": origin + "/", "models": False,
-                    "knowledgeGraphs": [{"id": key, "label": key} for key in ids]})
-                return {"Authorization": "Bearer " + reply.json()["grant"]}
+                reply = client.post("/v1/connect", json={"instance": origin + "/", "models": False, "knowledgeGraphs": True})
+                auth = {"Authorization": "Bearer " + reply.json()["grant"]}
+                client.post("/v1/update", headers=auth, json={"knowledgeGraphs": [{"id": key, "label": key} for key in ids]}).raise_for_status()
+                return auth
 
             authorized = connect(["restricted", "shared"])
             second = connect([])

@@ -188,13 +188,13 @@ def graph_action(root, offer, config, action, data, base_method=None):
 
 def authorize(server, grants, origin, token, body):
     grant = grants.get(origin, token)
-    if grant.instance_graphs is None or server.grants is not grants or server.folder_warning:
+    if not grant.graphs_allowed or server.grants is not grants or server.folder_warning:
         raise ValueError("denied")
     if not isinstance(body["target"], dict) or not isinstance(body["target"].get("profileId"), str):
         raise ValueError("invalid_request")
     root = server.data
     config = package_settings(local_path(root, "config.yml"))
-    catalog = graph_offers(root, server.models, grant.instance_graphs, config=config,
+    catalog = graph_offers(root, server.models, grant.instance_graphs or {}, config=config,
                            cache=server.graph_revisions, only=body["target"]["profileId"])
     offer = next((row for row in catalog["graphs"] if row["target"] == body["target"]), None)
     if offer is None:

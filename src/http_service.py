@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import yaml
 from lodeon_model_runtime.wire import validate_payload
 from .files_page import handle as files_page
+from .stories_page import stories_page
 from . import graph_execution
 from .desktop import local_action, model_get, page
 from .query_builder_page import handle as handle_query_builder
@@ -25,14 +26,13 @@ from .graph_resource_page import handle as handle_graph_resources
 from .import_page import handle_import
 from .profile_page import handle as handle_profile_designer
 from .execution import execute_model
-from .grants import Grants, graph_roster
+from .grants import Grants
 from .graph_offers import deployment, graph_offers
-from .instance_form import read_catalog
 
 
 ROUTES = {
     "connect": "POST",
-    "instance-models": "POST",
+    "update": "POST",
     "graph-authoring/next": "POST",
     "graph-authoring/result": "POST",
     "catalog": "GET",
@@ -45,7 +45,7 @@ ROUTES = {
     "cancel": "POST",
     "disconnect": "POST",
 }
-BODY = {"connect", "changes", "graph", "instance-models", "graph-authoring/next", "graph-authoring/result", "broker", "invoke", "cancel"}
+BODY = {"connect", "changes", "graph", "update", "graph-authoring/next", "graph-authoring/result", "broker", "invoke", "cancel"}
 STATUS = {
     "denied": 403,
     "invalid_request": 400,
@@ -249,12 +249,16 @@ class ModelHandler(BaseHTTPRequestHandler):
                         return page(self, note, area=area)
                     if self.path == "/connection-status":
                         return self._reply(200, {"connected": self.server.grants.connected(), "instance": self.server.models.instance})
+                    if self.path == "/stories/status":
+                        return self._reply(200, {**self.server.grants.visible_stories(), "instance": self.server.models.instance})
                     if self.path.startswith(("/graphs/edit/", "/instance-graphs/edit/")):
                         return page(self, status=409) if self.server.folder_warning else graph_get(self)
                     if self.path.startswith("/graphs/tools/"):
                         return page(self, status=409) if self.server.folder_warning else tools_get(self)
                     if self.path == "/":
                         return page(self)
+                    if self.path in ("/stories", "/stories/git-sync"):
+                        return stories_page(self)
                     if self.path.startswith(("/models/", "/brokers/", "/instance-models/")):
                         try:
                             return model_get(self)
@@ -304,21 +308,20 @@ class ModelHandler(BaseHTTPRequestHandler):
                 raise ValueError("invalid_request")
             if route == "connect":
                 body = self._body(route)
-                _closed(body, {"models", "instance"}, {"knowledgeGraphs"})
-                if not isinstance(body["models"], bool):
+                _closed(body, {"instance", "models", "knowledgeGraphs"})
+                if not isinstance(body["models"], bool) or not isinstance(body["knowledgeGraphs"], bool):
                     raise ValueError("invalid_request")
                 if deployment(body["instance"]) != deployment(models.instance):
                     raise ValueError("denied")
-                graphs = graph_roster(body["knowledgeGraphs"]) if "knowledgeGraphs" in body else None
-                return self._reply(200, grants.connect(origin, models=body["models"], graphs=graphs), origin=origin)
+                return self._reply(200, grants.connect(origin, models=body["models"], graphs=body["knowledgeGraphs"]), origin=origin)
             auth = self.headers.get("Authorization", "")
             if len(self.headers.get_all("Authorization", [])) != 1 or not auth.startswith("Bearer "):
                 raise ValueError("denied")
             token = auth[7:]
             grant = grants.get(origin, token)
-            if route in {"graphs", "graph"} and grant.instance_graphs is None:
+            if route in {"graphs", "graph"} and not grant.graphs_allowed:
                 raise ValueError("denied")
-            if route not in {"disconnect", "changes", "graphs", "graph"} and not grant.models_allowed:
+            if route not in {"disconnect", "changes", "graphs", "graph", "update"} and not grant.models_allowed:
                 raise ValueError("denied")
             body = self._body(route)
             if route == "changes":
@@ -326,13 +329,13 @@ class ModelHandler(BaseHTTPRequestHandler):
                 result = grants.next_change(origin, token, body["revision"])
             elif route == "graph":
                 result = graph_execution.run(self.server, grants, origin, token, body)
-            elif route in {"graphs", "targets", "catalog", "broker", "instance-models"}:
+            elif route in {"graphs", "targets", "catalog", "broker", "update"}:
                 with self.server.settings_lock:
                     current = self.server.models
                     grant = grants.get(origin, token)
                     if route == "graphs":
                         try:
-                            result = graph_offers(self.server.data, current, grant.instance_graphs,
+                            result = graph_offers(self.server.data, current, grant.instance_graphs or {},
                                                   cache=self.server.graph_revisions)
                         except (OSError, ValueError, AttributeError, yaml.YAMLError):
                             raise ValueError("conflict") from None
@@ -346,9 +349,7 @@ class ModelHandler(BaseHTTPRequestHandler):
                             raise ValueError("conflict")
                         result = current.selected_broker(body["target"], grant.profiles)
                     else:
-                        installed = read_catalog(body)
-                        grants.share_models(origin, token, installed)
-                        result = {k: v for k, v in current.instance_settings.items() if k in installed and v}
+                        result = grants.update(origin, token, body, current.instance_settings)
             elif route == "graph-authoring/next":
                 _closed(body, set())
                 result = grants.next_authoring(origin, token)

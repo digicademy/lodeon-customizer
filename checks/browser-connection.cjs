@@ -89,10 +89,13 @@ async function main() {
       const { status, count, grant } = await page.evaluate(async base => {
         const options = { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" };
         const pair = await fetch(base + "/v1/connect", { ...options, method: "POST",
-          headers: { "Content-Type": "application/json" }, body: JSON.stringify({models: true, instance: new URL(".", location.href).href}) });
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({models: true, knowledgeGraphs: false, instance: new URL(".", location.href).href}) });
         if (!pair.ok) throw Error("Connect failed " + pair.status);
         const { grant } = await pair.json();
         const auth = { ...options, headers: { Authorization: "Bearer " + grant } };
+        const update = await fetch(base + "/v1/update", { ...auth, method: "POST",
+          headers: { ...auth.headers, "Content-Type": "application/json" }, body: JSON.stringify({models: [], stories: []}) });
+        if (!update.ok) throw Error("Update failed " + update.status);
         const catalog = await fetch(base + "/v1/targets", auth);
         const { models } = await catalog.json();
         return { status: catalog.status, count: models.length, grant };

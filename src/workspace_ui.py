@@ -13,6 +13,7 @@ AREAS = {
     "models": ("Models", "/models"),
     "brokers": ("Brokers", "/brokers"),
     "graphs": ("Knowledge Graphs", "/graphs"),
+    "stories": ("Stories", "/stories"),
     "files": ("Files", "/files"),
 }
 _PATHS = {
@@ -21,6 +22,8 @@ _PATHS = {
     "models": "M4 5h16v12H4z M9 20h6 M12 17v3",
     "brokers": "M12 2v2 M12 9v2.5 M12 17v5 M5 4h12l3 2.5L17 9H5z M7 11.5h12V17H7l-3-2.75z",
     "graphs": "M4.5 7l12-3 M4.5 7l5 10 M16.5 4l-7 13 M9.5 17l10 2",
+    "stories": "M3 4.5q5-1.6 9 1q4-2.6 9-1v14q-5-1.6-9 1q-4-2.6-9-1z M12 5.5v14",
+    "git-sync": "M4 8h15l-4-4 M20 16H5l4 4",
     "files": "M5 3h9l5 5v13H5z M14 3v6h5",
 }
 CLOSE_ICON = ('<svg class="ui-close-mark" width="12" height="12" viewBox="0 0 16 16" fill="none" '

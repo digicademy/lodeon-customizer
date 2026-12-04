@@ -1,4 +1,4 @@
-"""Bounded in-memory model connections for one locally configured instance."""
+"""Bounded in-memory Editor connections for one locally configured instance."""
 
 import re
 import secrets
@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass, field
 from uuid import uuid4
 
+from .instance_form import model_roster
 from .model_form import FormError
 
 
@@ -43,6 +44,21 @@ def graph_roster(items):
     return graphs
 
 
+def story_roster(items):
+    if items is None:
+        return None
+    if not isinstance(items, list):
+        raise ValueError("invalid_request")
+    seen = set()
+    for item in items:
+        if (not isinstance(item, dict) or item.keys() != {"id", "title"}
+                or not isinstance(item["id"], str) or not item["id"] or item["id"] in seen
+                or not isinstance(item["title"], str)):
+            raise ValueError("invalid_request")
+        seen.add(item["id"])
+    return items
+
+
 @dataclass
 class AuthoringCall:
     request_id: str
@@ -59,11 +75,14 @@ class AuthoringCall:
 class Grant:
     origin: str
     models_allowed: bool
+    graphs_allowed: bool
     profiles: frozenset
     ends: float
     connection: str = field(default_factory=lambda: uuid4().hex)
     instance_models: dict | None = None
     instance_graphs: dict | None = None
+    instance_stories: list | None = None
+    stories_reported: bool = False
     authoring_until: float = 0
     authoring_call: AuthoringCall | None = None
     authoring_polling: bool = False
@@ -111,7 +130,7 @@ class Grants:
                 while True:
                     self.get(origin, token)
                     cursor = (self.model_cursor if grant.models_allowed else "") + (
-                        self.graph_cursor if grant.instance_graphs is not None else "")
+                        self.graph_cursor if grant.graphs_allowed else "")
                     cursor = cursor or grant.connection
                     remaining = deadline - time.monotonic()
                     if revision != cursor or remaining <= 0:
@@ -123,7 +142,7 @@ class Grants:
     def permits_origin(self, origin):
         return self.origin is not None and self.origin == origin
 
-    def connect(self, origin, *, models, graphs=None):
+    def connect(self, origin, *, models, graphs):
         with self.lock:
             if not self.permits_origin(origin):
                 raise ValueError("denied")
@@ -132,8 +151,7 @@ class Grants:
             if len(self.active) >= 32 or (models and (self.calls <= 0 or self.tokens <= 0)):
                 raise ValueError("busy")
             token = secrets.token_urlsafe(32)
-            grant = Grant(origin, models, self.profiles if models else frozenset(), now + self.lifetime,
-                          instance_graphs=graphs)
+            grant = Grant(origin, models, graphs, self.profiles if models else frozenset(), now + self.lifetime)
             self.active[token] = grant
             return {"grant": token, "connectionId": grant.connection, "expiresInSeconds": self.lifetime}
 
@@ -144,20 +162,36 @@ class Grants:
                 raise ValueError("denied")
             return grant
 
-    def share_models(self, origin, token, models):
+    def update(self, origin, token, sections, settings):
         with self.lock:
             grant = self.get(origin, token)
+            if not isinstance(sections, dict) or not sections or not sections.keys() <= {"models", "knowledgeGraphs", "stories"}:
+                raise ValueError("invalid_request")
+            if ("models" in sections and not grant.models_allowed
+                    or "knowledgeGraphs" in sections and not grant.graphs_allowed):
+                raise ValueError("denied")
+            models = model_roster(sections["models"]) if "models" in sections else None
+            graphs = graph_roster(sections["knowledgeGraphs"]) if "knowledgeGraphs" in sections else None
+            stories = story_roster(sections.get("stories"))
+            if "stories" in sections:
+                grant.stories_reported = True
+                grant.instance_stories = stories
+            if graphs is not None:
+                grant.instance_graphs = graphs
+            if models is None:
+                return {}
             if grant.authoring_call and grant.authoring_call.model_id not in models:
                 grant.authoring_call.error = "denied"
             grant.instance_models = models
             self.lock.notify_all()
+            return {"modelSettings": {key: value for key, value in settings.items() if key in models and value}}
 
     def authoring_models(self, preferred_connection=None):
         """Keep the graph's chosen tab while it receives calls, otherwise show the newest receiver."""
         with self.lock:
             now = time.monotonic()
             receivers = {g.connection: g.instance_models for g in self.active.values()
-                         if g.models_allowed and g.instance_graphs is not None and g.instance_models is not None
+                         if g.models_allowed and g.graphs_allowed and g.instance_models is not None
                          and min(g.authoring_until, g.ends) > now}
             connection = preferred_connection if preferred_connection in receivers else next(reversed(receivers), None)
             return connection, receivers.get(connection, {})
@@ -165,7 +199,7 @@ class Grants:
     def invoke_authoring(self, connection_id, profile_id, messages, request_id, cancelled):
         with self.lock:
             grant = next((g for g in self.active.values() if g.connection == connection_id), None)
-            if grant is None or not grant.models_allowed or grant.instance_graphs is None:
+            if grant is None or not grant.models_allowed or not grant.graphs_allowed:
                 raise FormError("Open the connected Editor to use this instance model.")
             if grant.authoring_call is not None:
                 raise FormError("The connected Editor is handling another suggestion. Try again when it finishes.")
@@ -201,7 +235,7 @@ class Grants:
     def next_authoring(self, origin, token):
         with self.lock:
             grant = self.get(origin, token)
-            if not grant.models_allowed or grant.instance_graphs is None:
+            if not grant.models_allowed or not grant.graphs_allowed:
                 raise ValueError("denied")
             if grant.authoring_polling:
                 raise ValueError("busy")
@@ -230,7 +264,7 @@ class Grants:
     def finish_authoring(self, origin, token, body):
         with self.lock:
             grant = self.get(origin, token)
-            if not grant.models_allowed or grant.instance_graphs is None:
+            if not grant.models_allowed or not grant.graphs_allowed:
                 raise ValueError("denied")
             if (not isinstance(body, dict) or set(body) not in ({"callId", "content"}, {"callId", "error"})
                     or not isinstance(body["callId"], str)
@@ -264,6 +298,18 @@ class Grants:
                 if grant.ends > time.monotonic() and grant.instance_graphs is not None:
                     return grant.instance_graphs
         return None
+
+    def visible_stories(self):
+        with self.lock:
+            connected = False
+            now = time.monotonic()
+            for grant in reversed(self.active.values()):
+                if grant.ends > now:
+                    connected = True
+                    if grant.stories_reported:
+                        status = "unavailable" if grant.instance_stories is None else "ready"
+                        return {"connected": True, "status": status, "stories": grant.instance_stories or []}
+            return {"connected": connected, "status": "unavailable" if connected else "disconnected", "stories": []}
 
     def revoke(self, connection):
         with self.lock:

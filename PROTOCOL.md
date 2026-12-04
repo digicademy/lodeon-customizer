@@ -31,7 +31,7 @@ administer the app, read a key or change the permitted instance.
 
 The hosted client contacts the loopback service with credentials omitted,
 redirects rejected and no referrer. It must run in a secure context whose
-browser and deployment policy permit the local request. Every model route,
+browser and deployment policy permit the local request. Every Editor-facing route,
 including preflight, checks Host and the exact configured Origin. A missing,
 opaque or foreign Origin is denied. Responses use `Cache-Control: no-store`
 and `Vary: Origin`. Only the configured origin receives a matching
@@ -40,13 +40,13 @@ instance. The existing browser evidence and its limits are in the roadmap.
 
 | Method and path | Request | Result |
 | --- | --- | --- |
-| POST `/v1/connect` | JSON `{instance: deploymentURL, models: boolean, knowledgeGraphs?: GraphSummary[]}` from the saved instance’s origin. The models flag grants model routes. When graph customization is permitted, the tab supplies its authorized graph summaries. | `200 {connectionId, grant, expiresInSeconds}` |
+| POST `/v1/connect` | `{instance: deploymentURL, models: boolean, knowledgeGraphs: boolean}`. The two flags describe the current session’s model and graph permissions. | `200 {connectionId, grant, expiresInSeconds}` |
+| POST `/v1/update` | Local bearer grant and one or more of `models`, `knowledgeGraphs`, `stories`. Each supplied list replaces its previous contents for this grant. | `200 {modelSettings}` when the request includes models, otherwise `200 {}`. |
 | GET `/v1/catalog` | Local bearer grant | `200 {revision, models}` |
 | GET `/v1/targets` | Model-scoped bearer grant | Models, broker summaries and optional default |
 | GET `/v1/graphs` | Graph-scoped bearer grant | `{graphs: [{target, revision, label, description?, instanceProfileId?}], defaultTarget?}`. A graph target contains `{source: "personal", serviceId, profileId}`. |
 | POST `/v1/graph` | Graph-scoped grant with `{target, revision, action, input, baseMethod?}` from the saved instance origin. | The selected graph operation's result. |
 | POST `/v1/changes` | Bearer grant and `{revision: string}` | `200 {revision: string}` containing the current opaque change cursor. Only one request may wait per grant. |
-| POST `/v1/instance-models` | Grant and `{models: [{id, label, provider, sampling}]}` from the current authorized instance status | Per-model sampling overrides for those IDs. Sampling accepts only optional temperature and topP. The connected tab can repeat this exchange with its authorized instance roster to refresh saved overrides. An empty result clears its previous overrides. The roster expires with its grant. |
 | POST `/v1/graph-authoring/next` | Local bearer grant and `{}` from the connected Editor. Requires both model and graph permissions. | One reviewed `{callId, modelProfileId, messages}` request, or 204 after an idle poll. |
 | POST `/v1/graph-authoring/result` | Same local grant and `{callId, content}` or `{callId, error}`. | 204 on completion. Only the grant which received the call may complete it, once. |
 | POST `/v1/broker` | Grant and `{target, revision}` | Selected broker policy and member offers |
@@ -59,7 +59,12 @@ memory. Send the former only to loopback and the latter only to Core. Keep
 both out of URLs, logs, traces and projects. Connection, operation and call
 IDs serve only for correlation.
 
-Each graph summary has an `id` and `label` and may include `description`, `active`
+After connecting, the Editor sends its authorized lists to `/v1/update`. Subsequent updates can send one list by itself. Omitting a list preserves its current value. An empty array records a successful lookup with no entries.
+
+- `models` requires model permission. Each entry supplies `id`, `label`, `provider` and `sampling`. The response maps authorized model IDs to saved overrides for `temperature` and `topP`. Sending the model list again retrieves the current overrides.
+- `stories` is available on every authorized connection. Each entry contains only the saved story’s `id` and `title` from the browser’s story picker. Sending `null` marks the list unavailable, clears its titles and leaves the other lists and active calls intact. The desktop displays the list from the most recently connected eligible tab. Disconnect and expiry release the grant’s lists.
+
+`knowledgeGraphs` requires graph permission. Each summary has an `id` and `label` and may include `description`, `active`
 and `externalToolCount`. The last field counts configured assignments. Individual
 tool availability remains unknown. The tab omits the roster without graph
 permission and sends an empty list if it can share graphs but has none. The

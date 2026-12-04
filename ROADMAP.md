@@ -2,7 +2,7 @@
 
 **LODEON Customizer is a desktop app for editing LODEON packages.** The folder chosen on the start page is the one open package and the sole destination for package edits across the app. Its manifest, `config.yml` and full file tree form one workspace. A package may contain models, brokers, knowledge graphs, any combination of these, or further package resources. A LODEON instance connection is optional for local authoring.
 
-**Current work package.** [Story Git sync](#story-git-sync) is under design review. Step 1 provides the interactive Stories mockup and the proposed connection contract.
+**Current work package.** The [Story Git sync](#story-git-sync) mockup is accepted. Step 2 implements automatic discovery of the connected Editor’s saved stories and is ready for review.
 
 ## Completed work package — delivery of the approved Customizer
 
@@ -903,7 +903,7 @@ The English model-check mockups use observed local Ollama results. Each graph ha
 
 ## Story Git sync
 
-**Status.** The seven-step plan is agreed. Step 1 is ready for design review. The previous 13-step delivery is complete.
+**Status.** Step 1 is accepted. Step 2 implements the approved connection and list exchange and is ready for review.
 
 **Stories** sits between **Knowledge Graphs** and **Files**. Its landing page is a collection of story tools. **Git sync** is the first tile and opens its own view with the connected Editor’s stories, repository setup and manual push and pull. The Editor supplies the same working copies as its story picker, including closed stories, and applies reviewed updates to browser storage.
 
@@ -935,15 +935,15 @@ Selecting both keeps the site independently deployable and the editable archive 
 
 | Step | Deliverable | Review before proceeding |
 | --- | --- | --- |
-| **1. Agree the screens and connection contract** | Mock up **Stories → Git sync**, repository management, one settings form per story and sync review. Specify separately authorized access under the existing Customizer connection. Agree the first provider, credential storage and instance opt-in. | Navigate from the Stories hub. Review two stories sharing one repository in separate folders. Try the chat, HTML and ZIP choices, disconnected Editor and denied access. |
-| **2. Show the connected Editor’s stories** | Implement the scoped list using the existing project store. Share only the ID and list metadata needed for display. Request the selected story and its assets only for an authorized sync. Respect the current connection and account when reconnecting. | Two stories appear, including a closed one. A rename retains its identity. Disconnecting or losing permission prevents further reads and writes. The story list works with model and KG customization switched off. |
+| **1. Agree the screens** | Mock up **Stories → Git sync**, repository management, one settings form per story and sync review. | Navigate from the Stories hub. Review two stories sharing one repository in separate folders. Try the chat, HTML and ZIP choices and the simulated connection states. |
+| **2. Show the connected Editor’s stories** | The normal Editor–Customizer connection automatically shares the stable ID and title of every saved story in the Editor’s picker. The Editor opens a grant through `/v1/connect` and exchanges authorized lists through `/v1/update`. | Connect with model and graph customization disabled. Two saved stories, including a closed one, appear automatically. A rename keeps its ID. Disconnect or end the authorized session and verify its titles disappear. |
 | **3. Configure repositories and destinations** | Add, test and remove local Git connections. Use one **Sync settings** action to set, change or remove a story’s repository binding and configure its outputs. Reject overlapping folders on the same repository and branch. | Reopen two stories bound to sibling folders after restart. Each retains its own settings. Changing the binding resets chat consent. Unlinking preserves the story and Git files. |
 | **4. Preview and push one story** | Build one consistent snapshot, reuse the Editor’s standard ZIP serialization and generate the optional single-story site locally. Preview file and chat changes before writing story-owned files against the reviewed branch head. Compare content independently of export timestamps. | Inspect raw files, the reopened ZIP and the website at a subpath on a separate static host. Test all four HTML/ZIP combinations, chat inclusion and removal, unchanged repeats and preservation of unrelated files in the repository. |
 | **5. Pull and open from Git** | Validate the chosen revision with the existing project reader. Apply story and assets together to the bound ID. Refresh an open story, preserve the current selection when updating a closed one, and protect edits made since preview, including in another tab. **Open story from Git…** supports a fresh browser. The canonical project JSON supplies the editable story. | Restore text, an interactive node and an image. Repeat a pull with chats on and off, including private chats that exist only in the browser. Invalid or incomplete input leaves the working copy intact. |
 | **6. Complete Sync and Sync all stories** | Use each story’s last common content to propose push, pull or up to date. On first sync, preview a push into an empty folder or ask which existing version of the same story to use. An occupied folder with a different story requires another folder. Review divergent edits, recheck both ends and record the outcome per story. | Mix a push, a pull and a conflict. Complete only the approved transfers. Verify sibling folders on the same branch keep independent content, and retries preserve completed transfers. |
 | **7. Accept and document the release** | Verify a roundtrip with the agreed provider on a user-supplied test repository, update the User Guide and protocol, and run the existing native release checks. Keep implementation and delivery evidence in this work package. | A second browser opens the synced story, changes it and returns it to the first browser. Verify both chat policies, a revoked credential, independent ZIP roundtrip and absence of Git data in instance requests and traces from the sync. Confirm the native builds can use the chosen credential storage. |
 
-### Step 1 design review · 4 December 2026
+### Step 1 design accepted · 4 December 2026
 
 The [mockup sources](design/story-sync/) extend the approved desktop design. From the Customizer checkout, run `python3 design/story-sync/build_preview.py` and open `build/story-sync/index.html` in a browser. The preview starts in **Stories**, uses sample data in the tab and resets on reload.
 
@@ -951,6 +951,10 @@ The [mockup sources](design/story-sync/) extend the approved desktop design. Fro
 2. Select the two arrows beside **Harbour collections** to review its sync. Its sample push includes a website and a ZIP with chats off. Change either output under **Sync settings** and review the new file list. Enable chat sharing and check which output will contain the saved conversations.
 3. Use **Sync all stories** to review a push, a pull that preserves local chats, and a conflict. **Repositories** manages reusable connections. For design review only, the footer link **Simulate connection** switches between authorized, disconnected and unavailable examples.
 
-The [connection proposal](design/story-sync/connection.md) specifies the three Editor operations and the decisions on GitLab over HTTPS, local credential storage and the independent instance permission. After design approval, Step 2 implements authorized story discovery, including closed stories.
+The [connection design](design/story-sync/connection.md) specifies story discovery and the later read and apply operations. The choice of Git provider and credential storage is still open.
 
 **Mockup verification.** Interaction checks on the assembled preview covered the Stories landing page and the Git sync view, one settings action per row, shared repositories with sibling folders, rejection of nested folders, chat consent reset, website removal, ZIP chat inclusion and batch review. All transfers and credentials in this review are simulated.
+
+### Step 2 verification · 4 December 2026
+
+An authenticated Chromium session connected to a local test instance with both model and graph customization switched off. The first update contained only the IDs and titles of the two saved stories, including the closed one. Renaming the open story updated its existing row under the same grant. Disconnecting cleared the desktop list. A second authenticated run with both permissions enabled supplied the installed model, graph and both stories in one update. The desktop displayed all three lists. All 61 desktop tests passed, including authorization, partial roster replacement, empty and unavailable story lists, and grant expiry. Editor tests verified that a failed story update leaves an in-flight model call available to complete. Git destinations and transfers belong to the following steps.

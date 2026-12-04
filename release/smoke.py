@@ -161,7 +161,12 @@ printf '%s\\n' "$1" "${LD_LIBRARY_PATH-<unset>}" > "$HOME/browser-launch"
             request(port, "POST", "/instance", form, origin=ORIGIN, form=True, status=403)
             request(port, "POST", "/instance", form, origin=f"http://127.0.0.1:{port}", form=True)
             request(port, "POST", "/v1/connect", origin="https://other.example.org", status=403)
-            pair = request(port, "POST", "/v1/connect", {"instance": ORIGIN + "/lodeon/", "models": True}, origin=ORIGIN)
+            handshake = {"instance": ORIGIN + "/lodeon/", "models": True, "knowledgeGraphs": False}
+            pair = request(port, "POST", "/v1/connect", handshake, origin=ORIGIN)
+            story = {"id": "first-story", "title": "First story"}
+            reply = request(port, "POST", "/v1/update", {"models": [], "stories": [story]}, origin=ORIGIN, grant=pair["grant"])
+            if reply != {"modelSettings": {}} or request(port, "GET", "/stories/status")["stories"] != [story]:
+                raise RuntimeError("The extracted app could not exchange the connected Editor lists")
             catalog = request(port, "GET", "/v1/targets", origin=ORIGIN, grant=pair["grant"])
             if catalog["models"]:
                 raise RuntimeError("Expected an empty first-run catalog")
@@ -203,7 +208,9 @@ knowledgeGraph:
             if (config.read_bytes(), keyfile.read_bytes(), private.read_bytes()) != original:
                 raise RuntimeError("Desktop restart changed personal data")
             request(port, "GET", "/v1/targets", origin=ORIGIN, grant=pair["grant"], status=403)
-            pair = request(port, "POST", "/v1/connect", {"instance": ORIGIN + "/lodeon/", "models": True}, origin=ORIGIN)
+            if request(port, "GET", "/stories/status")["status"] != "disconnected":
+                raise RuntimeError("A connected Editor list survived restart")
+            pair = request(port, "POST", "/v1/connect", handshake, origin=ORIGIN)
             access = {"origin": ORIGIN, "grant": pair["grant"]}
             catalog = request(port, "GET", "/v1/targets", **access)
             call = {"operationId": "desktop", "callId": "one", "connectionId": pair["connectionId"],
