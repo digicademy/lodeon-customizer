@@ -32,6 +32,8 @@ class PulledStory:
     manifest: dict
     chat_count: int
     repository_chat_count: int
+    projected_project_digest: str
+    repository_chats: bool
 
     @property
     def paths(self):
@@ -124,19 +126,20 @@ def _project(raw, expected_story, include_chats):
     if expected_story is not None and project["id"] != expected_story:
         raise FormError("The Git folder belongs to a different story. Check the destination.")
     if "assistant" not in project:
-        return project, raw, 0
+        return project, raw, 0, False
     assistant = project["assistant"]
     if (not isinstance(assistant, dict) or type(assistant.get("keepChatsEnabled", False)) is not bool
             or not isinstance(assistant.get("chats", []), list) or not isinstance(assistant.get("toolTrace", []), list)):
         raise FormError(_INVALID)
     count = len(assistant.get("chats", []))
-    if not assistant.get("keepChatsEnabled") and (count or assistant.get("activeChatId") or assistant.get("toolTrace")):
+    retained = assistant.get("keepChatsEnabled", False)
+    if not retained and (count or assistant.get("activeChatId") or assistant.get("toolTrace")):
         raise FormError(_INVALID)
     if not include_chats:
         assistant.update(keepChatsEnabled=False, chats=[], toolTrace=[])
         assistant.pop("activeChatId", None)
         raw = json.dumps(envelope, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
-    return project, raw, count
+    return project, raw, count, retained
 
 
 def read_story(url, token, branch, folder, *, chats=False, expected_story=None):
@@ -150,7 +153,7 @@ def read_story(url, token, branch, folder, *, chats=False, expected_story=None):
             root = trees[head].tree
             oid = _file_id(trees, root, prefix + [PROJECT.encode()])
             raw = _blobs(client, ref, head, {oid}, ZIP_READ_LIMIT)[oid]
-            project, projected, count = _project(raw, expected_story, chats is True)
+            project, projected, count, retained = _project(raw, expected_story, chats is True)
             sizes = _assets(project)
             remaining = ZIP_READ_LIMIT - max(len(raw), len(projected))
             if sum(sizes.values()) > remaining:
@@ -167,5 +170,6 @@ def read_story(url, token, branch, folder, *, chats=False, expected_story=None):
                     raise FormError(_INVALID)
                 manifest[path] = {"oid": oid.decode(), "digest": output_digest(path, data)}
                 archive.writestr(path, data)
+        digest = manifest[PROJECT]["digest"] if raw is projected else output_digest(PROJECT, projected)
         return PulledStory(head.decode(), project["id"], project["title"], packed.getvalue(),
-                           manifest, count if chats is True else 0, count)
+                           manifest, count if chats is True else 0, count, digest, retained)

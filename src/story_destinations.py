@@ -66,14 +66,15 @@ def _read_document(raw):
             if not _text(instance):
                 raise ValueError
             for key, target in stories.items():
-                if (not isinstance(key, str) or not key or set(target) - {"lastPush", "pendingPush"} != _TARGET_KEYS | _OUTPUT_KEYS
+                if (not isinstance(key, str) or not key or set(target) - {"lastPush", "lastPull", "pendingPush"} != _TARGET_KEYS | _OUTPUT_KEYS
+                        or "lastPush" in target and "lastPull" in target
                         or target["repo"] not in repositories or not _text(target["branch"])
                         or target["folder"] != _folder(target["folder"])
                         or any(type(target[field]) is not bool for field in _OUTPUT_KEYS)):
                     raise ValueError
-                for field in ("lastPush", "pendingPush"):
+                for field in ("lastPush", "lastPull", "pendingPush"):
                     if field in target:
-                        _check_push_record(target[field], pending=field == "pendingPush")
+                        _check_sync_record(target[field], pending=field == "pendingPush", pulled=field == "lastPull")
         return state
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError, yaml.YAMLError):
         raise FormError("Check the open package’s private story sync settings.") from None
@@ -86,10 +87,13 @@ def commit_author(name, email):
     return {"name": name.strip(), "email": email.strip()}
 
 
-def _check_push_record(record, *, pending):
+def _check_sync_record(record, *, pending=False, pulled=False):
     keys = {"commit", "manifest", "chats"} | ({"base"} if pending else set())
+    if pulled:
+        keys.add("localProjectDigest")
     if (not isinstance(record, dict) or set(record) != keys or type(record["chats"]) is not bool
             or not re.fullmatch("[a-f0-9]{40}", record["commit"])
+            or pulled and not re.fullmatch("[a-f0-9]{64}", record["localProjectDigest"])
             or pending and not re.fullmatch("[a-f0-9]{40}", record["base"])):
         raise ValueError
     for path, hashes in record["manifest"].items():
@@ -102,6 +106,11 @@ def _check_push_record(record, *, pending):
 def _forget_unused_author(state, credential):
     if "authors" in state and not any(repo["credentialId"] == credential for repo in state["repositories"].values()):
         state["authors"].pop(credential, None)
+
+
+def last_sync(target):
+    """A destination retains one completed receipt, for its most recent transfer."""
+    return target.get("lastPull") or target.get("lastPush") or {}
 
 
 class StoryDestinations:
@@ -190,6 +199,7 @@ class StoryDestinations:
                             target["chats"] = False
                             if original["url"] != address:
                                 target.pop("lastPush", None)
+                                target.pop("lastPull", None)
                                 target.pop("pendingPush", None)
                 _forget_unused_author(state, original["credentialId"])
             return key
@@ -247,7 +257,7 @@ class StoryDestinations:
 
     def stage_push(self, revision, story_id, record, author):
         """Record the proposed commit before the remote can accept it."""
-        _check_push_record(record, pending=True)
+        _check_sync_record(record, pending=True)
 
         def change(state):
             target = state["destinations"][self.instance][story_id]
@@ -265,7 +275,25 @@ class StoryDestinations:
             receipt = target.pop("pendingPush")
             if accepted:
                 receipt.pop("base")
+                target.pop("lastPull", None)
                 target["lastPush"] = receipt
+
+        self._update(revision, change)
+
+    def finish_pull(self, revision, story_id, commit, incoming, *, chats, local_digest):
+        def change(state):
+            target = state["destinations"][self.instance][story_id]
+            if "pendingPush" in target:
+                raise ConfigError("config_changed")
+            # A pull reads the editable project and its media. Preserve the last
+            # verified identities of outputs that this destination actually owns.
+            previous = last_sync(target).get("manifest", {})
+            outputs = {p: v for p, v in previous.items() if p != "project.lodeon.json" and not p.startswith("assets/")}
+            receipt = {"commit": commit, "manifest": {**outputs, **incoming}, "chats": chats,
+                       "localProjectDigest": local_digest}
+            _check_sync_record(receipt, pulled=True)
+            target.pop("lastPush", None)
+            target["lastPull"] = receipt
 
         self._update(revision, change)
 

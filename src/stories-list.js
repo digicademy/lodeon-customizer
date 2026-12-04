@@ -50,7 +50,7 @@
       if (repo) {
         row.cells[1].append(element("strong", repo.name), " · " + target.branch, element("small", target.folder));
         row.cells[2].append(element("span", "Saved chats ", "sync-mobile-label"), element("span", target.chats ? "Included" : "Off", "sync-chip"));
-        row.cells[3].textContent = target.pending ? "Check last push" : target.lastCommit ? "Last push " + target.lastCommit.slice(0, 8) : "First sync";
+        row.cells[3].textContent = target.pending ? "Check last push" : target.lastCommit ? "Last sync " + target.lastCommit.slice(0, 8) : "First sync";
         const sync = row.querySelector("[data-review]");
         sync.hidden = false;
         sync.title = "Review sync for " + story.title;
@@ -162,7 +162,16 @@
     view.querySelector('[data-action="cancel"]').onclick = back;
     view.querySelector('[data-action="confirm"]').onclick = () => run(view, operation, done);
   }
-  const ui = {element, show, run, request, save, confirmRemoval, notify, close: () => dialog.close()};
+  const ui = {
+    element, show, run, request, save, confirmRemoval, notify, close: () => dialog.close(),
+    connected: () => status === "ready",
+    beginReview() {
+      releasePreview();
+      reviewId = crypto.randomUUID();
+      return reviewId;
+    },
+    releasePreview
+  };
 
   function releasePreview() {
     if (reviewId) request("cancel-review", {reviewId}).catch(() => {});
@@ -180,8 +189,7 @@
       else {
         const story = stories.find(item => item.id === storyId);
         if (story && preview) {
-          reviewId = crypto.randomUUID();
-          showStoryPush(ui, settings, story, reviewId, () => openWorkspace(story.id, true));
+          showStoryReview(ui, {storyId: story.id, revision: settings.revision}, story.title, () => openWorkspace(story.id, true));
         } else if (story) showStoryDestination(ui, settings, story);
       }
     } catch (error) {
@@ -209,6 +217,8 @@
     const state = event.detail;
     status = state && Object.hasOwn(messages, state.status) ? state.status : "unavailable";
     stories = status === "ready" ? state.stories : [];
+    for (const open of body.querySelectorAll("[data-open-from-git]")) open.disabled = !ui.connected();
+    if (reviewId && !ui.connected() && dialog.open) dialog.close();
     if (selectedStory !== undefined && !stories.some(story => story.id === selectedStory)) {
       ++launchId;
       if (dialog.open) dialog.close();

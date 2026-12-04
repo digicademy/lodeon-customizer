@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from .instance_form import model_roster
 from .model_form import FormError
+from .story_pull_exchange import StoryPull
 
 
 AUTHORING_POLL_SECONDS = 15
@@ -107,6 +108,8 @@ class Grant:
     catalog_polling: bool = False
     story_receiver_until: float = 0
     snapshot: StorySnapshot | None = None
+    pull: StoryPull | None = None
+    discarded_pull: str | None = None
     used: set = field(default_factory=set)
     cancelled: set = field(default_factory=set)
 
@@ -154,6 +157,11 @@ class Grants:
                     cursor = (self.model_cursor if grant.models_allowed else "") + (
                         self.graph_cursor if grant.graphs_allowed else "")
                     cursor = cursor or grant.connection
+                    if grant.discarded_pull:
+                        key, grant.discarded_pull = grant.discarded_pull, None
+                        return {"revision": cursor, "storyPull": {"action": "discard", "requestId": key}}
+                    if grant.pull and (notice := grant.pull.notice()):
+                        return {"revision": cursor, "storyPull": notice}
                     call = grant.snapshot
                     if call and not call.delivered and not call.error:
                         call.delivered = True
@@ -208,6 +216,8 @@ class Grants:
                 for other in self.active.values():
                     if other.snapshot and (other is not owner or not self._has_story(other, other.snapshot.story_id)):
                         other.snapshot.error = "unavailable"
+                    if other.pull and (other is not owner or not other.pull.eligible(other)):
+                        self.cancel_story_pull(other.pull.key)
                 self.lock.notify_all()
             if graphs is not None:
                 grant.instance_graphs = graphs
@@ -340,6 +350,10 @@ class Grants:
     def _has_story(grant, story_id):
         return grant is not None and any(row["id"] == story_id for row in grant.instance_stories or [])
 
+    def _require_absent_story(self, grant, story_id):
+        if self._has_story(grant, story_id):
+            raise FormError("This story is already in your Editor. Use its sync settings to choose a destination, then select Sync in the story list.")
+
     def visible_stories(self):
         with self.lock:
             grant = self._story_owner()
@@ -349,11 +363,11 @@ class Grants:
             connected = self.connected()
             return {"connected": connected, "status": "unavailable" if connected else "disconnected", "stories": []}
 
-    def story_connection(self, story_id):
+    def story_connection(self, story_id=None):
         """Bind a desktop review to the Editor whose story list is visible."""
         with self.lock:
             owner = self._story_owner()
-            if not self._has_story(owner, story_id):
+            if owner is None or owner.instance_stories is None or story_id is not None and not self._has_story(owner, story_id):
                 raise FormError("Reconnect the Editor and select a story from its current list.")
             return owner.connection
 
@@ -365,19 +379,26 @@ class Grants:
             owner = self._story_owner()
             visible = {row["id"] for row in (owner.instance_stories or [])} if owner else set()
             for key, review in list(self.story_reviews.items()):
-                if (not owner or review.connection != owner.connection or review.story not in visible
+                if (not owner or owner.instance_stories is None or review.connection != owner.connection
+                        or (review.story in visible) == getattr(review, "create", False)
                         or revision is not None and review.revision != revision):
                     del self.story_reviews[key]
+                    self.cancel_story_pull(key)
         finally:
             self.lock.release()
 
     def retain_story_review(self, key, story, connection, review):
         with self.lock:
-            if self.story_connection(story) != connection:
+            create = getattr(review, "create", False)
+            if self.story_connection(None if create else story) != connection:
                 raise FormError("The connected Editor changed. Open the sync preview again.")
+            if create:
+                self._require_absent_story(self._story_owner(), story)
             for previous, saved in list(self.story_reviews.items()):
                 if saved.story == story:
                     del self.story_reviews[previous]
+                    if previous != key:
+                        self.cancel_story_pull(previous)
             if review is not None:
                 self.story_reviews[key] = review
 
@@ -385,6 +406,67 @@ class Grants:
         with self.lock:
             self.prune_story_reviews()
             return self.story_reviews.pop(key, None)
+
+    def cancel_story_pull(self, key):
+        with self.lock:
+            for grant in self.active.values():
+                if grant.pull and grant.pull.key == key:
+                    grant.discarded_pull = grant.pull.id
+                    grant.pull = None
+            self.lock.notify_all()
+
+    def prepare_story_pull(self, key, story_id, archive, *, include_chats, create, connection):
+        with self.lock:
+            grant = self._story_owner()
+            call = StoryPull(key, story_id, archive, include_chats, create)
+            if not grant or grant.connection != connection or grant.instance_stories is None:
+                raise FormError("The connected Editor or its story list changed. Reopen the preview.")
+            if create:
+                self._require_absent_story(grant, story_id)
+            elif not self._has_story(grant, story_id):
+                raise FormError("The story is no longer in this Editor. Reopen the story list.")
+            if grant.pull:
+                if grant.pull.phase != "prepared":
+                    raise FormError("The Editor is already processing a story. Try again when it finishes.")
+                self.story_reviews.pop(grant.pull.key, None)
+                self.cancel_story_pull(grant.pull.key)
+            grant.pull = call
+            self.lock.notify_all()
+            try:
+                call.wait(self, grant, "prepared", 3 * CATALOG_POLL_SECONDS)
+                return call.counts
+            except BaseException:
+                if grant.pull is call:
+                    self.cancel_story_pull(key)
+                raise
+
+    def apply_story_pull(self, key, *, connection):
+        with self.lock:
+            grant = self._story_owner()
+            call = grant.pull if grant else None
+            if (not call or grant.connection != connection or call.key != key or call.phase != "prepared"
+                    or not call.eligible(grant)):
+                raise FormError("This sync preview is closed. Review the story again.")
+            call.phase, call.delivered, call.claimed = "apply", False, False
+            self.lock.notify_all()
+            try:
+                call.wait(self, grant, "applied", 3 * CATALOG_POLL_SECONDS)
+            finally:
+                if grant.pull is call:
+                    self.cancel_story_pull(key)
+
+    def story_pull_reply(self, origin, token, request_id, *, body=None, download=False):
+        with self.lock:
+            grant = self.get(origin, token)
+            call = grant.pull
+            if (not call or call.id != request_id or call.phase not in ("prepare", "apply")
+                    or not call.delivered or call.error or grant is not self._story_owner()
+                    or not call.eligible(grant)):
+                raise ValueError("closed")
+            if download:
+                return call.download()
+            call.reply(body)
+            self.lock.notify_all()
 
     def capture_story(self, story_id, include_chats, *, connection=None):
         """Request one ordinary archive from the selected story's original grant."""

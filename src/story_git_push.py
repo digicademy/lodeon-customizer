@@ -23,6 +23,10 @@ _COLLISION = "The destination overlaps an existing file or link in Git. Choose a
 _UNCERTAIN = "GitLab could not confirm the previous push. Check the branch history before retrying."
 
 
+class RemoteStoryChanged(FormError):
+    """The selected folder has editable Git content that needs a pull preview."""
+
+
 @contextmanager
 def _remote_errors(message):
     try:
@@ -123,7 +127,14 @@ def _plan(url, ref, folder, head, store, files, digests, previous):
         if not stat.S_ISDIR(mode):
             raise FormError(_COLLISION)
         if not previous and len(store[oid]):
+            if b"project.lodeon.json" in store[oid]:
+                raise RemoteStoryChanged("This folder already contains a story.")
             raise FormError("Choose an empty folder for this story’s first push.")
+    for path, hashes in previous.items():
+        if path == "project.lodeon.json" or path.startswith("assets/"):
+            entry = _entry(store, root, prefix + _parts(path))
+            if entry is None or entry[0] not in {0o100644, 0o100755} or entry[1] != hashes["oid"].encode("ascii"):
+                raise RemoteStoryChanged("The editable story files changed in Git.")
     changes = {"add": [], "update": [], "remove": []}
     manifest, edits = {}, []
     added = MemoryObjectStore()
@@ -135,10 +146,17 @@ def _plan(url, ref, folder, head, store, files, digests, previous):
         parts = prefix + _parts(path)
         existing = _entry(store, root, parts)
         old = previous.get(path)
-        if old is not None:
-            if existing != (0o100644, old["oid"].encode("ascii")):
+        regular = existing is not None and existing[0] in {0o100644, 0o100755}
+        verified = old is not None and regular and existing[1] == old["oid"].encode("ascii")
+        if not verified and (old is not None or existing is not None):
+            # A pulled story can already have an independently generated
+            # export with the exact bytes that the Editor would send.
+            if ("project.lodeon.json" in previous and path in files and regular
+                    and Blob.from_string(files[path]).id == existing[1]):
+                manifest[path] = {"oid": existing[1].decode("ascii"), "digest": digests[path]}
+                continue
+            if old is not None:
                 raise FormError("A story file changed in Git. Review the remote changes before pushing.")
-        elif existing is not None:
             raise FormError(_COLLISION)
         key = b"/".join(parts)
         if path not in files:
@@ -165,7 +183,7 @@ def prepare_push(url, token, branch, folder, files, digests, previous):
     url = repository_url(url)
     ref = _branch_ref(branch)
     with _remote_errors("Could not read the selected GitLab branch. Check the connection and token access."):
-        with git_client(url, token) as client:
+        with git_client(url, token, scoped_read=True) as client:
             head, store = _read_branch(client, ref)
         return _plan(url, ref, folder, head, store, files, digests, previous or {})
 

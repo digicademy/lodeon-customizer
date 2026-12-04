@@ -125,3 +125,80 @@ class StorySnapshotTest(unittest.TestCase):
                     future.result(timeout=2)
                 late = self.client.post("/v1/stories/snapshot", headers=headers, json={"error": "unavailable"})
                 self.assertEqual(late.status_code, 403)
+
+    def test_pull_requires_review_and_one_confirmed_claim_on_the_same_tab(self):
+        other = self.connect()
+        self.owner = self.connect()
+        self.update(self.owner, [])
+        link = self.grants.story_connection()
+        future = self.pool.submit(self.grants.prepare_story_pull, "review", "new", b"ZIP",
+                                  include_chats=False, create=True, connection=link)
+        def notice():
+            return self.client.post("/v1/changes", headers=self.owner,
+                                    json={"revision": link}).json()["storyPull"]
+        prepare = notice()
+        key = prepare["requestId"]
+        self.assertEqual(prepare, {"action": "prepare", "requestId": key, "storyId": "new",
+                                   "includeChats": False, "create": True})
+        uri = "/v1/stories/pull"
+        headers = {**self.owner, "X-LODEON-Request-ID": key}
+        wrong = {**other, "X-LODEON-Request-ID": key}
+        privacy = {"Origin": self.origin, "Access-Control-Request-Headers": "authorization,x-lodeon-request-id"}
+        for method in ("GET", "POST"):
+            self.assertEqual(self.client.options(uri, headers={**privacy, "Access-Control-Request-Method": method}).status_code, 204)
+        self.assertEqual(self.client.get(uri, headers=wrong).status_code, 410)
+        self.assertEqual(self.client.get(uri, headers={**headers, "Origin": "https://other.invalid"}).status_code, 403)
+        ack = lambda data: self.client.post(uri, headers=headers, json=data).status_code
+        self.assertEqual(ack({"action": "claim"}), 400)
+        response = self.client.get(uri, headers=headers)
+        self.assertEqual((response.status_code, response.headers["Content-Type"], response.content),
+                         (200, "application/zip", b"ZIP"))
+        self.assertEqual(self.client.get(uri, headers=headers).status_code, 410)
+        counts = {"localChatCount": 0, "incomingChatCount": 0}
+        self.assertEqual(ack({**counts, "unexpected": "field"}), 400)
+        self.assertEqual(ack(counts), 204)
+        self.assertEqual(future.result(timeout=2), counts)
+        self.assertEqual(ack({"action": "claim"}), 410)
+        finish = self.pool.submit(self.grants.apply_story_pull, "review", connection=link)
+        self.assertEqual(notice(), {"action": "apply", "requestId": key})
+        self.assertEqual(ack({"action": "applied"}), 400)
+        self.assertEqual(ack({"action": "claim"}), 204)
+        self.assertEqual(ack({"action": "claim"}), 400)
+        # Native storage may publish its new row before this tab acknowledges the write.
+        self.update(self.owner, [{"id": "new", "title": "Imported"}])
+        self.assertEqual(ack({"action": "applied"}), 204)
+        self.assertIsNone(finish.result(timeout=2))
+        self.assertEqual(ack({"action": "applied"}), 410)
+        with self.assertRaises(FormError):
+            self.grants.apply_story_pull("review", connection=link)
+        with self.assertRaisesRegex(FormError, "already in your Editor. Use its sync settings"):
+            self.grants.prepare_story_pull("again", "new", b"ZIP", include_chats=False, create=True, connection=link)
+        with self.assertRaisesRegex(FormError, "connected Editor or its story list changed"):
+            self.grants.prepare_story_pull("wrong tab", "new", b"ZIP", include_chats=False, create=True, connection="other")
+
+    def test_second_tab_cancellation_and_tab_conflict_release_the_preview(self):
+        self.update(self.owner, self.roster)
+        link = self.grants.story_connection("story")
+        def preparing():
+            job = self.pool.submit(self.grants.prepare_story_pull, "review", "story", b"ZIP", include_chats=True,
+                                   create=False, connection=link)
+            while True:
+                notice = self.client.post("/v1/changes", headers=self.owner, json={"revision": link}).json()["storyPull"]
+                if notice["action"] == "prepare":
+                    return job, {**self.owner, "X-LODEON-Request-ID": notice["requestId"]}
+        uri = "/v1/stories/pull"
+        future, headers = preparing()
+        self.assertEqual(self.client.get(uri, headers=headers).status_code, 200)
+        self.assertEqual(self.client.post(uri, headers=headers, json={"error": "open_elsewhere"}).status_code, 204)
+        with self.assertRaisesRegex(FormError, "other Editor tab"):
+            future.result(timeout=2)
+        future, headers = preparing()
+        self.grants.cancel_story_pull("review")
+        with self.assertRaises(FormError):
+            future.result(timeout=2)
+        self.assertEqual(self.client.get(uri, headers=headers).status_code, 410)
+        future, headers = preparing()
+        self.update(self.connect(), self.roster)
+        with self.assertRaises(FormError):
+            future.result(timeout=2)
+        self.assertEqual(self.client.get(uri, headers=headers).status_code, 410)

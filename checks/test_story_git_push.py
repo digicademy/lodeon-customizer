@@ -135,6 +135,27 @@ class StoryGitPushTest(unittest.TestCase):
             git.push_reviewed(plan, "fixture", "Reviewed update", "Researcher", "git@example.org")
         self.assertNotIn("Sensitive", str(error.exception))
 
+    def test_editable_git_changes_select_pull_before_derived_conflicts_and_reuse_identical_exports(self):
+        project = Blob.from_string(b"remote project")
+        markdown = Blob.from_string(b"same regenerated markdown")
+        root = directory(**{"project.lodeon.json": (0o100644, project.id), "story.md": (0o100644, markdown.id)})
+        self.advertise(revision(root), root)
+        files = {"project.lodeon.json": b"remote project", "story.md": b"same regenerated markdown"}
+        with self.assertRaises(git.RemoteStoryChanged):
+            self.prepare(files, folder=".")
+        previous = {p: {"oid": DUMMY.decode(), "digest": "older"} for p in files}
+        with self.assertRaises(git.RemoteStoryChanged):
+            self.prepare(files, previous, ".")
+        previous["project.lodeon.json"] = {"oid": project.id.decode(), "digest": sha256(files["project.lodeon.json"]).hexdigest()}
+        for tracked in (True, False):
+            if not tracked:
+                del previous["story.md"]
+            plan = self.prepare(files, previous, ".")
+            self.assertFalse(any(plan.changes.values()))
+            self.assertEqual(plan.manifest["story.md"]["oid"], markdown.id.decode())
+            with self.assertRaises(git.FormError):
+                self.prepare({**files, "story.md": b"other content"}, previous, ".")
+
     def test_receipt_recovery_follows_commit_parents_after_another_story_push(self):
         root = directory()
         base = revision(root)

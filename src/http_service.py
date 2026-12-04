@@ -38,6 +38,7 @@ ROUTES = {
     "connect": "POST",
     "update": "POST",
     "stories/snapshot": "POST",
+    "stories/pull": "GET, POST",
     "graph-authoring/next": "POST",
     "graph-authoring/result": "POST",
     "catalog": "GET",
@@ -50,7 +51,7 @@ ROUTES = {
     "cancel": "POST",
     "disconnect": "POST",
 }
-BODY = {"connect", "changes", "graph", "update", "stories/snapshot", "graph-authoring/next", "graph-authoring/result", "broker", "invoke", "cancel"}
+BODY = {"connect", "changes", "graph", "update", "stories/snapshot", "stories/pull", "graph-authoring/next", "graph-authoring/result", "broker", "invoke", "cancel"}
 JSON_BODY_LIMIT = 2_097_152
 SNAPSHOT_BODY_LIMIT = ZIP_READ_LIMIT + JSON_BODY_LIMIT
 STATUS = {
@@ -168,11 +169,12 @@ class ModelHandler(BaseHTTPRequestHandler):
         pass
 
     def _reply(self, status, value=None, *, origin=None, extra=()):
-        body = b"" if value is None else json.dumps(value, allow_nan=False).encode()
+        binary = isinstance(value, bytes)
+        body = value if binary else (b"" if value is None else json.dumps(value, allow_nan=False).encode())
         self.send_response(status)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Vary", "Origin")
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", "application/zip" if binary else "application/json")
         self.send_header("Content-Length", str(len(body)))
         if origin:
             self.send_header("Access-Control-Allow-Origin", origin)
@@ -189,7 +191,7 @@ class ModelHandler(BaseHTTPRequestHandler):
         if not length.isascii() or not length.isdecimal() or len(length) > 8:
             raise ValueError("invalid_request")
         size = int(length)
-        if route not in BODY or self.command == "OPTIONS":
+        if route not in BODY or self.command != "POST":
             if size:
                 raise ValueError("invalid_request")
             return None
@@ -301,7 +303,7 @@ class ModelHandler(BaseHTTPRequestHandler):
                 allowed_headers = (
                     {"authorization", "content-type"} if route in BODY else {"authorization"}
                 )
-                if route == "stories/snapshot":
+                if route in {"stories/snapshot", "stories/pull"}:
                     allowed_headers.add("x-lodeon-request-id")
                 requested = {
                     v.strip().lower()
@@ -309,7 +311,7 @@ class ModelHandler(BaseHTTPRequestHandler):
                     if v.strip()
                 }
                 if (
-                    self.headers.get("Access-Control-Request-Method") != ROUTES[route]
+                    self.headers.get("Access-Control-Request-Method") not in ROUTES[route].split(", ")
                     or requested - allowed_headers
                 ):
                     raise ValueError("denied")
@@ -322,7 +324,7 @@ class ModelHandler(BaseHTTPRequestHandler):
                         ("Access-Control-Allow-Headers", ", ".join(sorted(allowed_headers))),
                     ],
                 )
-            if self.command != ROUTES[route]:
+            if self.command not in ROUTES[route].split(", "):
                 raise ValueError("invalid_request")
             if route == "connect":
                 body = self._body(route)
@@ -339,6 +341,13 @@ class ModelHandler(BaseHTTPRequestHandler):
             grant = grants.get(origin, token)
             if route == "stories/snapshot":
                 return self._story_snapshot(grants, origin, token)
+            if route == "stories/pull":
+                ids = self.headers.get_all("X-LODEON-Request-ID", [])
+                if len(ids) != 1:
+                    raise ValueError("invalid_request")
+                body = self._body(route)
+                archive = grants.story_pull_reply(origin, token, ids[0], body=body, download=self.command == "GET")
+                return self._reply(204 if archive is None else 200, archive, origin=origin)
             if route in {"graphs", "graph"} and not grant.graphs_allowed:
                 raise ValueError("denied")
             if route not in {"disconnect", "changes", "graphs", "graph", "update"} and not grant.models_allowed:

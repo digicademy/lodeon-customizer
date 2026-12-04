@@ -2,7 +2,7 @@
 
 **LODEON Customizer is a desktop app for editing LODEON packages.** The folder chosen on the start page is the one open package and the sole destination for package edits across the app. Its manifest, `config.yml` and full file tree form one workspace. A package may contain models, brokers, knowledge graphs, any combination of these, or further package resources. A LODEON instance connection is optional for local authoring.
 
-**Current work package.** [Story Git sync](#story-git-sync) Steps 1–4 are accepted. Step 5 covers pulling a bound story and opening a story from Git in a fresh Editor.
+**Current work package.** [Story Git sync](#story-git-sync) Steps 1–4 are accepted. Step 5 is implemented and ready for review. Step 6 adds the combined review for **Sync all stories**.
 
 ## Completed work package — delivery of the approved Customizer
 
@@ -907,7 +907,7 @@ The English model-check mockups use observed local Ollama results. Each graph ha
 
 ## Story Git sync
 
-**Status.** Steps 1–4 are accepted. **5. Pull and open from Git** is in progress.
+**Status.** Steps 1–4 are accepted. **5. Pull and open from Git** is implemented and ready for review.
 
 **Stories** sits between **Knowledge Graphs** and **Files**. Its landing page is a collection of story tools. **Git sync** is the first tile and opens its own view with the connected Editor’s stories, repository setup and manual push and pull. The Editor supplies the same working copies as its story picker, including closed stories, and applies reviewed updates to browser storage.
 
@@ -986,9 +986,13 @@ The current in-memory desktop reader accepts up to 64 MiB of expanded story file
 The source is one reviewed commit, the canonical `project.lodeon.json` in the selected folder and the media it lists. Edited Markdown, chat transcripts, HTML and downloadable ZIPs are exports. The Editor validates the project and media before applying them together.
 
 - **Pull a linked story.** Review the changes in the existing **Review sync** dialog. Keep the story ID and any other active story. With chats off, preserve the Editor's saved conversations, tool evidence and retention setting. With chats on, disclose the effect of replacing the local conversations.
-- **Open in a fresh Editor.** Use **Repositories → Open story from Git…**. Opening requires an absent story ID. Importing chats is a choice for this copy and starts off. **Sync settings** is the separate action that binds the new story to a destination.
-- **Decisions for the connected workflow.** The current wire transfers a story from the Editor to the desktop. The proposed reverse direction uses the same tab, grant and change poll for preview and confirmation. A second tab may have pending edits that IndexedDB cannot see. The proposed handling pauses the pull while another tab has that story open. These decisions govern the desktop-to-Editor handoff.
+- **Open in a fresh Editor.** Use **Repositories → Open story from Git…**. Opening requires an absent story ID. Importing chats is a choice for this copy and starts off. A new story starts unbound. If the Customizer remembers a destination for this ID and deployment, the preview shows it separately from the import source. Opening preserves that destination, its chat permission and its sync history.
+- **Connected workflow.** The existing change poll wakes the tab that supplied the displayed list. That tab downloads one archive from the local service, prepares the preview and applies it only after confirmation. A second tab holding the same story pauses both stages. Switching that tab to another story or closing it releases the working copy. See the [three decisions](design/story-sync/connection.md#approved-single-story-pull).
 
 The local reader retrieves the selected project JSON and the media it declares at the reviewed revision. It uses Git's filtered reads and reports when a server cannot retrieve a single story this way. The Editor can prepare the resulting archive, show how many local and incoming chats are involved, and apply the story and its media together. It checks the stored story and the actual media bytes again at confirmation.
 
-Seven Chromium checks exercised archives produced by the reader from Git protocol fixtures. They restored an image and a saved interactive SPARQL result, preserved or replaced chats as requested, kept a different open story selected and rejected incomplete or stale imports. A separate read against GitLab RLP verified retrieval of a single file by object ID. The connected **Review sync** and **Open story from Git…** actions still require the handoff above.
+Seven Chromium checks exercised archives produced by the reader from Git protocol fixtures. They restored an image and a saved interactive SPARQL result, preserved or replaced chats as requested, kept a different open story selected and rejected incomplete or stale imports. A separate read against GitLab RLP verified retrieval of a single file by object ID.
+
+The connected desktop and Editor click-through used a real loopback grant, browser storage and Web Locks with a local account-check fixture and recorded-format Git responses. It covered a confirmed pull into a closed story, a fresh open with chats included, refusal of a duplicate ID and a restore from a different folder with chats off and its original binding retained. A second tab opening the story after preview stopped confirmation. In a separate two-tab check its unflushed edit survived; closing it or switching stories allowed a fresh preview. Real GitLab repository roundtrip and cross-platform release acceptance remain in Step 7.
+
+The macOS arm64 test build ran all 107 desktop tests. The extracted app passed first launch, local setup, restart and provider invocation. In Core, 56 focused Editor tests and the production build passed. A repeat of the push click-through covered stale preview rejection, nine reviewed files and an unchanged second preview.

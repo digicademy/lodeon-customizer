@@ -9,15 +9,17 @@ import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from lodeon_customizer import story_push
+from lodeon_customizer import story_sync
 from lodeon_customizer.grants import Grants
 from lodeon_customizer.model_form import FormError
 from lodeon_customizer.story_destinations import StoryDestinations
+from lodeon_customizer.story_outputs import PROJECT
+from lodeon_customizer.story_settings_page import _view
 
 
 class StoryPushWorkflowTest(unittest.TestCase):
     def setUp(self):
-        stack = ExitStack()
+        stack = self.stack = ExitStack()
         self.addCleanup(stack.close)
         root = Path(stack.enter_context(TemporaryDirectory()))
         (root / ".data").mkdir()
@@ -33,13 +35,13 @@ class StoryPushWorkflowTest(unittest.TestCase):
         self.connection = self.connect()
         outputs = SimpleNamespace(files={"story.md": b"Text"}, digests={"story.md": "a" * 64},
                                   fingerprint="capture-1", chat_count=0)
-        self.capture = stack.enter_context(patch.object(story_push, "_capture", return_value=outputs))
+        self.capture = stack.enter_context(patch.object(story_sync, "_capture", return_value=outputs))
         self.commit = "c" * 40
         self.plan = SimpleNamespace(head="b" * 40, manifest={"story.md": {"digest": "a" * 64, "oid": "a" * 40}},
                                     changes={"add": ["story.md"], "update": [], "remove": []})
-        self.prepare = stack.enter_context(patch.object(story_push, "prepare_push", return_value=self.plan))
-        self.push = stack.enter_context(patch.object(story_push, "push_reviewed", side_effect=self.deliver))
-        self.outcome = stack.enter_context(patch.object(story_push, "push_outcome", return_value="accepted"))
+        self.prepare = stack.enter_context(patch.object(story_sync, "prepare_push", return_value=self.plan))
+        self.push = stack.enter_context(patch.object(story_sync, "push_reviewed", side_effect=self.deliver))
+        self.outcome = stack.enter_context(patch.object(story_sync, "push_outcome", return_value="accepted"))
 
     def revision(self):
         return self.store.snapshot()["revision"]
@@ -52,10 +54,10 @@ class StoryPushWorkflowTest(unittest.TestCase):
 
     def review(self):
         key = str(uuid4())
-        return story_push.open_review(self.server, {"storyId": "one", "reviewId": key, "revision": self.revision()})
+        return story_sync.open_review(self.server, {"storyId": "one", "reviewId": key, "revision": self.revision()})
 
     def confirm(self, review):
-        return story_push.confirm_review(self.server, {"reviewId": review["reviewId"], "message": "Correct the title",
+        return story_sync.confirm_push(self.server, {"reviewId": review["reviewId"], "message": "Correct the title",
                                                      "name": "Story Author", "email": "author@example.org"})
 
     def deliver(self, plan, token, message, name, email, before_send):
@@ -84,7 +86,7 @@ class StoryPushWorkflowTest(unittest.TestCase):
 
     def test_cancel_changed_story_and_changed_grant_block_submission(self):
         review = self.review()
-        story_push.cancel_review(self.server, review)
+        story_sync.cancel_review(self.server, review)
         with self.assertRaises(FormError):
             self.confirm(review)
         review = self.review()
@@ -119,3 +121,86 @@ class StoryPushWorkflowTest(unittest.TestCase):
         self.review()
         grants.close()
         self.assertFalse(grants.story_reviews)
+
+    def setup_pull(self):
+        grants = self.server.grants
+        remote = SimpleNamespace(story_id="one", title="Updated story", head="b" * 40, archive=b"editor archive",
+                                 repository_chats=True, projected_project_digest="3" * 64,
+                                 manifest={PROJECT: {"oid": "b" * 40, "digest": "2" * 64},
+                                           "assets/new.png": {"oid": "d" * 40, "digest": "d" * 64}})
+        self.read = self.stack.enter_context(patch.object(story_sync, "read_story", return_value=remote))
+        self.head = self.stack.enter_context(patch.object(story_sync, "verify_story_head"))
+        self.stage = self.stack.enter_context(patch.object(grants, "prepare_story_pull", return_value={
+            "localChatCount": 2, "incomingChatCount": 0}))
+        self.apply = self.stack.enter_context(patch.object(grants, "apply_story_pull"))
+        self.prepare.side_effect = story_sync.RemoteStoryChanged("Changed editable story.")
+        self.capture.return_value.digests = {PROJECT: "1" * 64, "assets/old.jpg": "e" * 64}
+
+    def test_pull_review_checks_both_ends_and_preserves_owned_exports(self):
+        self.setup_pull()
+        old = {PROJECT: {"oid": "1" * 40, "digest": "1" * 64},
+               "assets/old.jpg": {"oid": "e" * 40, "digest": "e" * 64},
+               "story.md": {"oid": "a" * 40, "digest": "a" * 64}}
+        self.store.stage_push(self.revision(), "one", {"commit": self.commit, "base": "a" * 40, "manifest": old,
+                              "chats": False}, {"name": "Author", "email": "author@example.org"})
+        self.store.finish_push(self.revision(), "one", self.commit, accepted=True)
+        review = self.review()
+        self.assertEqual(review["direction"], "pull")
+        self.assertFalse(review["requiresChoice"])
+        self.assertEqual(review["changes"], {"add": ["assets/new.png"], "remove": ["assets/old.jpg"], "update": [PROJECT]})
+        self.assertFalse(review["chats"])
+        self.assertEqual((review["localChatCount"], review["incomingChatCount"]), (2, 0))
+        self.apply.assert_not_called()
+        self.head.side_effect = FormError("branch changed")
+        with self.assertRaisesRegex(FormError, "branch changed"):
+            story_sync.confirm_pull(self.server, review)
+        self.assertIn("lastPush", self.store.snapshot()["destinations"]["one"])
+        self.head.side_effect = None
+        review = self.review()
+        self.capture.return_value.digests[PROJECT] = "4" * 64
+        with self.assertRaisesRegex(FormError, "changed after the preview"):
+            story_sync.confirm_pull(self.server, review)
+        review = self.review()
+        self.assertTrue(review["requiresChoice"])
+        with self.assertRaisesRegex(FormError, "Use Git version"):
+            story_sync.confirm_pull(self.server, review)
+        self.apply.assert_not_called()
+        review = self.review()
+        result = story_sync.confirm_pull(self.server, {**review, "useGitVersion": True})
+        self.apply.assert_called_once_with(review["reviewId"], connection=self.connection["connectionId"])
+        self.assertFalse(result["created"])
+        snapshot = self.store.snapshot()
+        target = snapshot["destinations"]["one"]
+        self.assertNotIn("lastPush", target)
+        self.assertEqual(target["lastPull"]["manifest"], {**self.read.return_value.manifest, "story.md": old["story.md"]})
+        self.assertEqual(target["lastPull"]["localProjectDigest"], "3" * 64)
+        self.assertEqual(set(_view(self.server, snapshot)["destinations"]["one"]),
+                         {"repo", "branch", "folder", "chats", "html", "zip", "lastCommit"})
+        with self.assertRaisesRegex(FormError, "preview is closed"):
+            story_sync.confirm_pull(self.server, review)
+
+    def test_open_keeps_an_existing_link_for_an_absent_id_and_starts_chats_off(self):
+        self.setup_pull()
+        self.store.save_destination(self.revision(), "one", repo=self.repo, branch="main",
+                                    folder="stories/one", chats=True)
+        snapshot = self.store.snapshot()
+        self.server.grants.update(self.origin, self.connection["grant"], {"stories": []}, {})
+        source = {"reviewId": str(uuid4()), "revision": self.revision(), "repo": self.repo,
+                  "branch": "main", "folder": "other/source"}
+        review = story_sync.review_open(self.server, source)
+        self.assertEqual(review["existingDestination"], {"repository": "Team", "branch": "main",
+                                                         "folder": "stories/one", "chats": True})
+        self.assertTrue(review["create"])
+        self.assertFalse(review["chats"])
+        self.read.assert_called_once_with(self.store.snapshot()["repositories"][0]["url"],
+            self.server.git_credentials.resolve.return_value, "main", "other/source", chats=False, expected_story=None)
+        result = story_sync.confirm_pull(self.server, review)
+        self.assertTrue(result["created"])
+        self.assertEqual(self.store.snapshot(), snapshot)
+        self.read.return_value.story_id = "another"
+        review = story_sync.review_open(self.server, {**source, "reviewId": str(uuid4()), "chats": True})
+        self.assertNotIn("existingDestination", review)
+        self.assertTrue(review["chats"])
+        story_sync.confirm_pull(self.server, review)
+        self.capture.assert_not_called()
+        self.assertEqual(self.store.snapshot(), snapshot)

@@ -11,11 +11,42 @@ function showStoryRepositories(ui, settings) {
     edit.type = "button";
     edit.setAttribute("aria-label", "Edit " + repo.name);
     edit.onclick = () => editStoryRepository(ui, settings, repo, back);
-    row.append(details, edit);
+    const open = ui.element("button", "Open story from Git…", "ld-button primary");
+    open.type = "button";
+    open.dataset.openFromGit = repo.id;
+    open.disabled = !ui.connected();
+    open.onclick = () => openRepositoryStory(ui, settings, repo, back);
+    const actions = ui.element("div", "", "tools");
+    actions.append(open, edit);
+    row.append(details, actions);
     list.append(row);
   }
   view.querySelector("[data-empty]").hidden = settings.repositories.length > 0;
   view.querySelector('[data-action="add"]').onclick = () => editStoryRepository(ui, settings, null, back);
+}
+
+function openRepositoryStory(ui, settings, repo, back, previous = {}) {
+  ui.releasePreview();
+  const view = ui.show("open", "Open story from Git");
+  const form = view.querySelector("form");
+  const branch = form.elements.namedItem("open-branch");
+  const folder = form.elements.namedItem("open-folder");
+  const chats = form.elements.namedItem("open-chats");
+  view.querySelector("[data-repository]").textContent = repo.name;
+  branch.replaceChildren(...repo.branches.map(value => new Option(value, value)));
+  if (previous.branch) branch.value = previous.branch;
+  folder.value = previous.folder || "";
+  chats.checked = previous.chats === true;
+  branch.onchange = folder.oninput = () => { chats.checked = false; };
+  view.querySelector("[data-branch-note]").hidden = Boolean(branch.value);
+  form.querySelector('[type="submit"]').disabled = !branch.value;
+  view.querySelector('[data-action="back"]').onclick = () => back();
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const source = {revision: settings.revision, repo: repo.id, branch: branch.value, folder: folder.value.trim(), chats: chats.checked};
+    showStoryReview(ui, source, "", () => openRepositoryStory(ui, settings, repo, back, source));
+  };
 }
 
 function editStoryRepository(ui, settings, repo, finish) {
