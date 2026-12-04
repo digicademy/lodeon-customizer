@@ -5,7 +5,7 @@ from functools import partial
 from .desktop import layout, send_editor, send_html
 from .form_fields import form_field
 from .overview_ui import overview_tile
-from .workspace_ui import help_button, lead, workspace_dialog, workspace_footer
+from .workspace_ui import area_icon, help_button, lead, workspace_dialog, workspace_footer
 
 
 field = partial(form_field, workspace=True)
@@ -61,6 +61,20 @@ def destination_form():
             f'{form_actions("Unlink repository", "Save settings")}</form>')
 
 
+def push_form():
+    name = field("commit-name", "Commit name", "Readers of this Git repository see this name in its history. The Customizer remembers it for this Git credential.", attrs="required")
+    email = field("commit-email", "Commit email", "Use the address you want readers to see. You can use your GitLab private commit email address.", kind="email", attrs="required")
+    message = field("commit-message", "Commit message", "Describe the changes you are sending to Git. This text appears in the repository’s history when you confirm.", attrs="required")
+    return ('<form data-review-form><p class="small kg-note" data-summary role="status">Reading the selected story and Git branch…</p>'
+            '<div class="sync-review-row" hidden><div class="between"><strong data-title></strong><strong data-direction></strong></div>'
+            '<p class="sync-review-path" data-path></p><p data-host class="small kg-note"></p><p data-files></p>'
+            '<ul data-changes class="sync-file-changes"></ul><p data-chat-effect></p></div>'
+            f'<div data-commit hidden>{message}<div class="between" data-author-line hidden><span data-author></span>'
+            f'{button("edit-author", "Edit commit identity")}</div><div data-identity>{name}{email}</div></div>'
+            f'<div class="dialog-footer">{button("cancel", "Cancel")}{button("retry", "Review again")}'
+            '<button type="submit" class="ld-button primary" data-apply hidden>Confirm sync</button></div></form>')
+
+
 def dialogs():
     repository_list = ('<p>Choose the Git repositories you use for stories.</p><ul class="sync-repo-list"></ul>'
                        '<p class="kg-note" data-empty>Add a repository to use it in a story’s sync settings.</p>'
@@ -70,7 +84,7 @@ def dialogs():
     confirm = (f'<p data-confirm></p><div class="dialog-footer">{button("cancel", "Cancel")}'
                f'{button("confirm", "Remove", "ui-danger")}</div>')
     views = {"repositories": repository_list, "repository": repository_form(), "needs-repository": needs_repo,
-             "destination": destination_form(), "confirm": confirm}
+             "destination": destination_form(), "confirm": confirm, "push": push_form()}
     templates = ''.join(f'<template id="sync-{key}"><div>{body}</div></template>' for key, body in views.items())
     dialog = workspace_dialog("sync-dialog", "Repositories", '<div data-sync-body></div>'
                               '<p class="feedback error" data-sync-error role="alert" hidden></p>'
@@ -88,7 +102,7 @@ def stories_page(handler):
         return send_html(handler, layout(body, server=handler.server, area="stories", title="Stories"))
 
     heading = lead("Git sync", "Choose a repository for each story. Review what will change before you push to Git or pull into the Editor.")
-    help_control = help_button("Editor stories", "This list shows the saved stories in the connected Editor’s story picker, including closed stories. The gear sets a story’s repository, branch, folder, saved chats and additional files. Repositories manages the Git connections on this computer.")
+    help_control = help_button("Editor stories", "The gear sets the destination and file choices for a saved story. The two arrows open its sync preview. Check the files, chat choice and commit message before confirming a push to GitLab.")
     body = (f'<div class="story-sync-page">{heading}<section class="setting-box" aria-labelledby="sync-list-title">'
             f'<header class="ui-section-heading"><div class="titleline"><h2 id="sync-list-title">Editor stories</h2>{help_control}</div>'
             '<div class="tools"><button type="button" class="ld-button primary" data-repositories aria-haspopup="dialog">Repositories</button>'
@@ -98,7 +112,8 @@ def stories_page(handler):
             '<th scope="col">Story</th><th scope="col">Repository · Branch / Folder</th><th scope="col">Saved chats</th>'
             '<th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody></tbody></table>'
             '<template><tr class="sync-story"><th scope="row"></th><td class="sync-location"></td><td></td><td class="sync-state"></td>'
-            '<td><div class="tools sync-row-actions"><button type="button" class="ld-icon-button" aria-haspopup="dialog"></button></div></td></tr></template>'
+            '<td><div class="tools sync-row-actions"><button type="button" class="ld-icon-button" aria-haspopup="dialog"></button>'
+            f'<button type="button" data-review class="ld-icon-button" aria-haspopup="dialog" hidden>{area_icon("git-sync")}</button></div></td></tr></template>'
             f'</div></section>{dialogs()}</div>')
-    scripts = ("workspace-icons.js", "stories-repositories.js", "stories-destinations.js", "stories-list.js")
+    scripts = ("workspace-icons.js", "stories-repositories.js", "stories-destinations.js", "stories-push.js", "stories-list.js")
     return send_editor(handler, body, 200, area="stories", title="Git sync", footer=workspace_footer(""), scripts=scripts)

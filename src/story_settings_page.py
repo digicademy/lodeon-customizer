@@ -7,11 +7,12 @@ from .desktop_submission import submission
 from .model_form import FormError
 from .story_destinations import StoryDestinations
 from .story_git_access import discover_branches, repository_origin, repository_url
+from . import story_push
 
 
 STORY_ACTIONS = {
     "/stories/test-repository", "/stories/save-repository", "/stories/remove-repository",
-    "/stories/save-destination", "/stories/unlink",
+    "/stories/save-destination", "/stories/unlink", "/stories/review-push", "/stories/confirm-push", "/stories/cancel-review",
 }
 
 
@@ -26,10 +27,19 @@ def _visible_ids(server):
 
 
 def _view(server, snapshot):
+    server.grants.prune_story_reviews(revision=snapshot["revision"])
     visible = _visible_ids(server)
-    return {**snapshot, "instance": server.models.instance, "destinations": {
-        key: target for key, target in snapshot["destinations"].items() if key in visible
-    }}
+    destinations = {}
+    for key, target in snapshot["destinations"].items():
+        if key in visible:
+            row = {name: value for name, value in target.items() if name not in ("lastPush", "pendingPush")}
+            if "lastPush" in target:
+                row["lastCommit"] = target["lastPush"]["commit"]
+            if "pendingPush" in target:
+                row["pending"] = True
+            destinations[key] = row
+    return {"revision": snapshot["revision"], "repositories": snapshot["repositories"],
+            "instance": server.models.instance, "destinations": destinations}
 
 
 def _check_revision(snapshot, fields):
@@ -162,7 +172,15 @@ def handle_story_settings(handler):
             action = handler.path.rsplit("/", 1)[-1]
             # Serialize desktop story edits, including credential replacement.
             with server.story_settings_lock:
-                if action in {"test-repository", "save-repository"}:
+                if action == "review-push":
+                    result = story_push.open_review(server, fields)
+                elif action == "confirm-push":
+                    commit = story_push.confirm_review(server, fields)
+                    result = {**_view(server, _settings(server).snapshot()), "pushedCommit": commit}
+                elif action == "cancel-review":
+                    story_push.cancel_review(server, fields)
+                    result = {}
+                elif action in {"test-repository", "save-repository"}:
                     result = _edit_repository(server, action, fields)
                 else:
                     result = _edit_settings(server, action, fields)

@@ -3,6 +3,7 @@
 import json
 import os
 import socket
+from io import BytesIO
 from threading import RLock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -26,6 +27,7 @@ from .external_tools_page import tools_get
 from .ontology_page import handle as handle_ontologies
 from .graph_resource_page import handle as handle_graph_resources
 from .import_page import handle_import
+from .import_source import ZIP_READ_LIMIT
 from .profile_page import handle as handle_profile_designer
 from .execution import execute_model
 from .grants import Grants
@@ -35,6 +37,7 @@ from .graph_offers import deployment, graph_offers
 ROUTES = {
     "connect": "POST",
     "update": "POST",
+    "stories/snapshot": "POST",
     "graph-authoring/next": "POST",
     "graph-authoring/result": "POST",
     "catalog": "GET",
@@ -47,7 +50,9 @@ ROUTES = {
     "cancel": "POST",
     "disconnect": "POST",
 }
-BODY = {"connect", "changes", "graph", "update", "graph-authoring/next", "graph-authoring/result", "broker", "invoke", "cancel"}
+BODY = {"connect", "changes", "graph", "update", "stories/snapshot", "graph-authoring/next", "graph-authoring/result", "broker", "invoke", "cancel"}
+JSON_BODY_LIMIT = 2_097_152
+SNAPSHOT_BODY_LIMIT = ZIP_READ_LIMIT + JSON_BODY_LIMIT
 STATUS = {
     "denied": 403,
     "invalid_request": 400,
@@ -135,6 +140,10 @@ class ModelService(ThreadingHTTPServer):
         super().__init__(address, ModelHandler)
         self.hosts = {f"127.0.0.1:{self.server_port}", f"localhost:{self.server_port}"}
 
+    def service_actions(self):
+        super().service_actions()
+        self.grants.prune_story_reviews(blocking=False)
+
     def set_models(self, models, *, new_package=False, graphs_changed=False):
         if not hasattr(self, "graph_revisions") or new_package:
             self.graph_revisions = {}
@@ -184,7 +193,7 @@ class ModelHandler(BaseHTTPRequestHandler):
             if size:
                 raise ValueError("invalid_request")
             return None
-        if not 0 < size <= 2_097_152 or self.headers.get_content_type() != "application/json":
+        if not 0 < size <= JSON_BODY_LIMIT or self.headers.get_content_type() != "application/json":
             raise ValueError("invalid_request")
         return json.loads(self.rfile.read(size).decode("utf-8"))
 
@@ -292,6 +301,8 @@ class ModelHandler(BaseHTTPRequestHandler):
                 allowed_headers = (
                     {"authorization", "content-type"} if route in BODY else {"authorization"}
                 )
+                if route == "stories/snapshot":
+                    allowed_headers.add("x-lodeon-request-id")
                 requested = {
                     v.strip().lower()
                     for v in self.headers.get("Access-Control-Request-Headers", "").split(",")
@@ -326,6 +337,8 @@ class ModelHandler(BaseHTTPRequestHandler):
                 raise ValueError("denied")
             token = auth[7:]
             grant = grants.get(origin, token)
+            if route == "stories/snapshot":
+                return self._story_snapshot(grants, origin, token)
             if route in {"graphs", "graph"} and not grant.graphs_allowed:
                 raise ValueError("denied")
             if route not in {"disconnect", "changes", "graphs", "graph", "update"} and not grant.models_allowed:
@@ -377,6 +390,47 @@ class ModelHandler(BaseHTTPRequestHandler):
                 self._reply(STATUS[code], {"error": {"code": code}}, origin=origin)
             except (BrokenPipeError, ConnectionResetError):
                 return
+
+    def _story_snapshot(self, grants, origin, token):
+        ids = self.headers.get_all("X-LODEON-Request-ID", [])
+        if len(ids) != 1:
+            raise ValueError("invalid_request")
+        request_id = ids[0]
+        grants.story_reply(origin, token, request_id, claim=True)
+        try:
+            if len(self.headers.get_all("Content-Type", [])) != 1:
+                raise ValueError("invalid_request")
+            if self.headers.get_content_type() == "application/json":
+                body = self._body("stories/snapshot")
+                _closed(body, {"error"})
+                if body["error"] not in ("asset_missing", "unavailable"):
+                    raise ValueError("invalid_request")
+                grants.story_reply(origin, token, request_id, error=body["error"])
+                return self._reply(204, origin=origin)
+            lengths = self.headers.get_all("Content-Length", [])
+            if ("Transfer-Encoding" in self.headers or self.headers.get_content_type() != "application/zip"
+                    or len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdecimal()):
+                raise ValueError("invalid_request")
+            remaining = int(lengths[0])
+            if remaining <= 0:
+                raise ValueError("invalid_request")
+            if remaining > SNAPSHOT_BODY_LIMIT:
+                grants.story_reply(origin, token, request_id, error="too_large")
+                self.close_connection = True
+                return self._reply(413, {"error": {"code": "closed"}}, origin=origin)
+            # Allocate only for bytes received. A media archive does not use the JSON form limit.
+            with BytesIO() as data:
+                while remaining:
+                    chunk = self.rfile.read1(min(remaining, 64 * 1024))
+                    if not chunk:
+                        raise ValueError("invalid_request")
+                    data.write(chunk)
+                    remaining -= len(chunk)
+                grants.story_reply(origin, token, request_id, archive=data.getvalue())
+        except (ValueError, KeyError, TypeError, RecursionError, OSError):
+            grants.story_reply(origin, token, request_id, error="unavailable")
+            raise ValueError("invalid_request") from None
+        return self._reply(204, origin=origin)
 
     def _call(self, route, body, origin, token, grant, grants, models):
         fields = (

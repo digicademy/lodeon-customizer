@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from pathlib import Path, PureWindowsPath
+import re
 from threading import RLock
 from uuid import uuid4
 
@@ -48,8 +49,12 @@ def _read_document(raw):
         return {"repositories": {}, "destinations": {}}
     try:
         state = yaml.safe_load(raw)
-        if set(state) != {"repositories", "destinations"}:
+        if set(state) - {"authors"} != {"repositories", "destinations"}:
             raise ValueError
+        for author in state.get("authors", {}).values():
+            if set(author) != {"name", "email"}:
+                raise ValueError
+            commit_author(author["name"], author["email"])
         repositories = state["repositories"]
         for key, repo in repositories.items():
             if (not _text(key) or set(repo) != _REPO_KEYS
@@ -61,14 +66,42 @@ def _read_document(raw):
             if not _text(instance):
                 raise ValueError
             for key, target in stories.items():
-                if (not isinstance(key, str) or not key or set(target) != _TARGET_KEYS | _OUTPUT_KEYS
+                if (not isinstance(key, str) or not key or set(target) - {"lastPush", "pendingPush"} != _TARGET_KEYS | _OUTPUT_KEYS
                         or target["repo"] not in repositories or not _text(target["branch"])
                         or target["folder"] != _folder(target["folder"])
                         or any(type(target[field]) is not bool for field in _OUTPUT_KEYS)):
                     raise ValueError
+                for field in ("lastPush", "pendingPush"):
+                    if field in target:
+                        _check_push_record(target[field], pending=field == "pendingPush")
         return state
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError, yaml.YAMLError):
         raise FormError("Check the open package’s private story sync settings.") from None
+
+
+def commit_author(name, email):
+    if (not _text(name) or not _text(email) or any(c in name for c in "<>")
+            or not re.fullmatch(r"[^\s<>@]+@[^\s<>@]+", email.strip())):
+        raise FormError("Enter the name and email address to record in Git.")
+    return {"name": name.strip(), "email": email.strip()}
+
+
+def _check_push_record(record, *, pending):
+    keys = {"commit", "manifest", "chats"} | ({"base"} if pending else set())
+    if (not isinstance(record, dict) or set(record) != keys or type(record["chats"]) is not bool
+            or not re.fullmatch("[a-f0-9]{40}", record["commit"])
+            or pending and not re.fullmatch("[a-f0-9]{40}", record["base"])):
+        raise ValueError
+    for path, hashes in record["manifest"].items():
+        if (_folder(path) != path or path == "." or set(hashes) != {"oid", "digest"}
+                or not re.fullmatch("[a-f0-9]{40}", hashes["oid"])
+                or not re.fullmatch("[a-f0-9]{64}", hashes["digest"])):
+            raise ValueError
+
+
+def _forget_unused_author(state, credential):
+    if "authors" in state and not any(repo["credentialId"] == credential for repo in state["repositories"].values()):
+        state["authors"].pop(credential, None)
 
 
 class StoryDestinations:
@@ -100,6 +133,7 @@ class StoryDestinations:
             "repositories": [{"id": key, **item, "linkedStories": counts[key]}
                              for key, item in state["repositories"].items()],
             "destinations": state["destinations"].get(self.instance, {}),
+            "authors": state.get("authors", {}),
         }
 
     def _update(self, revision, change):
@@ -154,13 +188,19 @@ class StoryDestinations:
                     for target in stories.values():
                         if target["repo"] == key:
                             target["chats"] = False
+                            if original["url"] != address:
+                                target.pop("lastPush", None)
+                                target.pop("pendingPush", None)
+                _forget_unused_author(state, original["credentialId"])
             return key
 
         return self._update(revision, change)
 
     def remove_repository(self, revision, repository_id):
         def change(state):
-            state["repositories"].pop(repository_id, None)
+            removed = state["repositories"].pop(repository_id, None)
+            if removed:
+                _forget_unused_author(state, removed["credentialId"])
             for instance, stories in list(state["destinations"].items()):
                 remaining = {key: target for key, target in stories.items() if target["repo"] != repository_id}
                 if remaining:
@@ -200,7 +240,32 @@ class StoryDestinations:
             # A checkbox inherited from an earlier destination cannot establish
             # consent. A fresh click in the same dialog identifies its target.
             include_chats = chats and (same_target or consent == target)
-            stories[story_id] = {**target, "chats": include_chats, "html": html, "zip": zip}
+            stories[story_id] = {**(original if same_target else {}), **target,
+                                 "chats": include_chats, "html": html, "zip": zip}
+
+        self._update(revision, change)
+
+    def stage_push(self, revision, story_id, record, author):
+        """Record the proposed commit before the remote can accept it."""
+        _check_push_record(record, pending=True)
+
+        def change(state):
+            target = state["destinations"][self.instance][story_id]
+            credential = state["repositories"][target["repo"]]["credentialId"]
+            state.setdefault("authors", {})[credential] = commit_author(**author)
+            target["pendingPush"] = record
+
+        self._update(revision, change)
+
+    def finish_push(self, revision, story_id, commit, *, accepted):
+        def change(state):
+            target = state["destinations"][self.instance][story_id]
+            if target.get("pendingPush", {}).get("commit") != commit:
+                raise ConfigError("config_changed")
+            receipt = target.pop("pendingPush")
+            if accepted:
+                receipt.pop("base")
+                target["lastPush"] = receipt
 
         self._update(revision, change)
 

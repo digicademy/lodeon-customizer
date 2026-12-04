@@ -17,7 +17,7 @@
     ready: ["No saved stories", "Save a story in the connected Editor to see it here."]
   };
   let status = "disconnected", stories = [], snapshot, lastRoster, settingsRead = 0;
-  let launchId = 0, selectedStory, rowsShown, settingsProblem = false;
+  let launchId = 0, selectedStory, rowsShown, settingsProblem = false, reviewing = false, reviewId;
 
   function element(tag, text, className = "") {
     const node = document.createElement(tag);
@@ -50,7 +50,12 @@
       if (repo) {
         row.cells[1].append(element("strong", repo.name), " · " + target.branch, element("small", target.folder));
         row.cells[2].append(element("span", "Saved chats ", "sync-mobile-label"), element("span", target.chats ? "Included" : "Off", "sync-chip"));
-        row.cells[3].textContent = "First sync";
+        row.cells[3].textContent = target.pending ? "Check last push" : target.lastCommit ? "Last push " + target.lastCommit.slice(0, 8) : "First sync";
+        const sync = row.querySelector("[data-review]");
+        sync.hidden = false;
+        sync.title = "Review sync for " + story.title;
+        sync.setAttribute("aria-label", sync.title);
+        sync.onclick = () => openWorkspace(story.id, true);
       } else {
         row.cells[1].textContent = settingsProblem ? "Settings unavailable" : snapshot ? "No repository selected" : "Loading settings…";
       }
@@ -159,16 +164,25 @@
   }
   const ui = {element, show, run, request, save, confirmRemoval, notify, close: () => dialog.close()};
 
-  async function openWorkspace(storyId) {
+  function releasePreview() {
+    if (reviewId) request("cancel-review", {reviewId}).catch(() => {});
+    reviewId = undefined;
+  }
+  async function openWorkspace(storyId, preview = false) {
+    releasePreview();
     const sequence = ++launchId;
     selectedStory = storyId;
+    reviewing = preview;
     try {
       const settings = await readSettings();
       if (sequence !== launchId) return;
       if (storyId === undefined) showStoryRepositories(ui, settings);
       else {
         const story = stories.find(item => item.id === storyId);
-        if (story) showStoryDestination(ui, settings, story);
+        if (story && preview) {
+          reviewId = crypto.randomUUID();
+          showStoryPush(ui, settings, story, reviewId, () => openWorkspace(story.id, true));
+        } else if (story) showStoryDestination(ui, settings, story);
       }
     } catch (error) {
       if (sequence !== launchId) return;
@@ -179,14 +193,18 @@
     }
   }
   repositoriesButton.onclick = () => openWorkspace();
-  reload.querySelector("button").onclick = () => openWorkspace(selectedStory);
+  reload.querySelector("button").onclick = () => openWorkspace(selectedStory, reviewing);
   dialog.addEventListener("close", () => {
     if (dialog.open) return;
     ++launchId;
+    releasePreview();
     body.replaceChildren(); // Release unsaved password fields as soon as the dialog closes.
-    (storyButton(selectedStory) || repositoriesButton).focus();
+    const gear = storyButton(selectedStory);
+    ((reviewing && gear?.parentNode.querySelector("[data-review]:not([hidden])")) || gear || repositoriesButton).focus();
     selectedStory = undefined;
+    reviewing = false;
   });
+  window.addEventListener("pagehide", releasePreview);
   list.addEventListener("stories-status", event => {
     const state = event.detail;
     status = state && Object.hasOwn(messages, state.status) ? state.status : "unavailable";

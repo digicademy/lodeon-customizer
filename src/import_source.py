@@ -13,6 +13,9 @@ from .model_form import FormError
 from .package_inventory import public_name
 
 
+ZIP_READ_LIMIT = 64 * 1024 * 1024
+
+
 def relative_name(name, suffixes=()):
     if not isinstance(name, str) or not name or (suffixes and PurePosixPath(name).suffix.lower() not in suffixes):
         raise FormError("A resource has an invalid package path or file type.")
@@ -101,7 +104,7 @@ class PackageSource:
                 return None
             raise FormError(f"Required source file is missing: {name}.")
         self.bytes_read += size
-        if self.bytes_read > 64 * 1024 * 1024:
+        if self.bytes_read > ZIP_READ_LIMIT:
             raise FormError("The selected package resources exceed 64 MiB. Select fewer entries.")
         try:
             content = self.archive.read(info) if self.archive else path.read_bytes()

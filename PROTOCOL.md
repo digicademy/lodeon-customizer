@@ -46,7 +46,8 @@ instance. The existing browser evidence and its limits are in the roadmap.
 | GET `/v1/targets` | Model-scoped bearer grant | Models, broker summaries and optional default |
 | GET `/v1/graphs` | Graph-scoped bearer grant | `{graphs: [{target, revision, label, description?, instanceProfileId?}], defaultTarget?}`. A graph target contains `{source: "personal", serviceId, profileId}`. |
 | POST `/v1/graph` | Graph-scoped grant with `{target, revision, action, input, baseMethod?}` from the saved instance origin. | The selected graph operation's result. |
-| POST `/v1/changes` | Bearer grant and `{revision: string}` | `200 {revision: string}` containing the current opaque change cursor. Only one request may wait per grant. |
+| POST `/v1/changes` | Bearer grant and `{revision: string}` | `200 {revision: string, storySnapshot?: {requestId, storyId, includeChats}}`. One poll may wait per grant. A desktop sync preview can wake that poll with a single-use request for a selected story. |
+| POST `/v1/stories/snapshot` | Same grant and origin, `X-LODEON-Request-ID`, binary `application/zip` or `application/json` with `{error: "asset_missing" \| "unavailable"}` | `204` accepts this request’s one reply. A closed or already answered request returns `410`. |
 | POST `/v1/graph-authoring/next` | Local bearer grant and `{}` from the connected Editor. Requires both model and graph permissions. | One reviewed `{callId, modelProfileId, messages}` request, or 204 after an idle poll. |
 | POST `/v1/graph-authoring/result` | Same local grant and `{callId, content}` or `{callId, error}`. | 204 on completion. Only the grant which received the call may complete it, once. |
 | POST `/v1/broker` | Grant and `{target, revision}` | Selected broker policy and member offers |
@@ -74,11 +75,17 @@ removes the roster from the desktop view. A local contribution can override the 
 Testing the endpoint requires a locally supplied address. Editing a published
 graph’s source files requires importing its package.
 
+### Capturing a story for Git sync
+
+Opening a story’s sync preview binds it to the grant behind that list. The Editor rechecks hosted access and the story ID, captures the project and its owned files, and rechecks access before posting the ZIP to loopback. Only an explicit true chat choice includes retained chats. The desktop accepts bytes only for a request it delivered on that same live grant. Switching Editor, removing the story, disconnecting or expiring the grant invalidates the outstanding request. Repository coordinates and credentials stay in the local app. The hosted backend handles the regular status check.
+
+The local ZIP reader accepts up to 64 MiB of expanded file data. The binary upload allows 66 MiB in total for compressed data and the ZIP headers and filenames. Larger uploads close this request with HTTP 413 and show the size error in the desktop app. Ordinary JSON requests retain their 2 MiB limit.
+
 ### Remembering the connection and updating catalogs
 
 The Editor remembers the user's Connect choice for one deployment and account in the browser. Each tab pairs separately and keeps its grant, catalogs and change cursor in memory. An explicit Disconnect clears the shared choice, cancels requests and releases the active tab grants. When the app becomes available after a restart, a remembered connection performs the handshake again.
 
-At connection, send `{"revision": ""}` to `/changes` before reading the authorized catalogs. Poll again with the returned cursor. The service wakes the request after a successful change or returns the same cursor after at most 15 seconds. Expiry and revocation interrupt the poll. A waiting request holds no package lock and reads no files. The cursor reflects the grant's model and graph scopes. A connection-only grant sees a constant cursor. On a changed cursor, fetch the authorized catalogs again, including saved sampling overrides. A resource-only save can change the cursor while keeping every displayed label identical. Model operations continue to validate the separate `/targets` revision.
+At connection, send `{"revision": ""}` to `/changes` before reading the authorized catalogs. Poll again with the returned cursor. A catalog change or a story snapshot request wakes the poll. Otherwise it returns the same cursor after at most 15 seconds. Expiry and revocation interrupt the poll. A waiting request holds no package lock and reads no files. The cursor reflects the grant's model and graph scopes. A connection-only grant sees a constant cursor. A story request is independent of that cursor and of model and graph permissions. On a changed cursor, fetch the authorized catalogs again, including saved sampling overrides. A resource-only save can change the cursor while keeping every displayed label identical. Model operations continue to validate the separate `/targets` revision.
 
 Graph offers contain public labels, descriptions and identities. On **Customize for this package**, the desktop records the source deployment for the graph in the excluded `.data/instance-graph-sources.yml`. It only offers that override if the same deployment grants access to the original graph. An imported partial definition needs a matching entry in the grant's graph roster. A complete independently authored graph keeps its own personal identity even when a hosted graph has the same ID. Each offer includes an opaque revision of its effective registered inputs. Selecting a graph binds both target and revision. A stale selection or missing source cannot fall back to another graph with the same ID.
 

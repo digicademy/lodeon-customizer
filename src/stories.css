@@ -64,6 +64,13 @@
 #sync-dialog .field-caption label { font: inherit; margin: 0; }
 #sync-dialog [data-sync-error] { margin-top: .75rem; }
 #sync-dialog [data-test-result] { overflow-wrap: anywhere; }
+#sync-dialog .sync-review-row { padding-block: .9rem; }
+#sync-dialog .sync-review-row p { margin-block: .35rem; }
+#sync-dialog .sync-review-path { color: var(--lodeon-muted); overflow-wrap: anywhere; }
+#sync-dialog .sync-file-changes { margin: .4rem 0 .65rem; padding: 0; list-style: none; }
+#sync-dialog .sync-file-changes li { display: flex; align-items: baseline; gap: .65rem; }
+#sync-dialog .sync-file-changes code { overflow-wrap: anywhere; }
+#sync-dialog [data-author-line] { flex-wrap: wrap; }
 @media (max-width: 1080px) {
   .sync-mobile-label { display: inline; }
 }

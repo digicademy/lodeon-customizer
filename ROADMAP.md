@@ -2,7 +2,7 @@
 
 **LODEON Customizer is a desktop app for editing LODEON packages.** The folder chosen on the start page is the one open package and the sole destination for package edits across the app. Its manifest, `config.yml` and full file tree form one workspace. A package may contain models, brokers, knowledge graphs, any combination of these, or further package resources. A LODEON instance connection is optional for local authoring.
 
-**Current work package.** [Story Git sync](#story-git-sync) Steps 1–3 are accepted. Step 4 is in progress. Its first part prepares a single selected story for the push preview.
+**Current work package.** [Story Git sync](#story-git-sync) Steps 1–3 are accepted. The single-story push in Step 4 is ready for human review. Step 5 covers pulling and opening stories from Git.
 
 ## Completed work package — delivery of the approved Customizer
 
@@ -907,7 +907,7 @@ The English model-check mockups use observed local Ollama results. Each graph ha
 
 ## Story Git sync
 
-**Status.** Steps 1–3 are accepted. Work is underway on **4. Preview and push one story**.
+**Status.** Steps 1–3 are accepted. **4. Preview and push one story** is ready for human review.
 
 **Stories** sits between **Knowledge Graphs** and **Files**. Its landing page is a collection of story tools. **Git sync** is the first tile and opens its own view with the connected Editor’s stories, repository setup and manual push and pull. The Editor supplies the same working copies as its story picker, including closed stories, and applies reviewed updates to browser storage.
 
@@ -969,8 +969,14 @@ Open **Stories → Git sync → Repositories**, add a GitLab HTTPS URL and use *
 
 All 81 desktop tests passed. A browser check configured two stories in sibling folders, rejected a nested folder, restored the settings after restart and exercised unlink and removal. The public GitLab RLP project advertised `main` over HTTPS. The macOS arm64 test archive passed launch and restart. Its packaged app also read two branches from an authenticated local Git HTTPS server. Automated checks used isolated credential stores. Real native credential storage on the supported operating systems remains part of Step 7.
 
-### Step 4 in progress · 4 December 2026
+### Step 4 implementation and verification · 4 December 2026
 
 The Editor can capture a selected story as an ordinary LODEON archive. Chromium reopened four archives using the standard project importer: one open and one closed story, each with chats included and excluded. The open story included its pending edit. Capturing the closed story kept the open story and its pending edits in place. The archives contained the selected story’s media bytes, and the chat setting governed both the project JSON and the separate chat files.
 
-The desktop preview and confirmed Git push are still open. The [decisions for review](design/story-sync/connection.md#step-4-decisions-for-review) cover commit attribution, portable HTML rendering and delivery of one selected archive to the desktop.
+The [three approved decisions](design/story-sync/connection.md#approved-single-story-push) are implemented. The arrows beside a configured story open its actual Git change list and chat choice. The desktop captures that story again before confirming, compares the reviewed branch head and sends only the agreed file changes. The first push records the name and email for its local credential. A confirmed commit can be recovered after an interrupted response or local save by checking its exact commit ID on GitLab.
+
+Checks covered all eight combinations of saved chats, website and ZIP, repeat previews with new export timestamps, and protection of unrelated or externally changed files. Chromium loaded the standalone page at another host path, decoded its local image and displayed a saved SPARQL row using only the page’s own resources. Git protocol checks exercised accepted and rejected updates with recorded-format responses. A live read of GitLab RLP verified branch access. A user-confirmed write to a real repository remains for human acceptance.
+
+The macOS arm64 test build passed all 96 desktop checks. Its extracted app passed first launch, setup, restart and provider invocation. The 22 focused Editor checks covered the connection and the standard story capture. In Chromium, the actual sync dialog rejected a closed story edited after preview. A fresh confirmation produced nine files including one opted-in chat, a website and the Editor ZIP. The repeat preview showed **Up to date**. Both tabs used the actual roster and binary archive exchange, with a simulated account check and Git destination.
+
+The current in-memory desktop reader accepts up to 64 MiB of expanded story files. Larger media stories remain an open scope decision for Git sync. The Editor’s ordinary ZIP export uses its own implementation.

@@ -1,10 +1,12 @@
 """GitLab repository addresses, read access and local credentials for Stories."""
 
+from contextlib import contextmanager
 import ipaddress
 import re
 import sys
 from urllib.parse import unquote, urlsplit
 
+from urllib3 import PoolManager
 from urllib3.util import parse_url
 
 from .model_form import FormError
@@ -54,12 +56,25 @@ def repository_origin(value):
     return f"https://{urlsplit(repository_url(value)).netloc}"
 
 
-def discover_branches(url, token=""):
-    """Request only the smart HTTP ref advertisement, without opening a local repository."""
-    from dulwich.client import HTTPUnauthorized, Urllib3HttpGitClient
-    from dulwich.errors import NotGitRepository
-    from dulwich.refs import check_ref_format
-    from urllib3 import PoolManager
+class _GitLabPool(PoolManager):
+    """Keep redirects and server-supplied packfile locations on the user's GitLab host."""
+
+    def __init__(self, address, **options):
+        super().__init__(**options)
+        endpoint = parse_url(address)
+        self.destination = endpoint.host, endpoint.port or 443
+
+    def urlopen(self, method, url, **options):
+        target = parse_url(url)
+        if target.scheme != "https" or target.auth or (target.host, target.port or 443) != self.destination:
+            raise FormError("GitLab requested a different host. Check the repository’s HTTPS address.")
+        return super().urlopen(method, url, **options)
+
+
+@contextmanager
+def git_client(url, token):
+    """Keep the supplied credential on one HTTPS origin, including when a project moves."""
+    from dulwich.client import Urllib3HttpGitClient
     from urllib3.util.retry import Retry
 
     from .graph_request import certificate_context
@@ -70,9 +85,18 @@ def discover_branches(url, token=""):
     # An explicit pool bypasses Dulwich's environment, proxy and Git configuration
     # discovery. A moved project must be reviewed at its new clone address.
     retry = Retry(total=0, redirect=0, raise_on_redirect=False)
-    with PoolManager(ssl_context=certificate_context(), retries=retry) as pool:
-        client = Urllib3HttpGitClient(url, pool_manager=pool, username="git" if token else None,
-                                      password=token or None, timeout=15)
+    with _GitLabPool(url, ssl_context=certificate_context(), retries=retry) as pool:
+        yield Urllib3HttpGitClient(url, pool_manager=pool, username="git" if token else None,
+                                   password=token or None, timeout=15)
+
+
+def discover_branches(url, token=""):
+    """Request only the smart HTTP ref advertisement, without opening a local repository."""
+    from dulwich.client import HTTPUnauthorized
+    from dulwich.errors import NotGitRepository
+    from dulwich.refs import check_ref_format
+
+    with git_client(url, token) as client:
         try:
             prefix = b"refs/heads/"
             refs = client.get_refs("", protocol_version=1, ref_prefix=[prefix]).refs

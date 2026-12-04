@@ -1,0 +1,127 @@
+"""Transfer a single requested archive from its live Editor over loopback."""
+
+import threading
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import httpx
+
+from lodeon_customizer.http_service import ModelService
+from lodeon_customizer.model_form import FormError
+
+
+class StorySnapshotTest(unittest.TestCase):
+    origin = "https://stories.example.org"
+    instance = origin + "/editor/"
+    roster = [{"id": "story", "title": "Closed story"}]
+
+    def setUp(self):
+        models = SimpleNamespace(origin=self.origin, instance=self.instance, profile_ids=(),
+                                 brokers={}, instance_settings={})
+        server = ModelService(("127.0.0.1", 0), models)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        self.client = httpx.Client(base_url=f"http://127.0.0.1:{server.server_port}", trust_env=False)
+        self.addCleanup(self.client.close)
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.addCleanup(self.pool.shutdown)
+        self.grants = server.grants
+        self.addCleanup(self.grants.close)
+        self.owner = self.connect()
+
+    def connect(self):
+        pair = self.client.post("/v1/connect", headers={"Origin": self.origin}, json={
+            "instance": self.instance, "models": False, "knowledgeGraphs": False})
+        pair.raise_for_status()
+        return {"Origin": self.origin, "Authorization": "Bearer " + pair.json()["grant"]}
+
+    def update(self, tab, stories):
+        self.client.post("/v1/update", headers=tab, json={"stories": stories}).raise_for_status()
+
+    def request_snapshot(self, chats=False):
+        self.update(self.owner, self.roster)
+        connection = self.grants.story_connection("story")
+        future = self.pool.submit(self.grants.capture_story, "story", chats, connection=connection)
+        with self.grants.lock:
+            owner = self.grants.get(self.origin, self.owner["Authorization"].removeprefix("Bearer "))
+            self.assertTrue(self.grants.lock.wait_for(lambda: owner.snapshot is not None, timeout=2))
+        poll = self.client.post("/v1/changes", headers=self.owner, json={"revision": ""})
+        poll.raise_for_status()
+        request = poll.json()["storySnapshot"]
+        self.assertEqual(request, {"requestId": request["requestId"], "storyId": "story", "includeChats": chats})
+        return future, {**self.owner, "X-LODEON-Request-ID": request["requestId"]}
+
+    def test_only_requesting_grant_receives_and_answers_once(self):
+        other = self.connect()
+        future, headers = self.request_snapshot(chats=True)
+        route = "/v1/stories/snapshot"
+        requested = "authorization,content-type,x-lodeon-request-id"
+        preflight = {"Origin": self.origin, "Access-Control-Request-Method": "POST",
+                     "Access-Control-Request-Headers": requested}
+        self.assertEqual(self.client.options(route, headers=preflight).status_code, 204)
+        self.assertEqual(self.client.options("/v1/update", headers=preflight).status_code, 403)
+        self.assertNotIn("storySnapshot", self.client.post("/v1/changes", headers=other,
+                                                            json={"revision": ""}).json())
+        self.assertNotIn("storySnapshot", self.client.post("/v1/changes", headers=self.owner,
+                                                            json={"revision": ""}).json())
+        for invalid, status in ((self.owner, 400), ({**headers, **other}, 410),
+                                ({**headers, "Origin": "https://another.example.org"}, 403)):
+            self.assertEqual(self.client.post(route, headers=invalid, json={"error": "unavailable"}).status_code, status)
+        archive = b"PK" + b"m" * (2 * 1024 * 1024)
+        response = self.client.post(route, headers={**headers, "Content-Type": "application/zip"}, content=archive)
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(future.result(timeout=2), archive)
+        self.assertEqual(self.client.post(route, headers=headers, json={"error": "unavailable"}).status_code, 410)
+
+    def test_unavailable_missing_oversize_and_invalid_replies_release_the_request(self):
+        for reason, message, status in (("asset_missing", "file is missing", 204),
+                                        ("unavailable", "could not be read", 204),
+                                        ("private error details", "could not be read", 400)):
+            with self.subTest(reason=reason):
+                future, headers = self.request_snapshot()
+                reply = self.client.post("/v1/stories/snapshot", headers=headers, json={"error": reason})
+                self.assertEqual(reply.status_code, status)
+                with self.assertRaisesRegex(FormError, message):
+                    future.result(timeout=2)
+        future, headers = self.request_snapshot()
+        with patch("lodeon_customizer.http_service.SNAPSHOT_BODY_LIMIT", 4):
+            oversized = self.client.post("/v1/stories/snapshot", headers={**headers, "Content-Type": "application/zip"},
+                                         content=b"12345")
+            self.assertEqual(oversized.status_code, 413)
+        with self.assertRaisesRegex(FormError, "transfer limit"):
+            future.result(timeout=2)
+
+    def test_changed_roster_or_connection_invalidates_waiting_and_reviewed_transfers(self):
+        future, headers = self.request_snapshot()
+        self.update(self.owner, [])
+        with self.assertRaises(FormError):
+            future.result(timeout=2)
+        self.assertEqual(self.client.post("/v1/stories/snapshot", headers=headers, json={"error": "unavailable"}).status_code, 410)
+        future, _ = self.request_snapshot()
+        before = self.grants.story_connection("story")
+        self.update(self.connect(), self.roster)
+        with self.assertRaises(FormError):
+            future.result(timeout=2)
+        with self.assertRaisesRegex(FormError, "changed"):
+            self.grants.capture_story("story", False, connection=before)
+
+    def test_disconnect_or_expiry_discards_an_in_flight_capture(self):
+        for reason in ("disconnect", "expire"):
+            with self.subTest(reason=reason):
+                self.owner = self.connect()
+                future, headers = self.request_snapshot()
+                if reason == "disconnect":
+                    reply = self.client.post("/v1/disconnect", headers=self.owner)
+                    self.assertEqual(reply.status_code, 204)
+                else:
+                    token = self.owner["Authorization"].removeprefix("Bearer ")
+                    with self.grants.lock:
+                        self.grants.get(self.origin, token).ends = 0
+                        self.grants.lock.notify_all()
+                with self.assertRaises(FormError):
+                    future.result(timeout=2)
+                late = self.client.post("/v1/stories/snapshot", headers=headers, json={"error": "unavailable"})
+                self.assertEqual(late.status_code, 403)
