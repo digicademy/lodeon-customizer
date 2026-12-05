@@ -2,7 +2,7 @@
 
 **LODEON Customizer is a desktop app for editing LODEON packages.** The folder chosen on the start page is the one open package and the sole destination for package edits across the app. Its manifest, `config.yml` and full file tree form one workspace. A package may contain models, brokers, knowledge graphs, any combination of these, or further package resources. A LODEON instance connection is optional for local authoring.
 
-**Current work package.** [Story Git sync](#story-git-sync) Steps 1–6 are accepted. Step 7 is in progress.
+**Current work package.** [Story Git sync](#story-git-sync) Steps 1–6, the author's live GitLab tests and the instance privacy check are accepted. Step 7 awaits the public desktop builds, native credential storage checks and publication of the User Guide.
 
 ## Completed work package — delivery of the approved Customizer
 
@@ -1011,18 +1011,28 @@ All 117 desktop tests passed against the packaged Python modules on macOS arm64.
 
 The author supplied a GitLab test repository. Use a short-lived credential with `write_repository` access to an existing test branch. Enter it in the local Customizer. The author confirms each live push in **Review sync**.
 
-The author verified access to a private GitLab repository and reviewed a real story with its media, website and ZIP. GitLab declined the first push to the selected branch. A successful live push and return trip remain open. The review dialog now shows the transfer in progress as soon as the author confirms. A rejection appears directly below the heading, with the option to review the current branch before retrying.
+The author confirmed a successful live push of **An Italian Data Journey** to the private GitLab repository after reviewing its media, website and ZIP with chat sharing off. An earlier push was declined. The review dialog now shows the transfer in progress as soon as the author confirms. A rejection appears directly below the heading, with the option to review the current branch before retrying.
 
 A browser check with 26 reviewed file changes and simulated GitLab replies verified single success and rejection, partial and complete batch success, visible progress and one transfer per confirmation. The macOS arm64 build passed all 120 desktop tests and its extracted-app smoke check.
 
-For the roundtrip, push a test story with a recognisable edit and a local image from the first browser. Open it from Git in a fresh browser profile connected to the same deployment. Edit it there and push it back. Reconnect the first browser and verify the edit and image after a pull. Repeat with saved chats enabled and disabled, then revoke the test credential and verify the next access fails. Verify native credential storage on the release platforms separately.
+**Author's live GitLab acceptance, 5 December 2026.** The author confirmed the return trip through the private repository. A second browser profile opened the story from Git, edited it and pushed the change. The first profile pulled it and recovered the edit and image. With sharing off, local chats stayed private and survived the pull. With sharing on, the opted-in chat reached the other profile. After revoking a separate test token, **Test access** failed as expected.
 
 **Two-browser sync corrected and verified, 5 December 2026.** The previous preview could offer a push of A’s older story after B had pushed an edit. The connected Editor now identifies its local story database in its loopback roster update. The Customizer remembers the common story revision for that browser at the shared destination. Opening the story from the bound Git folder establishes the new browser’s starting revision. A fresh browser with unverified local edits receives an explicit conflict choice.
 
-Two independent Chromium profiles used the same Customizer package and a simulated Git transport. B opened A’s story, edited it and pushed it. A reconnected, received **Pull into Editor** and recovered B’s edit with its local chat, tool evidence and image intact. Concurrent edits produced a conflict with **Skip for now** selected. A second tab in A’s profile used the same comparison state. Live GitLab, token revocation and release-platform credential storage remain open.
+Two independent Chromium profiles used the same Customizer package and a simulated Git transport. B opened A’s story, edited it and pushed it. A reconnected, received **Pull into Editor** and recovered B’s edit with its local chat, tool evidence and image intact. Concurrent edits produced a conflict with **Skip for now** selected. A second tab in A’s profile used the same comparison state.
 
 The corrected macOS arm64 build passed all 120 desktop tests. The extracted app passed first launch, setup, restart and provider invocation.
 
 **Story list acceptance.** A fresh production Editor could not load its public configuration because five Story Git error messages lacked required hints. The English and German Core resources now supply them. A separate regression check confirmed that one unreadable saved document could hide every story. With an intact story and a second one containing an invalid media node, the corrected production Editor showed both titles in the picker and the connected Customizer listed both. The Git sync page labels this section **Story list**.
 
 **Independent ZIP check passed.** Fresh browser contexts imported the desktop's downloadable ZIP through the regular Editor import, exported it again and reopened the result. Both copies retained their story content and exact image bytes. With chat sharing enabled, the conversation, linked tool evidence and chat Markdown survived. With sharing off, all three were absent. This check used local fixtures and required no Git credentials.
+
+**Instance requests and traces.** The local deployment's gateway and API access logs from 10:44 to 11:37 UTC on 5 December contained no matches for the tested repository, destination folder, GitLab token prefix or local story-transfer routes. With full Assistant tracing enabled, no trace file was created or modified during that window. Access logs show request routes rather than request bodies.
+
+A separate two-browser roundtrip with synthetic story data and an in-memory Git destination inspected the browser requests. All 37 instance API requests were bodyless `GET /api/assistant/status` calls to the local deployment. Their URLs and headers contained none of the test markers. The Editor exchanged the story archives with the Customizer over loopback. The full trace directory still had no new or changed trace files when the check ended at 11:42 UTC.
+
+**Linux credential storage.** On Debian 13 ARM64, the current Customizer stored a synthetic token in GNOME Keyring via Secret Service. Separate processes retrieved it, deleted it and confirmed its removal. This exercised the installed Python backend in an isolated Linux session. The packaged applications still require verification on the release platforms.
+
+**Release handoff, 5 December 2026.** The five published `latest` downloads still use Customizer `ee3f7d83` and Core `58df0adc`, both from before Story Git sync. Publish Core `main` first so the next Customizer `main` build uses the matching Core revision. Verify the resulting five archives and their published checksums. The existing native smoke test covers launch, restart and a model call. Native Git token persistence requires its own check. [Previous native build](https://github.com/digicademy/lodeon-customizer/actions/runs/46826583749) · [Previous publication](https://gitlab.rlp.net/adwmainz/digicademy/lodeon/lodeon-customizer/-/pipelines/864487)
+
+The Git sync instructions are ready in Documentation `62aa12b4`. Its published `main` was still at `db5fe5d8` on 5 December. Publishing the Documentation repository updates the [Customizer User Guide](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/) independently of the desktop builds.
