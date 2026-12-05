@@ -68,9 +68,15 @@ After connecting, the Editor sends its authorized lists to `/v1/update`. Subsequ
 - `stories` is available on every authorized connection. Each entry contains only the saved story’s `id` and `title` from the browser’s story picker. Sending `null` marks the list unavailable, clears its titles and leaves the other lists and active calls intact. The desktop displays the list from the most recently connected eligible tab. Disconnect and expiry release the grant’s lists.
 - `storyWorkspaceId` is a canonical, lowercase UUIDv4. The Editor reads or creates it in the story store’s metadata for this deployment. Send it when `stories` is an array, even if the array is empty. Omit it when the story list is unavailable or omitted. Within a grant, the ID stays fixed. The desktop resolves it from the grant when comparing a story with that browser's last common revision. Repository bindings and chat consent remain shared by story and destination.
 
-`knowledgeGraphs` requires graph permission. Each summary has an `id` and `label` and may include `description`, `active`
-and `externalToolCount`. The last field counts configured assignments. Individual
-tool availability remains unknown. The tab omits the roster without graph
+`knowledgeGraphs` requires graph permission. For each authorized graph, the
+Editor sends `externalTools` as a list of assigned `{server, tool}` ID pairs
+alongside the public `id`, `label`, `description`, `active` and
+`externalToolCount`. A graph with no assignments has an empty list. A new
+graph list replaces the previous assignments for that grant. The pairs
+identify which tool workspaces the desktop can offer. Reachability and access
+to a provider's records must be checked with that provider. Fixed arguments,
+dataset names, hosted endpoints and service credentials stay on the instance.
+The tab omits the roster without graph
 permission and sends an empty list if it can share graphs but has none. The
 desktop keeps this metadata in the active grant. The Editor disconnects when
 the session or its permissions change and obtains a new authorized grant when appropriate. Disconnecting or expiry
@@ -100,7 +106,7 @@ The Editor remembers the user's Connect choice for one deployment and account in
 
 At connection, send `{"revision": ""}` to `/changes` before reading the authorized catalogs. Poll again with the returned cursor. A catalog change or a pending story transfer wakes the poll. Otherwise it returns the same cursor after at most 15 seconds. Expiry and revocation interrupt the poll. A waiting request holds no package lock and reads no files. The cursor reflects the grant's model and graph scopes. A connection-only grant sees a constant cursor. A story request is independent of that cursor and of model and graph permissions. On a changed cursor, fetch the authorized catalogs again, including saved sampling overrides. A resource-only save can change the cursor while keeping every displayed label identical. Model operations continue to validate the separate `/targets` revision.
 
-Graph offers contain public labels, descriptions and identities. On **Customize for this package**, the desktop records the source deployment for the graph in the excluded `.data/instance-graph-sources.yml`. It only offers that override if the same deployment grants access to the original graph. An imported partial definition needs a matching entry in the grant's graph roster. A complete independently authored graph keeps its own personal identity even when a hosted graph has the same ID. Each offer includes an opaque revision of its effective registered inputs. Selecting a graph binds both target and revision. A stale selection or missing source cannot fall back to another graph with the same ID.
+Graph offers contain public labels, descriptions and identities. When the user saves a shared graph's connection settings to the package, the desktop records the source deployment in the excluded `.data/instance-graph-sources.yml`. It only offers that override if the same deployment grants access to the original graph. An imported partial definition needs a matching entry in the grant's graph roster. A complete independently authored graph keeps its own personal identity even when a hosted graph has the same ID. Each offer includes an opaque revision of its effective registered inputs. Selecting a graph binds both target and revision. A stale selection or missing source cannot fall back to another graph with the same ID.
 
 ### Using a saved graph
 

@@ -11,7 +11,7 @@ from .profile_workspace import profile_files
 
 
 def graph_get(handler):
-    from .desktop import page, redirect
+    from .desktop import page, send_editor
 
     with handler.server.settings_lock:
         if handler.server.folder_warning:
@@ -24,11 +24,17 @@ def graph_get(handler):
         revision = config_revision(config, raw)
         graph = package_settings(config, raw=raw).get("knowledgeGraph", {})
         profiles = graph.get("profiles", {})
-        if shared and key in profiles:
-            return redirect(handler, f'/graphs/edit/{quote(key, safe="")}')
         profile = (handler.server.grants.visible_graphs() or {}).get(key) if shared else profiles.get(key)
         if profile is None:
             return page(handler, "This graph is unavailable. Reopen Knowledge Graphs to see the current list.", 404, area="graphs")
+        if shared and key in profiles:
+            from .workspace_ui import lead
+            body = lead("Connection", profile.get("description") or profile["label"])
+            body += (f'<p>The open package also contains this graph ID. '
+                     f'<a class="ld-button" href="/graphs/edit/{quote(key, safe="")}">Open package graph</a></p>')
+            content = graph_layout(key, profile["label"], f'<section class="kg-page">{body}</section>',
+                                   "connection", server=handler.server, shared=True)
+            return send_editor(handler, content, 200, title=profile["label"], area=None)
         return render_connection(handler, key, profile, graph.get("defaultProfile"), revision, shared=shared,
                                  message="Graph saved to the open package." if route.query == "saved" else "")
 
@@ -42,10 +48,8 @@ def render_connection(handler, key, profile, default, revision, *, shared=False,
                                      instance=server.models.instance if shared else "", message=message if status < 400 else "")
     if status >= 400:
         body = notice_html(message, status) + body
-    if shared:
-        return send_editor(handler, body, status, footer=footer, title=label, area="graphs", scripts=("graph-connection.js",))
     content = graph_layout(key, label, f'<section class="kg-page">{body}</section>',
-                           "connection", server=server, footer=footer)
+                           "connection", server=server, footer=footer, shared=shared)
     return send_editor(handler, content, status, title=label, area=None, scripts=("graph-connection.js",))
 
 

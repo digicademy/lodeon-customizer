@@ -31,7 +31,7 @@ def graph_roster(items):
     graphs = {}
     for item in items:
         if (not isinstance(item, dict) or not {"id", "label"} <= item.keys()
-                <= {"id", "label", "description", "active", "externalToolCount"}):
+                <= {"id", "label", "description", "active", "externalToolCount", "externalTools"}):
             raise ValueError("invalid_request")
         key = item["id"]
         if (not isinstance(key, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", key) or key in graphs
@@ -41,6 +41,19 @@ def graph_roster(items):
             raise ValueError("invalid_request")
         if "externalToolCount" in item and (type(item["externalToolCount"]) is not int or item["externalToolCount"] < 0):
             raise ValueError("invalid_request")
+        assignments = item.get("externalTools", [])
+        if not isinstance(assignments, list):
+            raise ValueError("invalid_request")
+        seen = set()
+        for pair in assignments:
+            if (not isinstance(pair, dict) or pair.keys() != {"server", "tool"}
+                    or not all(isinstance(value, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", value)
+                               for value in pair.values())):
+                raise ValueError("invalid_request")
+            identity = (pair["server"], pair["tool"])
+            if identity in seen:
+                raise ValueError("invalid_request")
+            seen.add(identity)
         graphs[key] = item
     return graphs
 

@@ -6,7 +6,7 @@ from urllib.parse import quote
 from .workspace_ui import workspace_frame
 
 
-def graph_layout(key, label, content, active, *, server, footer=""):
+def graph_layout(key, label, content, active, *, server, footer="", shared=False):
     graph = quote(key, safe="")
     sections = (
         ("connection", "Connection", f"/graphs/edit/{graph}"),
@@ -19,6 +19,9 @@ def graph_layout(key, label, content, active, *, server, footer=""):
         ("explorer", "Graph Explorer", f"/graphs/explorer/{graph}"),
         ("tools", "External Tools", f"/graphs/tools/{graph}"),
     )
+    if shared:
+        sections = (("connection", "Connection", f"/instance-graphs/edit/{graph}"),
+                    ("tools", "External Tools", f"/instance-graphs/tools/{graph}"))
     links, options = [], []
     for view, name, address in sections:
         selected = view == active

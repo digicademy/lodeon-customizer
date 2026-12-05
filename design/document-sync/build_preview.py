@@ -20,10 +20,8 @@ def build(output):
             "parts=(location.hash.slice(1)||'graphs/culture-kg/tools').split('/')",
         "(?:query-builder|prompts|questions|scenarios|rules|search|explorer)":
             "(?:query-builder|prompts|questions|scenarios|rules|search|explorer|tools)",
-        "return [lead('External Tools','See which additional sources the Assistant can use while working with this graph.')+":
-            "return [DocumentSync.heading(tools)+",
-        "setFooter('Package requests · authorization is checked by the instance',href('Done','graphs'))":
-            "setFooter(DocumentSync.footer(tools),href('Done','graphs'))",
+        "case 'tools':return policySettings(d);":
+            "case 'tools':return DocumentSync.page(x.additional['External tools']||[]);",
         "</head>\n<body>\n  <header": f"<style>\n{css}\n</style>\n</head>\n<body>\n  <header",
         "<script>boot()</script>": f"<script>\n{scripts}\n</script>\n<script>boot()</script>",
     }

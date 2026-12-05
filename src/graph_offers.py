@@ -39,6 +39,16 @@ def source_change(root, key, instance):
     return {SOURCES: (raw, content)}
 
 
+def installed_source(key, graph, bound, roster, instance):
+    """Return {} for an independent graph, None for an unavailable installed source."""
+    local = graph.get("sparql", {})
+    if key not in bound and graph.get("label") and local.get("endpoint") and local.get("method") in ("POST", "GET"):
+        return {}
+    if key not in roster or (key in bound and bound[key] != deployment(instance)):
+        return None
+    return roster[key]
+
+
 def graph_offers(root, models, roster, *, config=None, cache=None, only=None):
     if config is None:
         config = package_settings(local_path(root, "config.yml"))
@@ -52,13 +62,9 @@ def graph_offers(root, models, roster, *, config=None, cache=None, only=None):
     for key, graph in config.get("profiles", {}).items():
         if only is not None and key != only:
             continue
-        local = graph.get("sparql", {})
-        complete = graph.get("label") and local.get("endpoint") and local.get("method") in ("POST", "GET")
-        inherited = {}
-        if key in bound or not complete:
-            if key not in roster or (key in bound and bound[key] != deployment(models.instance)):
-                continue
-            inherited = roster[key]
+        inherited = installed_source(key, graph, bound, roster, models.instance)
+        if inherited is None:
+            continue
         target = models.target(key)
         instance = deployment(models.instance) if inherited else None
         stamp = graph_revision(root, key, graph, nodes, assistant, instance, cache)

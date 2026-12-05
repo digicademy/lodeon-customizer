@@ -11,15 +11,75 @@ from unittest import TestCase
 import httpx
 import yaml
 
-from lodeon_customizer.configuration import config_revision, initialize
+from lodeon_customizer.configuration import PRIVATE_SETTINGS, config_revision, initialize
 from lodeon_customizer.folders import load_folder
 from lodeon_customizer.graph_form import save_graph
+from lodeon_customizer.graph_offers import SOURCES
 from lodeon_customizer.model_form import FIELDS, values_for
 from lodeon_customizer.http_service import ModelService
 from lodeon_customizer.profiles import LocalModels
 
 
 class KnowledgeGraphTest(TestCase):
+    def test_external_tools_follow_the_selected_graph_and_current_grant(self):
+        origin = "https://workbench.example"
+        ragflow = {"server": "ragflow", "tool": "retrieve"}
+        other = {"server": "another", "tool": "retrieve"}
+        with ExitStack() as stack:
+            root = Path(stack.enter_context(TemporaryDirectory()))
+            identity = initialize(root)
+            with (root / PRIVATE_SETTINGS).open("a") as out:
+                out.write(f"instance: {origin}/\n")
+            config = root / "config.yml"
+            models = LocalModels.load(config, identity)
+            local = {"label": "Independent", "sparql": {"endpoint": "https://example.org/sparql", "method": "POST"},
+                     "externalMcpTools": [{**ragflow, "fixedArguments": {"dataset": "private-dataset"}}]}
+            config.write_text(yaml.safe_dump({"knowledgeGraph": {"profiles": {
+                "same": local, "overlay": {"label": "Overlay"}, "narrow": {"externalMcpTools": [other]},
+                "elsewhere": local}}}))
+            (root / ".data" / SOURCES).write_text(yaml.safe_dump({"elsewhere": "https://different.example/"}))
+            service = stack.enter_context(ModelService(("127.0.0.1", 0), models, data=root, identity=identity))
+            Thread(target=service.serve_forever, daemon=True).start()
+            stack.callback(service.shutdown)
+            client = stack.enter_context(httpx.Client(base_url=f"http://127.0.0.1:{service.server_port}", trust_env=False))
+            def available(prefix, key, expected):
+                route = f"/{prefix}/tools/{key}"
+                hub = client.get(route)
+                self.assertEqual(hub.status_code, 200)
+                self.assertEqual(f'href="{route}/ragflow"' in hub.text, expected)
+                self.assertNotIn("private-dataset", hub.text)
+                self.assertNotIn("Technical details", hub.text)
+                self.assertEqual(client.get(route + "/ragflow").status_code, 200 if expected else 404)
+
+            available("graphs", "same", True)
+            self.assertEqual(client.get("/instance-graphs/tools/same/ragflow").status_code, 404)
+            grant = client.post("/v1/connect", headers={"Origin": origin},
+                                json={"instance": origin + "/", "knowledgeGraphs": True, "models": False}).json()["grant"]
+            headers = {"Origin": origin, "Authorization": "Bearer " + grant}
+            roster = [{"id": key, "label": key, "externalTools": [ragflow]}
+                      for key in ("installed", "overlay", "narrow", "elsewhere")]
+            roster.append({"id": "same", "label": "Installed", "externalToolCount": 2,
+                           "externalTools": [other, {**other, "tool": "list_documents"}]})
+            def update(graphs):
+                return client.post("/v1/update", headers=headers, json={"knowledgeGraphs": graphs}).status_code
+
+            for invalid in ([{**ragflow, "fixedArguments": {"dataset": "private"}}], [{}], [ragflow, ragflow], 2):
+                self.assertEqual(update([{**roster[0], "externalTools": invalid}]), 400)
+            self.assertEqual(update(roster), 200)
+            for key in ("installed", "same"):
+                self.assertIn(f'href="/instance-graphs/tools/{key}"', client.get(f"/instance-graphs/edit/{key}").text)
+            available("instance-graphs", "installed", True)
+            available("instance-graphs", "same", False)
+            available("graphs", "overlay", True)
+            available("graphs", "narrow", False)
+            available("graphs", "elsewhere", False)
+            self.assertEqual(update([{**row, "externalTools": []} for row in roster]), 200)
+            available("instance-graphs", "installed", False)
+            available("graphs", "overlay", False)
+            available("graphs", "same", True)
+            self.assertEqual(client.post("/v1/disconnect", headers=headers).status_code, 204)
+            self.assertEqual(client.get("/instance-graphs/tools/installed").status_code, 404)
+
     def test_saving_connection_keeps_inherited_fields_and_untouched_yaml(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

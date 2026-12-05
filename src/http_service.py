@@ -271,7 +271,7 @@ class ModelHandler(BaseHTTPRequestHandler):
                         return self._reply(200, {**self.server.grants.visible_stories(), "instance": self.server.models.instance})
                     if self.path.startswith(("/graphs/edit/", "/instance-graphs/edit/")):
                         return page(self, status=409) if self.server.folder_warning else graph_get(self)
-                    if self.path.startswith("/graphs/tools/"):
+                    if self.path.startswith(("/graphs/tools/", "/instance-graphs/tools/")):
                         return page(self, status=409) if self.server.folder_warning else tools_get(self)
                     if self.path == "/":
                         return page(self)

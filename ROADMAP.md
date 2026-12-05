@@ -93,7 +93,7 @@ All 27 desktop checks passed. In Chromium, the instance model list refreshed on 
 
 **Ontologies** (`/graphs/ontologies/<id>`). Select a package file and add a second ontology from disk. Inspect the classes and properties of each file, select a term for the path designer and reorder the files. Save and reopen to see the same order. Unlinking preserves the file on disk. In a separate assembly check Core accepted an authored graph, its endpoint and both ontology files in their saved order.
 
-**External Tools** (`/graphs/tools/<id>`). Inspect an assignment, open its technical details and compare it with a graph that requests no tools. Only local package assignments supply names and fixed arguments. The current discovery response counts assignments and cannot establish the availability of an individual tool.
+**External Tools** (`/graphs/tools/<id>`). The [graph workspace](README.md#author-a-knowledge-graph-package) shows a tile for each supported integration assigned to a package graph or shared by the connected instance.
 
 All 29 desktop checks passed. Seven Core discovery and seven Editor connection tests passed. Chromium exercised the four views in Day and Night, compared them with the accepted reference at 1440 × 900 and checked narrow layouts at 360–390 px. The review covered explicit SPARQL tests, package and instance graph cards, two ontology formats, the selected term in the existing path editor, technical details, scope loss after disconnect and mobile navigation. The graphical Query Builder is due in Step 5. Live use of local graphs in the Editor and native archive acceptance are due in Steps 11–13.
 

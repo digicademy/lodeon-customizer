@@ -14,7 +14,7 @@ def hidden(name, value):
     return f'<input type="hidden" name="{name}" value="{escape(value, quote=True)}">'
 
 
-def graph_card(key, profile, *, shared=False, local=False):
+def graph_card(key, profile, *, shared=False):
     address = profile.get("sparql", {}).get("endpoint")
     if address:
         method = profile["sparql"].get("method")
@@ -23,8 +23,8 @@ def graph_card(key, profile, *, shared=False, local=False):
     else:
         facts = '<span class="overview-meta">' + (
             "Shared by the instance" if shared else "No package endpoint configured") + '</span>'
-    prefix = "/instance-graphs/edit" if shared and not local else "/graphs/edit"
-    action = ("Open local settings" if local else "Customize for this package") if shared else "Open profile"
+    prefix = "/instance-graphs/edit" if shared else "/graphs/edit"
+    action = "Open instance graph" if shared else "Open profile"
     return overview_tile("graphs", f'{prefix}/{quote(key, safe="")}', profile.get("label") or key,
                          facts, profile.get("description"), action)
 
@@ -33,7 +33,7 @@ def graph_overview(server, contents, *, message="", submitted=None, error=""):
     graphs = contents.get("knowledgeGraph", {}).get("profiles", {})
     personal = [graph_card(key, profile) for key, profile in graphs.items()]
     roster = server.grants.visible_graphs()
-    shared = [graph_card(key, item, shared=True, local=key in graphs)
+    shared = [graph_card(key, item, shared=True)
               for key, item in sorted((roster or {}).items(), key=lambda pair: pair[1]["label"].casefold())]
     actions = ('<a class="ld-button" href="/import/graphs">Import graph…</a>'
                '<button class="kg-primary" type="button" data-dialog-open="add-graph">Add graph</button>')

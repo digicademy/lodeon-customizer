@@ -75,10 +75,7 @@
       <div class="setting-content"><div class="doc-source-detail">${detail}</div><div class="tools doc-source-actions">${buttons}</div></div></section>`;
   }
 
-  function heading(tools) {
-    if (!hasRagflow(tools)) {
-      return lead("External Tools", "See which additional sources the Assistant can use while working with this graph.");
-    }
+  function workspace() {
     const {ragflow, zotero} = sources();
     const ready = Boolean(ragflow && zotero);
     const instruction = ready ? "Review the differences between the selected dataset and library."
@@ -88,10 +85,25 @@
     const sync = sectionBox("Sync", `<div class="doc-sync-action"><p id="doc-preview-hint">${instruction}</p>
       ${button("Preview sync", "preview", 'aria-describedby="doc-preview-hint" aria-haspopup="dialog"' + (ready ? "" : " disabled"))}</div>`,
       "A preview lists proposed changes and their destinations. Select the changes you want, then use Apply selected changes to write them.");
-    return lead("External Tools", "Browse RAGFlow documents or Zotero references. Connect both to review changes between them.")
-      + `<div class="doc-workspace"><div class="doc-sources">${sourceCard("ragflow")}${sourceCard("zotero")}</div>${sync}</div>
-      <div class="titleline doc-assistant-heading"><h2>Assistant tools</h2>${info("Assistant tools",
-        "These tools are assigned to the graph for Assistant conversations. Your personal connections above are used for browsing and syncing documents.")}</div>`;
+    return lead("RAGFlow", "Browse RAGFlow documents or Zotero references. Connect both to review changes between them.")
+      + `<div class="doc-workspace"><div class="doc-sources">${sourceCard("ragflow")}${sourceCard("zotero")}</div>${sync}</div>`;
+  }
+
+  function page(tools) {
+    const available = hasRagflow(tools);
+    const hub = graphLink("tools");
+    const note = "Design preview · Sample data resets on reload.";
+    if (available && parts[3] === "ragflow") {
+      return [workspace(), setFooter(note, href("Back to External Tools", hub))];
+    }
+    const content = available
+      ? '<div class="overview-grid" aria-label="External tools">' + overviewTile(
+        hub + "/ragflow", "files", "RAGFlow", "",
+        "Browse a document dataset and a Zotero library, and review changes before syncing them.", "Open RAGFlow") + '</div>'
+      : '<p class="overview-empty">No external tools are available to configure for this graph.</p>';
+    return ['<div class="doc-tool-hub">' + (available
+      ? lead("External Tools", "Choose a tool to use with this graph.") : '<h1>External Tools</h1>')
+      + content + '</div>', setFooter(note, href("Done", "graphs"))];
   }
 
   main.addEventListener("click", event => {
@@ -105,9 +117,5 @@
     }
   });
 
-  function footer(tools) {
-    return hasRagflow(tools) ? "Design preview · Sample data resets on reload."
-      : "Package requests · authorization is checked by the instance";
-  }
-  window.DocumentSync = {heading, footer};
+  window.DocumentSync = {page};
 })();

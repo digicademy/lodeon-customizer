@@ -20,8 +20,8 @@
   border: 1px solid var(--ui-control-edge); color: var(--lodeon-text); white-space: nowrap;
 }
 .doc-chip[data-ready="true"] { border-color: var(--lodeon-success); }
-.doc-assistant-heading h2 { margin: 0; }
-.kg-shell:has(.doc-workspace) .rail-library-link { display: none; }
+.doc-tool-hub .overview-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); }
+.kg-shell:has(.doc-tool-hub, .doc-workspace) .rail-library-link { display: none; }
 .doc-workspace .ld-button:disabled, .doc-dialog .ld-button:disabled {
   cursor: default; opacity: .55;
 }
