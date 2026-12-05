@@ -194,7 +194,7 @@ The trigger starts a pipeline. The read token downloads Actions artifacts. Keep 
 
 ## Build environment
 
-The hosted runners use native CPython 3.12. Each build installs the model runtime from the pinned Core source, bundles its matching resolver, follow-up grammar, standard registries and resources, then packages the app with PyInstaller. The smoke test extracts the archive into a fresh directory, starts it with isolated user data, saves an instance, checks origin restrictions, restarts the app and invokes a credentialed local HTTP provider fixture.
+The hosted runners use native CPython 3.12. Each build installs the model runtime from the pinned Core source, bundles its matching resolver, follow-up grammar, standard registries and resources, then packages the app with PyInstaller. The smoke test extracts the archive into a fresh directory, starts it with isolated user data, saves an instance, checks origin restrictions and restarts the app. It lists a RAGFlow dataset through **Test connection** and invokes a model through a local HTTP test provider.
 
 | Platform | GitHub-hosted runner | Archive |
 | --- | --- | --- |

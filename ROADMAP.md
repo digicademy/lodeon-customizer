@@ -6,7 +6,7 @@
 
 ## RAGFlow and Zotero document sync
 
-**Steps 2.1–2.5 are implemented. Step 2.6 is native release acceptance.** Open **Knowledge Graphs → selected graph → External Tools**
+**Steps 2.1–2.5 are implemented. Step 2.6 has passed local native acceptance. Verification of the five published downloads and the online guide is pending.** Open **Knowledge Graphs → selected graph → External Tools**
 to see one tile per supported integration. Select **RAGFlow** to open the
 connections and sync area for this graph. The graph determines
 where the controls appear. Each provider determines what the user's own
@@ -91,6 +91,27 @@ The reverse transfer uploaded and indexed one Zotero original in RAGFlow.
 Reading back the title, file bytes and index status confirmed both changes,
 and a fresh preview returned no differences. Native builds and the two-way
 roundtrip with disposable provider collections belong to Step 2.6.
+
+**Step 2.6 local acceptance, 6 December 2026.** The macOS Apple Silicon
+development build used Customizer `5e1b23ce` and Core `b4084872`.
+All 155 Customizer tests passed. The extracted app passed first launch,
+restart and a provider call in an isolated user directory. The shared archive
+smoke check now also opens the document workspace and lists a dataset from its
+loopback test provider. That check passed against the same macOS archive.
+
+The packaged app read 92 indexed documents from the remote RAGFlow pilot.
+The write test used a separate local RAGFlow dataset and a temporary collection
+in the authorized FINDI Zotero group. One synthetic document reached Zotero
+with the expected title, filename and original bytes. A second original
+travelled from Zotero to RAGFlow. Its SHA-256 matched and its text was indexed.
+The next preview returned zero differences. The test records, temporary Zotero
+collection and local dataset were removed and their absence verified.
+
+Public acceptance will use the existing five-platform `latest` pipeline.
+The current public downloads still report Customizer `a77d64cb`. After the
+Core, Customizer and Documentation changes reach their respective main
+branches, verify the five new archives, checksums and Core revision against
+their build and check the published User Guide’s document-sync instructions.
 
 **Delivery and ownership.** The desktop owns its REST clients, graph-specific
 connections and local sync workflow. Package builds, release CI and the

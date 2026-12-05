@@ -21,6 +21,12 @@ KEY = "fixture-only-desktop-secret"
 
 
 class Provider(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.partition("?")[0] != "/api/v1/datasets" or self.headers.get("Authorization") != "Bearer " + KEY:
+            self.send_error(400)
+            return
+        self.send_json({"code": 0, "data": [{"id": "sample-dataset", "name": "Sample documents"}]})
+
     def do_POST(self):
         payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if (self.path != "/v1/chat/completions" or self.headers.get("Authorization") != "Bearer " + KEY
@@ -31,6 +37,9 @@ class Provider(BaseHTTPRequestHandler):
         result = {"id": "fixture", "object": "chat.completion", "created": 1234, "model": "fixture",
                   "choices": [{"index": 0, "message": {"role": "assistant", "content": "pong"},
                                "finish_reason": "stop"}]}
+        self.send_json(result)
+
+    def send_json(self, result):
         body = json.dumps(result).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -188,6 +197,8 @@ knowledgeGraph:
     sample:
       label: Desktop test
       sparql: {{endpoint: https://example.org/query, method: GET}}
+      externalMcpTools:
+        - {{server: ragflow, tool: retrieve}}
 """, encoding="utf-8")
             keyfile = data / ".env"
             keyfile.write_text("TEST_MODEL_KEY=" + KEY + "\n", encoding="utf-8")
@@ -207,6 +218,16 @@ knowledgeGraph:
                 page = request(port, "GET", f"/graphs/{area}/sample")
                 if f'id="{area}-workbench"' not in page:
                     raise RuntimeError(f"The extracted app cannot open the graph’s {area} settings")
+            workspace = "/graphs/tools/sample/ragflow"
+            page = request(port, "GET", workspace)
+            context = re.search(r'data-context="([a-f0-9]+)"', page)
+            if not context:
+                raise RuntimeError("The extracted app cannot open the graph’s document workspace")
+            datasets = request(port, "POST", workspace + "/ragflow/test",
+                               {"context": context[1], "revision": "", "server": f"http://127.0.0.1:{provider.server_port}",
+                                "key": KEY}, origin=f"http://127.0.0.1:{port}")
+            if datasets.get("choices") != [{"id": "sample-dataset", "label": "Sample documents"}]:
+                raise RuntimeError("The extracted app could not list RAGFlow datasets")
             if (config.read_bytes(), keyfile.read_bytes(), private.read_bytes()) != original:
                 raise RuntimeError("Desktop restart changed personal data")
             request(port, "GET", "/v1/targets", origin=ORIGIN, grant=pair["grant"], status=403)
@@ -228,4 +249,4 @@ knowledgeGraph:
                 proc.kill()
                 proc.wait()
             provider.shutdown()
-    print(f"{system}: extracted app passed first launch, local setup, restart and provider invocation")
+    print(f"{system}: extracted app passed first launch, local setup, restart, dataset discovery and provider invocation")
