@@ -13,6 +13,7 @@ from .files_page import handle as files_page
 from .stories_page import stories_page
 from .story_settings_page import STORY_ACTIONS, handle_story_settings
 from .story_git_access import GitCredentials
+from .document_connections import DocumentCredentials
 from . import graph_execution
 from .desktop import local_action, model_get, page
 from .query_builder_page import handle as handle_query_builder
@@ -23,7 +24,7 @@ from .search_page import handle as handle_search
 from .explorer_page import handle as handle_explorer
 from .sparnatural_preview import handle as handle_sparnatural
 from .connection_page import graph_get, graph_post
-from .external_tools_page import tools_get
+from .external_tools_page import handle as handle_external_tools
 from .ontology_page import handle as handle_ontologies
 from .graph_resource_page import handle as handle_graph_resources
 from .import_page import handle_import
@@ -149,6 +150,7 @@ class ModelService(ThreadingHTTPServer):
         if not hasattr(self, "graph_revisions") or new_package:
             self.graph_revisions = {}
             self.git_credentials = GitCredentials()
+            self.document_credentials = DocumentCredentials()
         profiles = set(models.profile_ids) | set(models.brokers)
         if hasattr(self, "grants") and not new_package and self.models.instance == models.instance:
             self.grants.catalog_changed(models=True, graphs=graphs_changed, profiles=profiles)
@@ -223,6 +225,8 @@ class ModelHandler(BaseHTTPRequestHandler):
                 return handle_search(self)
             if self.path.startswith("/graphs/explorer/") and desktop_request:
                 return handle_explorer(self)
+            if self.path.startswith(("/graphs/tools/", "/instance-graphs/tools/")) and desktop_request:
+                return handle_external_tools(self)
             if desktop_request and (self.path.startswith("/graphs/sparnatural/")
                                     or self.command == "GET" and self.path == "/assets/query-builder/icons.css"):
                 return handle_sparnatural(self)
@@ -271,8 +275,6 @@ class ModelHandler(BaseHTTPRequestHandler):
                         return self._reply(200, {**self.server.grants.visible_stories(), "instance": self.server.models.instance})
                     if self.path.startswith(("/graphs/edit/", "/instance-graphs/edit/")):
                         return page(self, status=409) if self.server.folder_warning else graph_get(self)
-                    if self.path.startswith(("/graphs/tools/", "/instance-graphs/tools/")):
-                        return page(self, status=409) if self.server.folder_warning else tools_get(self)
                     if self.path == "/":
                         return page(self)
                     if self.path in ("/stories", "/stories/git-sync"):

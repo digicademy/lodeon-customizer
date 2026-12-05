@@ -4,6 +4,72 @@
 
 **Completed work package.** All seven steps of [Story Git sync](#story-git-sync) are complete. Final acceptance was recorded on 5 December 2026.
 
+## RAGFlow and Zotero document sync
+
+**Steps 2.1–2.3 are complete. Next is Step 2.4, the sync preview.** Open **Knowledge Graphs → selected graph → External Tools**
+to see one tile per supported integration. Select **RAGFlow** to open the
+connections and sync area for this graph. The graph determines
+where the controls appear. Each provider determines what the user's own
+credentials allow. There is no additional LODEON group or sync permission.
+The desktop connects directly to the chosen RAGFlow REST server and Zotero
+library. Each source can be configured, read or disconnected independently.
+Step 2.4 adds a sync preview once both selected sources have been read
+successfully. Step 2.5 adds writes after the user confirms the reviewed changes.
+
+The public HTTPS pilot verified access to a remote dataset and its document
+catalogue. A private MCP address configured on a hosted instance is independent
+of the REST address reachable from the desktop. Choosing a dataset for the
+desktop leaves the Assistant's installed tool assignments unchanged.
+
+| Step | Deliverable | How to accept it |
+| --- | --- | --- |
+| **2.1 Agree the screens** | English mockup in the existing Customizer style. From External Tools, open the **RAGFlow** tile. Configure independent RAGFlow and Zotero connections, browse either source, then use **Preview sync** and **Apply selected changes**. | Try either connection first and browse it while the other is absent. With both readable, open a preview. An empty collection counts as a successful read. A failed connection identifies the affected source. |
+| **2.2 Recognize the graph's tool assignments** | For a local graph, use the open package's assignments. For an instance graph, extend the existing authorized graph list in `/v1/update` with the assigned server and tool IDs. Core handles those IDs generically. The Customizer recognizes the RAGFlow assignment. | Use an installed graph without importing its package. Two tools from a different provider must not activate these controls. Removing the assignment on refresh removes the entry. Only session-authorized instance graphs appear. The exchange carries no endpoints, fixed arguments, dataset names or credentials. |
+| **2.3 Connect and browse each source** | In the desktop app, select a RAGFlow REST server and dataset to browse documents and indexing status. Independently select a personal or group Zotero library, optionally a collection, to browse items and attachments. Use the existing Git-sync pattern for separate credentials: session memory by default, optional native credential storage. Save source choices privately for the selected graph. | RAGFlow alone, Zotero alone and both together work. Public Zotero metadata can be read without a key. Revoking or disconnecting one source leaves the other usable. Source choices and keys stay outside public package files and the hosted instance. |
+| **2.4 Preview a sync** | Show the selected dataset and library or collection together. The desktop reads both REST APIs and compares the selected records with their last confirmed local state. Link records using verified identities and flag ambiguous matches. Show each proposed change, its direction and any field or file conflict. Let the user select rows, skip changes or resolve conflicts. | Use two isolated sources to review changes in both directions. Preview leaves both sources untouched. Changing either target requires a new preview. If an original cannot be read, identify that failure without presenting a partial comparison as complete. |
+| **2.5 Apply the reviewed changes** | The desktop writes confirmed changes directly through the destination's REST API. Keep per-record progress locally and recheck the remote state before retrying an interrupted operation. Confirm selected changes, require explicit approval for deletions or file replacements, and show progress and the outcome. The provider enforces the privileges needed by each operation. | Apply a selected row, verify it on the target and repeat without duplication. Check a denied write, a stale review and an interrupted transfer. Preserve completed work and identify what still needs attention. |
+| **2.6 Accept and document the desktop release** | Document setup, separate browsing, credential storage, preview, confirmation and recovery in the User Guide. Verify the feature in the native Customizer builds using the existing release checks. | A packaged app works without a local RAGFlow installation or source checkout. Verify a remote read and a two-way roundtrip using disposable collections. The production pilot remains read-only. |
+
+**Step 2.1 review.** From the Customizer checkout, run
+`python3 design/document-sync/build_preview.py` and open
+`build/document-sync/index.html`. The English preview opens at External Tools
+in the existing sample package. Open **RAGFlow**, connect either source, select **Test connection**
+and **Use dataset** or **Use library**, then browse its records. With both
+connected, **Preview sync** shows additions in both directions and a title
+conflict. Try cancelling, applying a selection and previewing again. The
+fixtures include an empty dataset, an empty collection, an expired key and
+public Zotero metadata. All records, access checks and changes are simulated
+in the tab and reset on reload.
+
+**Step 2.2 delivery.** The desktop offers one RAGFlow tile for an assigned
+`ragflow/retrieve`, `ragflow/result_set` or `ragflow/list_documents` tool.
+Independent package graphs use their saved assignments. Instance graphs use
+the current authorized list, including when their package has never been
+imported. An overlay can narrow the tools shared by its source instance.
+When the Editor refreshes a removed assignment, both the tile and access
+through its direct link disappear. An HTTP test covered this change on the
+same grant, an instance graph opened without import and two graphs with the
+same ID. Connection setup and catalogue browsing belong to Step 2.3.
+
+**Step 2.3 verification.** The macOS Apple Silicon build used isolated Core
+and Customizer sources. All 129 Customizer tests passed, including HTTP
+checks for pagination, attachment metadata, empty sources, denied access
+and redirects. The extracted app passed launch, restart and provider invocation.
+It read 376 bibliographic entries from a public Zotero group without a key
+and displayed a document's indexing status from a RAGFlow test server.
+Both connections could be disconnected independently. The public group had
+no attachments; the HTTP tests verified attachment handling with fixture data.
+A read-only check with the build's installed REST client reached the
+NFDI4Culture RAGFlow pilot and returned its one accessible dataset and 92
+indexed documents. Keys and records are excluded from public package files.
+
+**Delivery and ownership.** The desktop owns its REST clients, graph-specific
+connections and local sync workflow. Package builds, release CI and the
+installed app are independent of the optional LODEON RAGFlow service package.
+The user can choose any reachable, compatible RAGFlow server. The connected
+Editor supplies the authorized graph assignment. The desktop contacts the
+providers directly, using the read or write permission needed by each action.
+
 ## Completed work package — delivery of the approved Customizer
 
 **All 13 steps are complete.** The interactive mockup was accepted on 29 November 2026. Final acceptance closed on 2 December 2026 after verification of the desktop workflows, all five public `latest` downloads and the published User Guide.

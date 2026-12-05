@@ -5,12 +5,16 @@ from urllib.parse import quote, unquote, urlsplit
 
 import yaml
 
-from .configuration import ConfigError, package_settings
+from . import document_connections
+from .configuration import ConfigError, config_revision, package_settings
 from .desktop import page, send_editor
+from .desktop_submission import submission
+from .document_views import document_workspace
 from .graph_layout import graph_layout
-from .graph_offers import installed_source, sources
+from .graph_offers import deployment, installed_source, sources
+from .model_form import FormError
 from .overview_ui import overview_tile
-from .workspace_ui import lead
+from .workspace_ui import lead, workspace_footer
 
 
 RAGFLOW_ASSIGNMENTS = {("ragflow", name) for name in ("retrieve", "result_set", "list_documents")}
@@ -24,57 +28,101 @@ def graph_tools(server, key, shared):
     roster = server.grants.visible_graphs() or {}
     if shared:
         graph = roster.get(key)
-        return graph, pairs(graph.get("externalTools", [])) if graph else set()
+        return graph, pairs(graph.get("externalTools", [])) if graph else set(), (
+            "instance", deployment(server.models.instance) if graph else "", key)
 
     config = package_settings(server.data / "config.yml")
     graph = config.get("knowledgeGraph", {}).get("profiles", {}).get(key)
+    scope = ("package", "", key)
     if graph is None:
-        return None, set()
+        return None, set(), scope
     _, bound = sources(server.data)
     inherited = installed_source(key, graph, bound, roster, server.models.instance)
     requested = pairs(graph.get("externalMcpTools", []))
     if inherited is None:
-        return graph, set()
+        return graph, set(), scope
     if inherited:
         available = pairs(inherited.get("externalTools", []))
-        return graph, available & requested if "externalMcpTools" in graph else available
-    return graph, requested
+        assigned = available & requested if "externalMcpTools" in graph else available
+        return graph, assigned, ("package", deployment(server.models.instance), key)
+    return graph, requested, scope
 
 
-def tools_get(handler):
+def page_context(server, scope):
+    return config_revision(server.data, "\0".join(scope).encode("utf-8"))
+
+
+def handle(handler):
     server = handler.server
     parts = urlsplit(handler.path).path.strip("/").split("/")
     shared = parts[0] == "instance-graphs"
-    if len(parts) not in (3, 4) or len(parts) == 4 and parts[3] != "ragflow":
-        return page(handler, "This external tool is unavailable.", 404, area="graphs")
+    is_post = handler.command == "POST"
+
+    def problem(message, status):
+        if is_post:
+            return handler._reply(status, {"error": message})
+        return page(handler, message, status, area="graphs")
+
+    if is_post:
+        fields = submission(handler)
+        if (len(parts) != 6 or parts[3] != "ragflow" or parts[4] not in ("ragflow", "zotero")
+                or parts[5] not in ("test", "save", "browse", "disconnect")):
+            return problem("This document action is unavailable.", 404)
+    elif len(parts) not in (3, 4) or len(parts) == 4 and parts[3] != "ragflow":
+        return problem("This external tool is unavailable.", 404)
     key = unquote(parts[2])
+    hub = f'/{parts[0]}/tools/{quote(key, safe="")}'
     with server.settings_lock:
         if server.folder_warning:
-            return page(handler, status=409)
+            return problem("Open the package again to use its document connections.", 409)
         try:
-            graph, assigned = graph_tools(server, key, shared)
+            graph, assigned, scope = graph_tools(server, key, shared)
         except (AttributeError, ConfigError, KeyError, OSError, TypeError, ValueError, yaml.YAMLError):
-            return page(handler, "Check the external tool assignments in the open package.", 400, area="graphs")
+            return problem("Check the external tool assignments in the open package.", 400)
         if graph is None:
-            return page(handler, "This graph is unavailable. Reopen Knowledge Graphs to see the current list.", 404, area="graphs")
+            return problem("This graph is unavailable. Reopen Knowledge Graphs to see the current list.", 404)
         ragflow = bool(assigned & RAGFLOW_ASSIGNMENTS)
-        hub = f'/{parts[0]}/tools/{quote(key, safe="")}'
-        if len(parts) == 4:
-            if not ragflow:
-                return page(handler, "RAGFlow is unavailable for this graph.", 404, area="graphs")
-            title = "RAGFlow"
-            body = lead(title, "RAGFlow is assigned to this graph. Dataset and Zotero library connections will be available in a later release.")
-            body += f'<a class="ld-button" href="{escape(hub, quote=True)}">Back to External Tools</a>'
-        else:
+        if len(parts) > 3 and not ragflow:
+            return problem("RAGFlow is unavailable for this graph.", 404)
+        context = page_context(server, scope)
+        if not is_post:
+            footer, scripts = "", ()
             title = "External Tools"
             body = lead(title, "Choose a tool to use with this graph.")
-            if ragflow:
+            if len(parts) == 4:
+                try:
+                    summary = document_connections.summary(server, scope)
+                except (FormError, ConfigError, OSError, yaml.YAMLError):
+                    return problem("The saved document connections could not be read.", 409)
+                title = "RAGFlow"
+                body = document_workspace(summary, hub + "/ragflow", context)
+                footer = workspace_footer("", f'<a class="ld-button" href="{escape(hub, quote=True)}">Back to External Tools</a>')
+                scripts = ("workspace-icons.js", "document-sources.js")
+            elif ragflow:
                 tile = overview_tile("files", hub + "/ragflow", "RAGFlow", "",
                                      "Browse a document dataset and a Zotero library, and review changes before syncing them.",
                                      "Open RAGFlow")
                 body += f'<div class="overview-grid" aria-label="External tools">{tile}</div>'
             else:
                 body += '<p class="overview-empty">No external tools are available to configure for this graph.</p>'
-        frame = graph_layout(key, graph.get("label") or key, f'<section class="kg-page">{body}</section>',
-                             "tools", server=server, shared=shared)
-        return send_editor(handler, frame, 200, title=title, area=None)
+            frame = graph_layout(key, graph.get("label") or key, f'<section class="kg-page">{body}</section>',
+                                 "tools", server=server, shared=shared, footer=footer)
+            return send_editor(handler, frame, 200, title=title, area=None, scripts=scripts)
+        if fields.pop("context", None) != context:
+            return problem("The open graph or package changed. Reopen External Tools.", 409)
+
+    def recheck():
+        with server.settings_lock:
+            current, assigned, current_scope = graph_tools(server, key, shared)
+            if (server.folder_warning or current is None or not assigned & RAGFLOW_ASSIGNMENTS
+                    or page_context(server, current_scope) != context):
+                raise FormError("This graph is no longer available here. Reopen External Tools.")
+
+    try:
+        result = document_connections.action(server, scope, parts[4], parts[5], fields, recheck)
+        recheck()
+    except FormError as error:
+        return problem(str(error), 400)
+    except (ConfigError, OSError, yaml.YAMLError):
+        return problem("The document source could not be opened. Check the connection and try again.", 400)
+    return handler._reply(200, result)

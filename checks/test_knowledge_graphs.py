@@ -3,10 +3,12 @@
 from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 from threading import Thread
 from urllib.parse import parse_qs, urlsplit
 from unittest import TestCase
+from unittest.mock import patch
 
 import httpx
 import yaml
@@ -69,11 +71,26 @@ class KnowledgeGraphTest(TestCase):
             for key in ("installed", "same"):
                 self.assertIn(f'href="/instance-graphs/tools/{key}"', client.get(f"/instance-graphs/edit/{key}").text)
             available("instance-graphs", "installed", True)
+            workspace = "/instance-graphs/tools/installed/ragflow"
+            view = client.get(workspace).text
+            self.assertIn("Connect RAGFlow", view)
+            self.assertIn("Connect Zotero", view)
+            context = re.search(r'data-context="([^"]+)"', view)[1]
+            local = {"Origin": f"http://127.0.0.1:{service.server_port}"}
+            test = workspace + "/zotero/test"
+            draft = {"context": context, "revision": "", "libraryType": "groups", "libraryId": "123", "public": True}
+            with patch("lodeon_customizer.document_connections._read", return_value=[]) as provider:
+                self.assertEqual(client.post(test, json=draft, headers={"Origin": origin}).status_code, 403)
+                self.assertEqual(client.post(test, json={**draft, "context": "other-package"}, headers=local).status_code, 409)
+                provider.assert_not_called()
+                self.assertEqual(client.post(test, json=draft, headers=local).json()["choices"], [{"id": "", "label": "All items"}])
+                provider.assert_called_once_with("zotero", "groups/123", "")
             available("instance-graphs", "same", False)
             available("graphs", "overlay", True)
             available("graphs", "narrow", False)
             available("graphs", "elsewhere", False)
             self.assertEqual(update([{**row, "externalTools": []} for row in roster]), 200)
+            self.assertEqual(client.post(test, json=draft, headers=local).status_code, 404)
             available("instance-graphs", "installed", False)
             available("graphs", "overlay", False)
             available("graphs", "same", True)

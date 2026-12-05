@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 from urllib3 import HTTPResponse
 from urllib3.connectionpool import HTTPSConnectionPool
 
+from lodeon_customizer import local_credentials
 from lodeon_customizer import story_git_access as git
 
 
@@ -94,7 +95,7 @@ class StoryGitAccessTest(unittest.TestCase):
         backend = Mock()
         backend.get_password.return_value = None
         refs = git.GitCredentials()
-        with patch.object(git, "_native_keyring", return_value=backend) as native:
+        with patch.object(local_credentials, "_native_keyring", return_value=backend) as native:
             self.assertEqual(refs.store(URL, "id", TOKEN), "session")
             self.assertEqual(refs.resolve(URL, "id"), TOKEN)
             native.assert_not_called()
@@ -110,7 +111,7 @@ class StoryGitAccessTest(unittest.TestCase):
         backend.set_password.side_effect = lambda service, ref, token: values.update({(service, ref): token})
         backend.get_password.side_effect = lambda *key: values.get(key)
         backend.delete_password.side_effect = lambda *key: values.pop(key)
-        with patch.object(git, "_native_keyring", return_value=backend):
+        with patch.object(local_credentials, "_native_keyring", return_value=backend):
             refs = git.GitCredentials()
             self.assertEqual(refs.store(URL, "id", TOKEN, True), "remembered")
             self.assertEqual(refs.store(URL, "other-account", "another-token", True), "remembered")
@@ -125,7 +126,7 @@ class StoryGitAccessTest(unittest.TestCase):
             self.assertFalse(values)
 
     def test_locked_store_uses_session_only(self):
-        with patch.object(git, "_native_keyring", side_effect=RuntimeError(TOKEN)):
+        with patch.object(local_credentials, "_native_keyring", side_effect=RuntimeError(TOKEN)):
             refs = git.GitCredentials()
             self.assertEqual(refs.store(URL, "id", TOKEN, True), "session-only")
             self.assertEqual(refs.resolve(URL, "id"), TOKEN)
@@ -133,7 +134,7 @@ class StoryGitAccessTest(unittest.TestCase):
 
     def test_locked_store_reports_incomplete_deletion_and_can_retry(self):
         backend = Mock()
-        with patch.object(git, "_native_keyring", return_value=backend):
+        with patch.object(local_credentials, "_native_keyring", return_value=backend):
             refs = git.GitCredentials()
             refs.store(URL, "id", TOKEN, True)
             backend.get_password.side_effect = RuntimeError(TOKEN)
@@ -150,4 +151,4 @@ class StoryGitAccessTest(unittest.TestCase):
         modules = {"darwin": "macOS", "win32": "Windows", "linux": "SecretService"}
         with patch.dict(os.environ, {"PYTHON_KEYRING_BACKEND": "untrusted.Keyring"}), \
                 patch("keyring.core.get_keyring", side_effect=AssertionError):
-            self.assertEqual(type(git._native_keyring()).__module__, "keyring.backends." + modules[sys.platform])
+            self.assertEqual(type(local_credentials._native_keyring()).__module__, "keyring.backends." + modules[sys.platform])
