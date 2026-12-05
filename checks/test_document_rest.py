@@ -1,10 +1,11 @@
 """Exercise the desktop catalogue reader against the two providers' HTTP formats."""
 
+import hashlib
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
 from lodeon_customizer import document_connections, document_rest
@@ -12,12 +13,16 @@ from lodeon_customizer.model_form import FormError
 
 
 class CatalogueEndpoint(BaseHTTPRequestHandler):
+    # Send our small fixture body with the headers. The reader can reject an
+    # invalid download immediately from its headers and close the connection.
+    wbufsize = -1
+
     def do_GET(self):
         url = urlsplit(self.path)
         query = parse_qs(url.query)
         self.server.calls.append((url.path, query, self.headers))
         status, headers, payload = self.server.reply(url.path, query)
-        body = json.dumps(payload).encode()
+        body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -120,3 +125,86 @@ class DocumentRestTest(TestCase):
                     document_connections._read("ragflow", self.address, "rag-key")
                 self.assertNotIn("rag-key", str(error.exception))
                 self.assertEqual(len(self.endpoint.calls), 1)
+
+    def test_review_reads_ragflow_original_retains_path_and_checks_it_is_a_file(self):
+        body = b"Score" * 100_000
+        url = "https://www.zotero.org/groups/music/items/FILE0001"
+        doc = {"id": "score", "name": "scores/a.pdf", "meta_fields": {
+            "title": "Title", "creators": '[{"creatorType":"author","name":"Ensemble"}]', "source_url": url,
+        }}
+        disposition = {"Content-Disposition": "attachment"}
+        def reply(path, query):
+            if path.endswith("/datasets"):
+                return 200, {}, {"code": 0, "data": [{"id": "test", "document_count": 1}]}
+            if path.endswith("/documents"):
+                return 200, {}, {"code": 0, "data": {"docs": [doc], "total": 1}}
+            if path.endswith("/datasets/test/documents/score"):
+                return 200, disposition, body
+            return 404, {}, {}
+        self.endpoint.reply = reply
+        read = document_rest.read_review_source
+        row, = read("ragflow", self.address, "rag-key", target="test")
+        self.assertEqual(row["sha256"], hashlib.sha256(body).hexdigest())
+        self.assertEqual(row["refs"], [url])
+        self.assertEqual(row["filename"], "scores/a.pdf")
+        self.assertEqual(row["fields"], {"title": "Title", "creators": [{"creatorType": "author", "name": "Ensemble"}]})
+        disposition.clear()
+        with self.assertRaisesRegex(FormError, "original.*scores/a.pdf"):
+            read("ragflow", self.address, "rag-key", target="test")
+
+    def test_review_reads_only_selected_zotero_files_and_verifies_each_digest(self):
+        body = b"Test score"
+        checksum = hashlib.md5(body, usedforsecurity=False).hexdigest()
+        def record(key, **data):
+            return {"key": key, "version": 5, "data": data,
+                    "links": {"alternate": {"href": "https://www.zotero.org/groups/music/items/" + key}}}
+        book = record("BOOK0001", title="Parent", itemType="book")
+        file = record("FILE0001", title="Child", itemType="attachment", parentItem="BOOK0001",
+                      filename="one.pdf", linkMode="imported_file", md5=checksum)
+        outside = record("FILE0002", title="Other", itemType="attachment", filename="two.pdf",
+                         linkMode="imported_file", md5=checksum)
+        trashed = record("TRASH001", title="In the trash", itemType="attachment", deleted=1)
+        paths = {"/items": [book, file, outside, trashed], "/collections/SET00001/items/top": [book]}
+        def reply(path, query):
+            path = path.removeprefix("/groups/123")
+            if path == "/items/FILE0001/file":
+                return 200, {}, body
+            if path == "/deleted" and query.get("since") == ["0"]:
+                return 200, {"Last-Modified-Version": "6"}, {"items": ["GONE0001", "TRASH001", "UNKNOWN1"]}
+            if path in paths:
+                data = paths[path]
+                if path == "/items" and query.get("includeTrashed") != ["1"]:
+                    data = [row for row in data if not row["data"].get("deleted")]
+                return 200, {"Last-Modified-Version": "6", "Total-Results": str(len(data))}, data
+            return 404, {}, {}
+        self.endpoint.reply = reply
+        args = {"target": "SET00001", "known_ids": {"GONE0001", "FILE0002", "TRASH001"}}
+        rows = document_rest.read_review_source("zotero", "groups/123", "key", **args)
+        selected, other, deleted = rows
+        self.assertEqual(deleted, {"id": "GONE0001", "deleted": True})
+        self.assertEqual((selected["parent"], selected["title"], selected["attachmentTitle"]),
+                         ("BOOK0001", "Parent", "Child"))
+        self.assertEqual(selected["parentRef"], book["links"]["alternate"]["href"])
+        self.assertEqual(selected["ref"], file["links"]["alternate"]["href"])
+        self.assertEqual(selected["sha256"], hashlib.sha256(body).hexdigest())
+        self.assertEqual((other["inScope"], other["sha256"], other["md5"]), (False, "", checksum))
+        file["data"]["md5"] = "0" * 32
+        with self.assertRaisesRegex(FormError, "original.*changed"):
+            document_rest.read_review_source("zotero", "groups/123", "key", **args)
+
+    def test_zotero_file_redirect_uses_separate_request_without_credentials(self):
+        pool = Mock()
+        redirect = Mock(status=302, headers={"Location": "https://storage.example/file?signed=1"})
+        file = Mock(status=200, headers={"Content-Length": "5"})
+        file.stream.return_value = [b"score"]
+        pool.request.side_effect = [redirect, file]
+        result = document_rest.original(pool, self.address + "/file", {"Zotero-API-Key": "private"}, "Zotero", "sample")
+        self.assertEqual(result["sha256"], hashlib.sha256(b"score").hexdigest())
+        storage = pool.request.call_args
+        self.assertEqual(storage.args, ("GET", "https://storage.example/file?signed=1"))
+        self.assertNotIn("Zotero-API-Key", storage.kwargs["headers"])
+        self.assertFalse(storage.kwargs["redirect"])
+        redirect.headers["Location"] = "http://storage.example/file"
+        pool.request.side_effect = [redirect]
+        with self.assertRaises(FormError):
+            document_rest.original(pool, self.address + "/file", {}, "Zotero", "sample")

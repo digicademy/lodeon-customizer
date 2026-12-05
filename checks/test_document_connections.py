@@ -1,5 +1,7 @@
 """Exercise the desktop's per-graph source selections without contacting either provider."""
 
+from hashlib import sha256
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import RLock
@@ -42,6 +44,53 @@ class DocumentConnectionsTest(TestCase):
         current = documents.summary(self.server, self.scope)[kind] or {}
         fields.setdefault("revision", current.get("revision", ""))
         return documents.action(self.server, self.scope, kind, operation, fields, recheck)
+
+    def test_preview_reads_only_the_current_pair_and_never_records_agreement(self):
+        self.run_action("ragflow", "save", **self.rag)
+        self.run_action("zotero", "save", **self.zotero)
+        selections = documents.summary(self.server, self.scope)
+        fields = {"revisions": {kind: row["revision"] for kind, row in selections.items()}}
+        def private_files():
+            return {p: p.read_bytes() for p in (self.root / ".data").rglob("*") if p.is_file()}
+
+        before = private_files()
+        with patch.object(documents, "read_review_source", return_value=[]) as provider:
+            result = documents.preview(self.server, self.scope, fields, lambda: None)
+            self.assertEqual(result["rows"], [])
+            self.assertEqual(result["targets"], {kind: row["label"] for kind, row in selections.items()})
+            self.assertEqual([call.args[:3] for call in provider.call_args_list],
+                             [("ragflow", self.rag["server"], self.rag["key"]), ("zotero", "groups/123", "")])
+            self.assertEqual(private_files(), before)
+
+            def replace_during_read(kind, *_args, **_kwargs):
+                if kind == "ragflow":
+                    self.run_action("zotero", "save", **self.zotero)
+                return []
+
+            provider.reset_mock(side_effect=True)
+            provider.side_effect = replace_during_read
+            with self.assertRaisesRegex(FormError, "source changed"):
+                documents.preview(self.server, self.scope, fields, lambda: None)
+            provider.assert_called_once()
+            provider.reset_mock()
+            with self.assertRaisesRegex(FormError, "source changed"):
+                documents.preview(self.server, self.scope, fields, lambda: None)
+            provider.assert_not_called()
+
+    def test_confirmed_pairs_belong_to_one_graph_and_two_targets(self):
+        self.run_action("ragflow", "save", **self.rag)
+        self.run_action("zotero", "save", **self.zotero)
+        selections = documents.summary(self.server, self.scope)
+        target = [*self.scope, self.rag["server"], "scores", "groups/123", ""]
+        history = self.root / ".data" / "document-sync"
+        history.mkdir()
+        state = {"doc1": {"item": "book", "attachment": "file1", "fields": {"title": "Original"}, "sha256": "a" * 64}}
+        path = history / (sha256(json.dumps(target).encode()).hexdigest() + ".yml")
+        path.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(documents._confirmed(self.root, self.scope, selections), state)
+        other = {**selections, "zotero": {**selections["zotero"], "target": "other-collection"}}
+        self.assertEqual(documents._confirmed(self.root, self.scope, other), {})
+        self.assertEqual(documents._confirmed(self.root, ("package", "", "another-graph"), selections), {})
 
     def test_public_library_and_empty_dataset_are_independent(self):
         self.assertEqual(self.run_action("zotero", "test", **self.zotero)["choices"], [{"id": "", "label": "All items"}])

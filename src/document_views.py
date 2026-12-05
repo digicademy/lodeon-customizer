@@ -82,7 +82,7 @@ def connection_dialog(kind, source):
     return workspace_dialog(f"doc-settings-{kind}", ("Edit " if source else "Connect ") + name, content, actions)
 
 
-def document_workspace(sources, address, context):
+def document_workspace(sources, address, context, pending=None):
     # Only public form values belong in the local DOM. Credentials stay in the app.
     keys = ("revision", "server", "libraryType", "libraryId", "public", "target", "label")
     settings = {kind: {k: entry[k] for k in keys if k in entry} if entry else None for kind, entry in sources.items()}
@@ -92,11 +92,24 @@ def document_workspace(sources, address, context):
                                 '<p class="feedback error" data-doc-error role="alert" tabindex="-1" hidden></p>'
                                 '<p class="kg-note" data-doc-result role="status"></p><div data-doc-records></div>',
                                 button("Done", "close"))
+    dialogs += workspace_dialog(
+        "doc-review", "Review sync",
+        '<p class="feedback error" data-doc-error role="alert" tabindex="-1" hidden></p>'
+        '<dl class="policy-facts"><div><dt>RAGFlow dataset</dt><dd data-doc-target="ragflow"></dd></div>'
+        '<div><dt>Zotero library or collection</dt><dd data-doc-target="zotero"></dd></div></dl>'
+        '<p class="doc-review-summary" data-doc-result role="status" aria-live="polite"></p>'
+        '<progress class="doc-sync-progress" data-doc-progress aria-label="Confirmed changes completed" hidden></progress>'
+        '<ul class="doc-review-list" data-doc-rows></ul>',
+        button("Cancel", "close") + button("Review again", "review-again", "hidden")
+        + button("Apply selected changes", "review-apply", "disabled hidden"))
+    ready = pending or all(source and source["ready"] for source in sources.values())
+    preview_attrs = 'aria-describedby="doc-preview-hint" aria-haspopup="dialog"' + ("" if ready else " disabled")
     sync = ('<section class="setting-box"><header class="ui-section-heading"><h2>Sync</h2>'
-            + help_button("Sync", "A sync preview will compare changes between the selected dataset and library.")
-            + '</header><div class="setting-content doc-sync-action"><p id="doc-preview-hint">Sync preview is planned for the next step.</p>'
-            + button("Preview sync", "preview", 'disabled aria-describedby="doc-preview-hint"') + '</div></section>')
-    heading = lead("RAGFlow", "Browse documents in a RAGFlow dataset and references in a Zotero library. You can connect either source first.")
+            + help_button("Sync", "Choose which changes to apply to the selected dataset and library. Closing the review during a sync pauses it after the current change. Use Resume sync here to continue.")
+            + '</header><div class="setting-content doc-sync-action"><p id="doc-preview-hint">Compare the selected dataset and library.</p>'
+            + button("Resume sync" if pending else "Preview sync", "preview", preview_attrs) + '</div></section>')
+    heading = lead("RAGFlow", "Browse RAGFlow documents or Zotero references. Connect both to review changes between them.")
     return (f'{heading}<div class="doc-workspace" data-doc-url="{escape(address, quote=True)}" data-context="{escape(context, quote=True)}" '
-            f'data-sources="{escape(json.dumps(settings), quote=True)}"><p class="feedback" data-doc-notice role="status" hidden></p>'
+            f'data-sources="{escape(json.dumps(settings), quote=True)}" data-pending="{str(bool(pending)).lower()}">'
+            '<p class="feedback" data-doc-notice role="status" hidden></p>'
             f'<div class="doc-sources">{cards}</div>{sync}{dialogs}</div>')

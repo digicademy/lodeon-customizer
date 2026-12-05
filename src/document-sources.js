@@ -21,15 +21,18 @@
   };
   for (const gear of workspace.querySelectorAll("[data-doc-gear]")) gear.innerHTML = workspaceUiIcon("settings");
 
-  async function request(kind, operation, fields) {
-    const response = await fetch(workspace.dataset.docUrl + "/" + kind + "/" + operation, {
-      method: "POST", mode: "same-origin", redirect: "error", cache: "no-store",
+  async function send(path, fields, signal) {
+    const response = await fetch(workspace.dataset.docUrl + "/" + path, {
+      method: "POST", mode: "same-origin", redirect: "error", cache: "no-store", signal,
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({...fields, revision: sources[kind]?.revision || "", context: workspace.dataset.context})
+      body: JSON.stringify({...fields, context: workspace.dataset.context})
     });
     const result = await response.json();
     if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Reopen External Tools and try again.");
     return result;
+  }
+  function request(kind, operation, fields) {
+    return send(kind + "/" + operation, {...fields, revision: sources[kind]?.revision || ""});
   }
 
   function feedback(dialog, message = "", error = false) {
@@ -42,6 +45,12 @@
   function errorMessage(error) {
     return error instanceof TypeError ? "The local Customizer could not be reached. Check the connection and try again." : error.message;
   }
+  const review = bindDocumentReview(workspace, sources, send, element, feedback, errorMessage);
+  const updates = new BroadcastChannel("lodeon-document-connections");
+  updates.addEventListener("message", event => {
+    if (event.data === workspace.dataset.context) review.invalidated();
+  });
+  window.addEventListener("pageshow", event => { if (event.persisted) window.location.reload(); });
 
   function showRecords(data, kind) {
     const rag = kind === "ragflow";
@@ -91,6 +100,8 @@
       feedback(browseDialog, errorMessage(error), true);
       chip.dataset.ready = "false";
       chip.textContent = "Check connection";
+    } finally {
+      review.updateReady();
     }
   }
 
@@ -164,6 +175,7 @@
         const result = await request(kind, operation, payload);
         if (!settings.open || stamp !== generation) return;
         if (operation !== "test") {
+          updates.postMessage(workspace.dataset.context);
           sessionStorage.setItem(noticeKey, result.message);
           window.location.reload();
           return;

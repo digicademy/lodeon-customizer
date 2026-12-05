@@ -79,6 +79,9 @@ class KnowledgeGraphTest(TestCase):
             local = {"Origin": f"http://127.0.0.1:{service.server_port}"}
             test = workspace + "/zotero/test"
             draft = {"context": context, "revision": "", "libraryType": "groups", "libraryId": "123", "public": True}
+            preview = workspace + "/preview"
+            self.assertEqual(client.post(preview, json={"context": context}, headers={"Origin": origin}).status_code, 403)
+            self.assertEqual(client.post(preview, json={"context": "other-package"}, headers=local).status_code, 409)
             with patch("lodeon_customizer.document_connections._read", return_value=[]) as provider:
                 self.assertEqual(client.post(test, json=draft, headers={"Origin": origin}).status_code, 403)
                 self.assertEqual(client.post(test, json={**draft, "context": "other-package"}, headers=local).status_code, 409)
@@ -91,6 +94,7 @@ class KnowledgeGraphTest(TestCase):
             available("graphs", "elsewhere", False)
             self.assertEqual(update([{**row, "externalTools": []} for row in roster]), 200)
             self.assertEqual(client.post(test, json=draft, headers=local).status_code, 404)
+            self.assertEqual(client.post(preview, json={"context": context}, headers=local).status_code, 404)
             available("instance-graphs", "installed", False)
             available("graphs", "overlay", False)
             available("graphs", "same", True)

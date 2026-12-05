@@ -1,0 +1,320 @@
+"""Apply one desktop-reviewed change to its RAGFlow dataset over HTTPS."""
+
+from hashlib import sha256
+import json
+from pathlib import PurePosixPath
+import time
+from uuid import uuid4
+
+from urllib3 import PoolManager
+from urllib3.exceptions import HTTPError
+
+from .document_rest import _segment
+from .document_review_sources import BIBLIOGRAPHIC_FIELDS, bibliography, original as read_original, rag_settings_signature
+from .graph_request import certificate_context
+from .model_form import FormError
+
+
+def _fingerprint(value):
+    return sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _settings(doc):
+    return {k: doc.get(k) for k in ("name", "status", "meta_fields", "chunk_method",
+                                     "pipeline_id", "parser_config", "run", "update_time")}
+
+
+def _replacement_settings(doc):
+    return _fingerprint({k: doc.get(k) for k in ("status", "meta_fields", "parser_config", "pipeline_id", "chunk_method")})
+
+
+def _multipart(stream, before, after):
+    yield before
+    while block := stream.read(256 * 1024):
+        yield block
+    yield after
+
+
+class _Dataset:
+    def __init__(self, pool, address, key, dataset, receipt, checkpoint):
+        api = address.rstrip("/")
+        if not api.endswith("/api/v1"):
+            api += "/api/v1"
+        self.root = api + "/datasets/" + _segment(dataset)
+        self.pool, self.dataset = pool, dataset
+        self.headers = {"Authorization": "Bearer " + key, "Accept": "application/json"}
+        self.receipt, self.checkpoint = receipt, checkpoint
+
+    def request(self, method, path, *, query=None, data=None, upload=None, mark=None):
+        headers = self.headers.copy()
+        body = None
+        if data is not None:
+            body = json.dumps(data).encode()
+            headers["Content-Type"] = "application/json"
+        if upload:
+            name, stream = upload
+            boundary = uuid4().hex
+            before = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{name}"'
+                      '\r\nContent-Type: application/octet-stream\r\n\r\n').encode()
+            after = f"\r\n--{boundary}--\r\n".encode()
+            stream.seek(0, 2)
+            headers.update({"Content-Length": str(len(before) + stream.tell() + len(after)),
+                            "Content-Type": "multipart/form-data; boundary=" + boundary})
+            stream.seek(0)
+            body = _multipart(stream, before, after)
+        first = not self.receipt
+        if method != "GET":
+            self.receipt.update(mark or {})
+            self.checkpoint()
+        reply = self.pool.request(method, self.root + path, headers=headers, fields=query, body=body,
+                                  redirect=False, retries=False, timeout=30)
+        envelope = json.loads(reply.data) if reply.status == 200 else {}
+        if reply.status in (401, 403) or envelope.get("code") in (108, 109, 401, 403):
+            if first and method != "GET":
+                self.receipt.clear()
+                self.checkpoint()
+            raise FormError("RAGFlow denied this operation. Check the API key and its dataset permissions.")
+        if reply.status != 200:
+            raise FormError(f"RAGFlow returned HTTP {reply.status}. Check the dataset and retry the reviewed change.")
+        if type(envelope.get("code")) is not int or envelope["code"] != 0:
+            raise FormError("RAGFlow declined this operation. Check the dataset and the key’s permissions.")
+        return envelope.get("data")
+
+    def find(self, **filters):
+        page = self.request("GET", "/documents", query={**filters, "page_size": 2})
+        docs = page["docs"]
+        if (not isinstance(docs, list) or type(page["total"]) is not int or page["total"] != len(docs)
+                or any(doc.get(field, self.dataset) != self.dataset for doc in docs
+                       for field in ("dataset_id", "knowledgebase_id"))):
+            raise FormError("RAGFlow could not identify the document unambiguously in this dataset.")
+        return docs
+
+    def document(self, key):
+        docs = self.find(ids=key)
+        if not docs:
+            return None
+        if len(docs) != 1 or docs[0]["id"] != key:
+            raise FormError("RAGFlow returned a different document. Check the selected dataset.")
+        return docs[0]
+
+    def verify_file(self, key, digest):
+        proof = read_original(self.pool, self.root + "/documents/" + _segment(key),
+                              self.headers, "RAGFlow", key)
+        if proof["sha256"] != digest:
+            raise FormError("The RAGFlow original changed. Preview the changes again.")
+
+    def fields(self, key, values, current):
+        updates = []
+        for field, value in values.items():
+            if current.get(field) == value:
+                continue
+            update = {"key": field, "value": value}
+            if isinstance(current.get(field), str) and current[field]:
+                update["match"] = current[field]
+            updates.append(update)
+        if not updates:
+            return
+        before = _fingerprint({key: current.get(key) for key in values})
+        if self.receipt.get("metadata") not in (None, before):
+            raise FormError("The RAGFlow metadata changed after the previous attempt. Inspect the document.")
+        result = self.request("POST", "/metadata/update", mark={"metadata": before},
+                              data={"selector": {"document_ids": [key]}, "updates": updates})
+        if result.get("matched_docs") != 1:
+            raise FormError("RAGFlow did not confirm the selected document’s metadata change.")
+        current = self.document(key)["meta_fields"]
+        if any(current.get(k) != v for k, v in values.items()):
+            raise FormError("RAGFlow did not retain the selected metadata. Check the document.")
+
+    def edit(self, key, changes):
+        result = self.request("PATCH", "/documents/" + _segment(key), data=changes)
+        if result.get("id") != key:
+            raise FormError("RAGFlow did not acknowledge the selected document update.")
+
+    def remove(self, key):
+        result = self.request("DELETE", "/documents", data={"ids": [key]}, mark={"deleting": key})
+        if result != {"deleted": 1} or self.document(key) is not None:
+            raise FormError("RAGFlow did not confirm removal of the selected document.")
+
+    def staged(self, name, source, digest, predecessor):
+        receipt = self.receipt
+        if receipt.get("staged"):
+            doc = self.document(receipt["staged"])
+        elif receipt.get("marker"):
+            docs = self.find(keywords=receipt["marker"])
+            if len(docs) != 1 or docs[0]["name"] != receipt["marker"]:
+                raise FormError(f"The previous upload is unconfirmed. Look for “{receipt['marker']}” in this "
+                                "RAGFlow dataset. Once that file is visible, retry to verify its contents.")
+            doc = docs[0]
+        else:
+            suffix = PurePosixPath(name).suffix
+            # The generated name enters a multipart header. Keep the extension only if it is safe.
+            if suffix and not (suffix[1:].isascii() and suffix[1:].isalnum()):
+                raise FormError("The original filename has an unsupported extension.")
+            marker = "lodeon-" + uuid4().hex + suffix
+            docs = self.request("POST", "/documents", upload=(marker, source), mark={"marker": marker})
+            if len(docs) != 1 or docs[0].get("name") != marker:
+                raise FormError("RAGFlow did not confirm the uploaded document. Inspect the dataset.")
+            doc = docs[0]
+        if not doc or not doc.get("id") or doc["id"] == predecessor:
+            raise FormError("The staged RAGFlow document is missing or has an unexpected ID.")
+        key = doc["id"]
+        self.verify_file(key, digest)
+        if not receipt.get("staged"):
+            receipt["staged"] = key
+            self.checkpoint()
+        return key
+
+    def index(self, key):
+        def state():
+            doc = self.document(key)
+            return str(doc["run"]).upper(), doc.get("chunk_count")
+
+        run, chunks = state()
+        if run in {"3", "DONE"} and type(chunks) is int and chunks > 0:
+            return
+        # A fresh UNSTART on an explicit retry can follow a parse request that never reached RAGFlow.
+        if run in {"0", "UNSTART", "4", "FAIL", "2", "CANCEL"}:
+            self.request("POST", "/documents/parse", data={"document_ids": [key]})
+        deadline = time.monotonic() + 6
+        while True:
+            run, chunks = state()
+            if run in {"3", "DONE"} and type(chunks) is int and chunks > 0:
+                return
+            if run in {"4", "FAIL", "2", "CANCEL", "3", "DONE"}:
+                raise FormError("RAGFlow indexing ended without searchable chunks. Check the staged document.")
+            if run not in {"0", "UNSTART", "1", "RUNNING", "5", "SCHEDULE", "QUEUED"}:
+                raise FormError("RAGFlow returned an unknown indexing status. Check the staged document.")
+            if time.monotonic() >= deadline:
+                raise FormError("RAGFlow is still indexing the uploaded document. Resume this review when indexing finishes.")
+            time.sleep(2)
+
+
+def _values(record):
+    fields = dict(record["fields"])
+    if "creators" in fields:
+        fields["creators"] = json.dumps(fields["creators"], ensure_ascii=False, separators=(",", ":"))
+    return fields
+
+
+def _check_old(dataset, doc, expected):
+    if (not doc or doc["name"] != expected["filename"]
+            or bibliography(doc.get("meta_fields") or {}, "RAGFlow") != expected["fields"]
+            or ((doc.get("meta_fields") or {}).get("itemType") or "document") != expected["itemType"]
+            or rag_settings_signature(doc) != expected["settingsSignature"]):
+        raise FormError("The RAGFlow document changed. Preview the changes again.")
+    dataset.verify_file(doc["id"], expected["sha256"])
+
+
+def _configure_staged(dataset, key, old, filename):
+    doc = dataset.document(key)
+    if str(doc.get("status")) != "0":
+        dataset.edit(key, {"enabled": 0})
+        if str(dataset.document(key).get("status")) != "0":
+            raise FormError("RAGFlow did not disable the staged document.")
+    if PurePosixPath(old["name"]).suffix.lower() != PurePosixPath(filename).suffix.lower():
+        return
+    config = {k: old.get(k) for k in ("pipeline_id", "chunk_method", "parser_config")}
+    if any(doc.get(k) != config[k] for k in ("pipeline_id", "chunk_method")):
+        setting = "pipeline_id" if config["pipeline_id"] else "chunk_method"
+        dataset.edit(key, {setting: config[setting]})
+    if dataset.document(key).get("parser_config") != config["parser_config"]:
+        dataset.edit(key, {"parser_config": config["parser_config"]})
+    current = dataset.document(key)
+    if str(current.get("status")) != "0" or any(current.get(k) != v for k, v in config.items()):
+        raise FormError("RAGFlow did not preserve the predecessor’s parsing settings.")
+
+
+def _write(dataset, row, rag, zotero, source):
+    receipt = dataset.receipt
+    kind, old_id = row["kind"], row["document"]
+    old = dataset.document(old_id) if old_id else None
+    if kind == "field":
+        field = row["field"]
+        if not old or field not in BIBLIOGRAPHIC_FIELDS or field not in zotero["fields"]:
+            raise FormError("The selected metadata field is unavailable.")
+        current = old.get("meta_fields") or {}
+        value = bibliography(current, "RAGFlow").get(field)
+        if value == zotero["fields"][field] and receipt.get("metadata"):
+            return old_id
+        if value != rag["fields"].get(field):
+            raise FormError("The RAGFlow field changed. Preview the changes again.")
+        dataset.fields(old_id, {field: _values(zotero)[field]}, current)
+        return old_id
+    if kind == "remove":
+        if old is not None:
+            _check_old(dataset, old, rag)
+            dataset.remove(old_id)
+        elif receipt.get("deleting") != old_id:
+            raise FormError("The RAGFlow document has already disappeared. Preview the changes again.")
+        return old_id
+    if kind not in {"add", "file"} or not source or not zotero.get("stored"):
+        raise FormError("Choose a reviewed original file to transfer to RAGFlow.")
+    filename, digest = zotero["filename"], zotero["sha256"]
+    if kind == "file":
+        if old:
+            _check_old(dataset, old, rag)
+            if (str(old.get("status")) not in {"0", "1"} or str(old["run"]).upper() in
+                    {"1", "5", "RUNNING", "SCHEDULE", "QUEUED"}):
+                raise FormError("The RAGFlow predecessor is busy or its availability is unknown.")
+            if receipt.get("predecessor") and receipt["predecessor"] != _fingerprint(_settings(old)):
+                raise FormError("The RAGFlow predecessor changed during indexing. It has been preserved.")
+        elif receipt.get("deleting") != old_id:
+            raise FormError("The reviewed RAGFlow predecessor is missing.")
+    key = dataset.staged(filename, source, digest, old_id)
+    if old and not receipt.get("predecessor"):
+        receipt["predecessor"] = _fingerprint(_settings(old))
+        dataset.checkpoint()
+    if old and not receipt.get("deleting"):
+        _configure_staged(dataset, key, old, filename)
+    dataset.index(key)
+    if old:
+        desired = old.get("meta_fields") or {}
+    else:
+        desired = {k: v for k, v in _values(zotero).items() if v not in ("", "[]")}
+        if zotero["parentType"] not in {"attachment", "annotation", "note"}:
+            desired["itemType"] = zotero["parentType"]
+    if not receipt.get("deleting"):
+        dataset.fields(key, desired, dataset.document(key).get("meta_fields") or {})
+    if old:
+        staged = dataset.document(key)
+        if (any((staged.get("meta_fields") or {}).get(k) != v for k, v in desired.items())
+                or _fingerprint(_settings(dataset.document(old_id))) != receipt["predecessor"]):
+            raise FormError("The documents changed during indexing. The predecessor has been preserved.")
+        dataset.verify_file(key, digest)
+        dataset.verify_file(old_id, rag["sha256"])
+        if str(staged.get("status")) != str(old["status"]):
+            dataset.edit(key, {"enabled": int(old["status"])})
+            staged = dataset.document(key)
+        if str(staged.get("status")) != str(old["status"]):
+            raise FormError("RAGFlow did not confirm the replacement’s availability. The predecessor has been preserved.")
+        receipt["replacement"] = _replacement_settings(staged)
+        dataset.remove(old_id)
+    if kind == "file" and PurePosixPath(rag["filename"]).suffix.lower() == PurePosixPath(filename).suffix.lower():
+        filename = rag["filename"]
+    current = dataset.document(key)
+    if kind == "file" and _replacement_settings(current) != receipt.get("replacement"):
+        raise FormError("The replacement document changed. Inspect it in RAGFlow before resuming.")
+    if current["name"] == receipt["marker"]:
+        dataset.edit(key, {"name": filename})
+    elif current["name"] != filename:
+        raise FormError("The staged RAGFlow filename changed. Inspect the document before resuming.")
+    if dataset.document(key)["name"] != filename:
+        raise FormError("RAGFlow did not retain the requested filename.")
+    return key
+
+
+def apply_to_ragflow(address, key, target, row, rag, zotero, original, receipt, checkpoint):
+    """The coordinator supplies the confirmed row, its reviewed source and a private receipt."""
+    if not key:
+        raise FormError("Connect a writable RAGFlow dataset to apply this change.")
+    try:
+        with PoolManager(ssl_context=certificate_context()) as pool:
+            dataset = _Dataset(pool, address, key, target, receipt, checkpoint)
+            document = _write(dataset, row, rag, zotero, original)
+        return {"document": document, "item": row["item"], "attachment": row["attachment"]}
+    except FormError:
+        raise
+    except (HTTPError, OSError):
+        raise FormError("RAGFlow did not acknowledge the request. Resume to check the remote state.") from None
+    except (KeyError, ValueError, TypeError, AttributeError):
+        raise FormError("RAGFlow returned incomplete confirmation. Check the dataset before resuming.") from None

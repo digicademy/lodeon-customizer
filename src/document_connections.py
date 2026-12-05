@@ -1,14 +1,17 @@
-"""Private per-graph source selections and independent, read-only catalogue operations."""
+"""Private per-graph source selections and reviewed desktop sync operations."""
 
 from hashlib import sha256
+import json
 import re
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 import yaml
 
+from . import document_sync
 from .configuration import ConfigError, instance_origin
-from .document_rest import read_catalogue as _read
+from .document_comparison import compare_documents
+from .document_rest import read_catalogue as _read, read_review_source
 from .import_source import local_path, mapping
 from .local_credentials import LocalCredentials
 from .model_form import FormError
@@ -19,6 +22,8 @@ class DocumentCredentials(LocalCredentials):
     def __init__(self):
         super().__init__()
         self.read_counts = {}
+        self.previews = {}
+        self.sync_originals = {}
 
     @staticmethod
     def _key(service, reference):
@@ -84,6 +89,122 @@ def summary(server, scope):
                 row.update(count=count, ready=count is not None)
             result[kind] = row
         return result
+
+
+def _history_path(root, scope, sources):
+    # Keep agreement with the same two targets when a key is renewed. Another
+    # library, collection, dataset or graph has its own comparison history.
+    rag, zotero = sources["ragflow"], sources["zotero"]
+    target = [*scope, _address("ragflow", rag).removesuffix("/api/v1"), rag["target"],
+              _address("zotero", zotero), zotero["target"]]
+    stamp = sha256(json.dumps(target, ensure_ascii=True).encode()).hexdigest()
+    return local_path(root / ".data", f"document-sync/{stamp}.yml")
+
+
+def _confirmed(root, scope, sources):
+    path = _history_path(root, scope, sources)
+    confirmed = mapping(path.read_bytes() if path.exists() else None, path.name)
+    attachments = set()
+    for doc, pair in confirmed.items():
+        if (not isinstance(doc, str) or not doc or not isinstance(pair, dict)
+                or not isinstance(pair.get("item"), str) or not pair["item"]
+                or not isinstance(pair.get("attachment"), str) or pair["attachment"] in attachments
+                or not isinstance(pair.get("fields"), dict) or not isinstance(pair.get("sha256"), str)
+                or not re.fullmatch(r"(?:[a-f0-9]{64})?", pair["sha256"])):
+            raise FormError("The saved document sync history could not be read. Check the open package.")
+        if pair["attachment"]:
+            attachments.add(pair["attachment"])
+    return confirmed
+
+
+class DocumentReview:
+    def __init__(self, server, scope, fields, recheck):
+        self.server, self.scope = server, scope
+        self.revisions, self.recheck = fields.get("revisions"), recheck
+        with server.settings_lock:
+            self.root, self.credentials = server.data, server.document_credentials
+            self.rows = self.check()
+            self.path = _history_path(self.root, scope, self.rows)
+
+    def check(self, *, require_browse=False):
+        with self.server.settings_lock:
+            self.recheck()
+            if self.server.data != self.root or self.server.document_credentials is not self.credentials:
+                raise FormError("The open package changed. Reopen External Tools.")
+            _, settings = _settings(self.root)
+            rows = _saved_sources(settings, _scope_key(self.scope))
+            if set(rows) != {"ragflow", "zotero"}:
+                raise FormError("Connect both sources before syncing.")
+            if self.revisions != {kind: row["revision"] for kind, row in rows.items()}:
+                raise FormError("A source changed. Reopen External Tools and preview again.")
+            if require_browse and any(row["revision"] not in self.credentials.read_counts for row in rows.values()):
+                raise FormError("Browse both sources successfully before previewing a sync.")
+            return rows
+
+    def connection(self, kind):
+        row = self.check()[kind]
+        key = "" if row["public"] else self.credentials.resolve(
+            *_credential_args(self.root, self.scope, kind, row), native=row["remember"])
+        if not row["public"] and not key:
+            name = "RAGFlow" if kind == "ragflow" else "Zotero"
+            raise FormError(f"Open the {name} connection and enter your API key, then try again.")
+        return _address(kind, row), key, row["target"]
+
+    def read(self, kind, **options):
+        address, key, target = self.connection(kind)
+        result = read_review_source(kind, address, key, target=target, **options)
+        self.check()
+        return result
+
+    def confirmed(self):
+        return _confirmed(self.root, self.scope, self.rows)
+
+    def inventory(self, *, sync=False):
+        confirmed = self.confirmed()
+        known = {pair["attachment"] for pair in confirmed.values() if pair["attachment"]}
+        options = {"ragflow": {}, "zotero": {"known_ids": known}}
+        if sync:
+            # One active confirmation's hashes, scoped to the current credentials and source pair.
+            key = (self.path, *sorted(self.revisions.items()))
+            cache = self.credentials.sync_originals
+            if key not in cache:
+                cache.clear()
+                cache[key] = {"ragflow": {}, "zotero": {}}
+            for kind in options:
+                options[kind]["proofs"] = cache[key][kind]
+        sources = {kind: self.read(kind, **args) for kind, args in options.items()}
+        rows = compare_documents(sources["ragflow"], sources["zotero"], confirmed,
+                                 zotero_writable=not self.rows["zotero"]["public"])
+        if self.confirmed() != confirmed:
+            raise FormError("The last confirmed sync changed. Preview again.")
+        digest = sha256(json.dumps([self.path.stem, self.revisions, confirmed, sources, rows],
+                                   sort_keys=True, ensure_ascii=True).encode()).hexdigest()
+        return digest, rows, sources
+
+
+def pending(server, scope, summary):
+    if not all(summary.values()):
+        return None
+    return document_sync.pending(_history_path(server.data, scope, summary))
+
+
+def preview(server, scope, fields, recheck):
+    review = DocumentReview(server, scope, fields, recheck)
+    result = {"targets": {kind: row["label"] for kind, row in review.rows.items()}}
+    current = document_sync.pending(review.path)
+    if current:
+        return {**result, "progress": current}
+    review.check(require_browse=True)
+    digest, rows, _ = review.inventory()
+    review_id = uuid4().hex
+    with server.settings_lock:
+        review.check()
+        review.credentials.previews[review.path] = (review_id, digest)
+    return {**result, "reviewId": review_id, "rows": rows}
+
+
+def sync(server, scope, operation, fields, recheck):
+    return document_sync.sync(DocumentReview(server, scope, fields, recheck), operation, fields)
 
 
 def action(server, scope, kind, operation, fields, recheck):

@@ -28,7 +28,7 @@
 }
 .doc-source .setting-content { display: flex; flex: 1; flex-direction: column; gap: .9rem; }
 .doc-source-detail { flex: 1; overflow-wrap: anywhere; }
-.doc-source-detail small, .doc-record small { display: block; color: var(--lodeon-muted); margin-top: .2rem; }
+.doc-source-detail small, .doc-record small, .doc-check small { display: block; color: var(--lodeon-muted); margin-top: .2rem; }
 .doc-source-detail p, .doc-sync-action p { margin: 0; }
 .doc-chip {
   display: inline-block; font-size: .78rem; line-height: 1.3; padding: .18rem .45rem;
@@ -39,9 +39,20 @@
 .doc-workspace .workspace-dialog [hidden] { display: none !important; }
 .doc-workspace .doc-test { margin: .9rem 0; }
 .doc-workspace .workspace-dialog .check { display: flex; align-items: center; gap: .5rem; }
-.doc-workspace .workspace-dialog input[type="checkbox"] {
+.doc-workspace .workspace-dialog input:is([type="checkbox"],[type="radio"]) {
   width: 1rem; height: 1rem; min-height: 0; margin: 0; padding: 0; appearance: auto; accent-color: var(--lodeon-accent);
 }
-.doc-records { margin: .75rem 0; padding: 0; list-style: none; }
-.doc-record { padding: .65rem 0; overflow-wrap: anywhere; }
-.doc-record + .doc-record { border-top: 1px solid var(--lodeon-border); }
+.doc-records, .doc-review-list { margin: .75rem 0; padding: 0; list-style: none; }
+.doc-record, .doc-review-item { padding: .65rem 0; overflow-wrap: anywhere; }
+.doc-record + .doc-record, .doc-review-item + .doc-review-item { border-top: 1px solid var(--lodeon-border); }
+.doc-review-item .kg-note { margin: .3rem 0 .3rem 1.5rem; }
+.doc-review-choices { border: 0; padding: 0; margin: 0; min-width: 0; }
+.doc-review-choices legend { padding: 0; }
+.doc-check { display: flex; align-items: baseline; gap: .5rem; }
+.doc-check input { flex: none; }
+.doc-check + .doc-check { margin-top: .45rem; }
+.doc-review-summary:not(:empty) { margin: .85rem 0; padding: .5rem .75rem; border-inline-start: 3px solid var(--lodeon-accent); }
+.doc-sync-progress { width: 100%; accent-color: var(--lodeon-accent); }
+.doc-review-item .doc-confirm { margin: .55rem 0 0 1.5rem; }
+#doc-review .policy-facts { overflow-wrap: anywhere; }
+#doc-review .dialog-footer { flex-wrap: wrap; }

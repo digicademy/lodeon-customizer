@@ -6,15 +6,15 @@
 
 ## RAGFlow and Zotero document sync
 
-**Steps 2.1–2.3 are complete. Next is Step 2.4, the sync preview.** Open **Knowledge Graphs → selected graph → External Tools**
+**Steps 2.1–2.5 are implemented. Step 2.6 is native release acceptance.** Open **Knowledge Graphs → selected graph → External Tools**
 to see one tile per supported integration. Select **RAGFlow** to open the
 connections and sync area for this graph. The graph determines
 where the controls appear. Each provider determines what the user's own
 credentials allow. There is no additional LODEON group or sync permission.
 The desktop connects directly to the chosen RAGFlow REST server and Zotero
 library. Each source can be configured, read or disconnected independently.
-Step 2.4 adds a sync preview once both selected sources have been read
-successfully. Step 2.5 adds writes after the user confirms the reviewed changes.
+Once both selected sources have been read, the user can preview changes.
+The desktop applies the user's confirmed selection and retains progress locally.
 
 The public HTTPS pilot verified access to a remote dataset and its document
 catalogue. A private MCP address configured on a hosted instance is independent
@@ -62,6 +62,35 @@ no attachments; the HTTP tests verified attachment handling with fixture data.
 A read-only check with the build's installed REST client reached the
 NFDI4Culture RAGFlow pilot and returned its one accessible dataset and 92
 indexed documents. Keys and records are excluded from public package files.
+
+**Step 2.4 delivery.** **Preview sync** compares catalogues and original files
+through the two providers' REST APIs. It reads any previously confirmed pairs
+and values for the same graph, dataset and Zotero selection. It shows additions
+in either direction, individual field and file differences, and the reason a
+match is uncertain or outside the selected collection. Changes to a shared
+Zotero parent field require a consistent choice across its attachments.
+An inaccessible original stops the comparison and identifies the affected file.
+Closing the preview before applying discards its choices.
+
+The desktop browser workflow used two isolated HTTP sources. It covered
+selection in both directions, a title conflict, a denied file read, recovery,
+and invalidation of the open review after disconnecting a source in another tab.
+Every provider request in that workflow was a GET.
+
+**Step 2.5 delivery.** The desktop applies the selected review rows directly to the
+providers. Each file replacement and removal has its own confirmation. The review
+shows the current change, completed work and any provider error. Private progress
+allows an interrupted review to resume against its original targets. Each verified
+change records the agreed values for subsequent comparisons.
+
+Isolated REST fixtures covered both providers, including refused writes, stale
+records, interrupted uploads and recovery of a previously submitted change.
+A Chromium run used the desktop routes and two writable test sources. After a
+refused Zotero title update, reloading and retrying applied that update once.
+The reverse transfer uploaded and indexed one Zotero original in RAGFlow.
+Reading back the title, file bytes and index status confirmed both changes,
+and a fresh preview returned no differences. Native builds and the two-way
+roundtrip with disposable provider collections belong to Step 2.6.
 
 **Delivery and ownership.** The desktop owns its REST clients, graph-specific
 connections and local sync workflow. Package builds, release CI and the

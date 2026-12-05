@@ -57,6 +57,7 @@ def handle(handler):
     parts = urlsplit(handler.path).path.strip("/").split("/")
     shared = parts[0] == "instance-graphs"
     is_post = handler.command == "POST"
+    sync = len(parts) == 5 and parts[3] == "ragflow" and parts[4] in {"preview", "apply", "continue", "discard"}
 
     def problem(message, status):
         if is_post:
@@ -65,7 +66,7 @@ def handle(handler):
 
     if is_post:
         fields = submission(handler)
-        if (len(parts) != 6 or parts[3] != "ragflow" or parts[4] not in ("ragflow", "zotero")
+        if not sync and (len(parts) != 6 or parts[3] != "ragflow" or parts[4] not in ("ragflow", "zotero")
                 or parts[5] not in ("test", "save", "browse", "disconnect")):
             return problem("This document action is unavailable.", 404)
     elif len(parts) not in (3, 4) or len(parts) == 4 and parts[3] != "ragflow":
@@ -92,12 +93,13 @@ def handle(handler):
             if len(parts) == 4:
                 try:
                     summary = document_connections.summary(server, scope)
+                    pending = document_connections.pending(server, scope, summary)
                 except (FormError, ConfigError, OSError, yaml.YAMLError):
                     return problem("The saved document connections could not be read.", 409)
                 title = "RAGFlow"
-                body = document_workspace(summary, hub + "/ragflow", context)
+                body = document_workspace(summary, hub + "/ragflow", context, pending=pending)
                 footer = workspace_footer("", f'<a class="ld-button" href="{escape(hub, quote=True)}">Back to External Tools</a>')
-                scripts = ("workspace-icons.js", "document-sources.js")
+                scripts = ("workspace-icons.js", "document-review.js", "document-sources.js")
             elif ragflow:
                 tile = overview_tile("files", hub + "/ragflow", "RAGFlow", "",
                                      "Browse a document dataset and a Zotero library, and review changes before syncing them.",
@@ -119,7 +121,12 @@ def handle(handler):
                 raise FormError("This graph is no longer available here. Reopen External Tools.")
 
     try:
-        result = document_connections.action(server, scope, parts[4], parts[5], fields, recheck)
+        if sync and parts[4] != "preview":
+            result = document_connections.sync(server, scope, parts[4], fields, recheck)
+        elif sync:
+            result = document_connections.preview(server, scope, fields, recheck)
+        else:
+            result = document_connections.action(server, scope, parts[4], parts[5], fields, recheck)
         recheck()
     except FormError as error:
         return problem(str(error), 400)
