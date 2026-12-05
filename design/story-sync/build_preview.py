@@ -9,7 +9,7 @@ HERE = Path(__file__).resolve().parent
 PACKAGE = HERE.parents[1]
 
 
-def build(output):
+def render():
     with ZipFile(HERE.parent / "approved-mockup.zip") as archive:
         page = archive.read("tmp/lodeon-customizer-mockups/index.html").decode()
     scripts = "\n".join((HERE / name).read_text(encoding="utf-8")
@@ -32,8 +32,12 @@ def build(output):
         if page.count(existing) != 1:
             raise ValueError(f"Cannot locate the approved mockup integration point: {existing}")
         page = page.replace(existing, replacement)
+    return page
+
+
+def build(output):
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(page, encoding="utf-8")
+    output.write_text(render(), encoding="utf-8")
     print(output.resolve())
 
 
