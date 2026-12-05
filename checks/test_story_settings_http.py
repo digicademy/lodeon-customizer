@@ -7,6 +7,7 @@ from threading import Thread
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 
 import httpx
 
@@ -54,6 +55,12 @@ class StorySettingsHTTPTest(unittest.TestCase):
             client.post("/v1/update", headers=hosted, json={"stories": [{"id": "story", "title": "Bari"}]}).raise_for_status()
             self.assertGreaterEqual(client.get("/stories/settings", headers=hosted).status_code, 400)
             self.assertEqual(client.post("/stories/save-repository", headers=hosted, json=draft).status_code, 403)
+            preview = {"reviewId": str(uuid4()), "revision": target["revision"]}
+            for path in ("review-all", "confirm-all"):
+                self.assertEqual(client.post("/stories/" + path, headers=hosted, json=preview).status_code, 403)
+            self.assertEqual(post("review-all", **preview).json(), {"reviewId": preview["reviewId"], "rows": []})
+            self.assertEqual(post("cancel-review", **preview).status_code, 200)
+            self.assertEqual(post("confirm-all", **preview).status_code, 400)
             self.assertEqual(post("test-repository", revision=target["revision"], url="https://other.example.org/team/repo",
                                   credentialId=repo["credentialId"]).status_code, 400)
             self.assertEqual(read_branches.call_count, 2)

@@ -124,6 +124,7 @@ class Grants:
         self.lifetime = lifetime
         self.active = {}
         self.story_reviews = {}
+        self.story_batch = None
         self.model_cursor = uuid4().hex
         self.graph_cursor = uuid4().hex
 
@@ -373,10 +374,14 @@ class Grants:
 
     def prune_story_reviews(self, *, revision=None, blocking=True):
         """Release preview bytes when the supplying tab, story or destination is no longer available."""
-        if not self.story_reviews or not self.lock.acquire(blocking):
+        if (not self.story_reviews and self.story_batch is None) or not self.lock.acquire(blocking):
             return
         try:
             owner = self._story_owner()
+            batch = self.story_batch
+            if batch and (not owner or owner.instance_stories is None or batch.connection != owner.connection
+                          or batch.ready and revision is not None and batch.revision != revision):
+                self.story_batch = None
             visible = {row["id"] for row in (owner.instance_stories or [])} if owner else set()
             for key, review in list(self.story_reviews.items()):
                 if (not owner or owner.instance_stories is None or review.connection != owner.connection
@@ -531,6 +536,7 @@ class Grants:
             self.origin = None
             self.active.clear()
             self.story_reviews.clear()
+            self.story_batch = None
             self.lock.notify_all()
 
     def claim(self, origin, token, payload, max_tokens=None):

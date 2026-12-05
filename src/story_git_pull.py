@@ -1,10 +1,11 @@
 """Read the editable files of one story from an immutable Git tree."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from io import BytesIO
 import json
 import unicodedata
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
+from zlib import error as ZlibError
 
 from dulwich.object_format import DEFAULT_OBJECT_FORMAT
 from dulwich.objects import Blob
@@ -15,7 +16,8 @@ from .model_form import FormError
 from .story_destinations import _folder
 from .story_git_access import git_client
 from .story_git_push import _branch_ref, _entry, _parts, _read_branch, _received_pack, _remote_errors
-from .story_outputs import PROJECT, _MEDIA, _envelope, output_digest
+from .portable_story import portable_site
+from .story_outputs import ARCHIVE, MARKDOWN, PROJECT, _MEDIA, _combined, _envelope, _read_archive, chat_paths, output_digest
 
 
 _INVALID = "The selected Git folder contains an invalid or incomplete LODEON project."
@@ -34,6 +36,8 @@ class PulledStory:
     repository_chat_count: int
     projected_project_digest: str
     repository_chats: bool
+    exports: dict = field(default_factory=dict)
+    withheld_zip: str | None = None
 
     @property
     def paths(self):
@@ -126,23 +130,72 @@ def _project(raw, expected_story, include_chats):
     if expected_story is not None and project["id"] != expected_story:
         raise FormError("The Git folder belongs to a different story. Check the destination.")
     if "assistant" not in project:
-        return project, raw, 0, False
+        return project, raw, 0, False, []
     assistant = project["assistant"]
     if (not isinstance(assistant, dict) or type(assistant.get("keepChatsEnabled", False)) is not bool
             or not isinstance(assistant.get("chats", []), list) or not isinstance(assistant.get("toolTrace", []), list)):
         raise FormError(_INVALID)
     count = len(assistant.get("chats", []))
     retained = assistant.get("keepChatsEnabled", False)
+    transcripts = list(chat_paths(assistant.get("chats", [])))
     if not retained and (count or assistant.get("activeChatId") or assistant.get("toolTrace")):
         raise FormError(_INVALID)
     if not include_chats:
         assistant.update(keepChatsEnabled=False, chats=[], toolTrace=[])
         assistant.pop("activeChatId", None)
         raw = json.dumps(envelope, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
-    return project, raw, count, retained
+    return project, raw, count, retained, transcripts
 
 
-def read_story(url, token, branch, folder, *, chats=False, expected_story=None):
+def _verified_outputs(client, ref, head, trees, prefix, project, raw, media, exports, transcripts, *, html, zip,
+                      withheld_chats, known):
+    """Prove an optional output belongs to the reviewed Git story before claiming its path."""
+    root = trees[head].tree
+
+    def file_oid(path):
+        try:
+            entry = _entry(trees, root, prefix + _parts(path))
+        except FormError:
+            return None
+        return entry[1] if entry and entry[0] in {0o100644, 0o100755} else None
+
+    verified = {}
+    remaining = ZIP_READ_LIMIT
+    if MARKDOWN in exports:
+        markdown = exports[MARKDOWN]["oid"].encode()
+        try:
+            data = _blobs(client, ref, head, {markdown}, ZIP_READ_LIMIT)[markdown]
+            remaining -= len(data)
+            verified[MARKDOWN] = {"oid": markdown.decode(), "digest": output_digest(MARKDOWN, data)}
+            if html and file_oid("site/index.html"):
+                site = portable_site(project, {**media, MARKDOWN: data})
+                if Blob.from_string(site["site/index.html"]).id == file_oid("site/index.html"):
+                    for path, content in site.items():
+                        oid = Blob.from_string(content).id
+                        if oid == file_oid(path):
+                            verified[path] = {"oid": oid.decode(), "digest": output_digest(path, content)}
+        except (FormError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            pass
+    archive_oid = file_oid(ARCHIVE) if zip else None
+    withheld_zip = archive_oid.decode() if withheld_chats and archive_oid else None
+    if withheld_zip or archive_oid and known.get(ARCHIVE, {}).get("oid") == archive_oid.decode():
+        return verified, withheld_zip
+    if archive_oid:
+        try:
+            data = _blobs(client, ref, head, {archive_oid}, remaining)[archive_oid]
+            members = _read_archive(data)
+            expected = {PROJECT, MARKDOWN, *transcripts, *media}
+            if (members.keys() == expected and output_digest(PROJECT, members[PROJECT]) == output_digest(PROJECT, raw)
+                    and MARKDOWN in verified and output_digest(MARKDOWN, members[MARKDOWN]) == verified[MARKDOWN]["digest"]
+                    and all(Blob.from_string(members[path]).id == file_oid(path) for path in expected - {PROJECT, MARKDOWN})):
+                verified[ARCHIVE] = {"oid": archive_oid.decode(), "digest": _combined(
+                    {path: output_digest(path, content) for path, content in members.items()})}
+        except (FormError, ValueError, TypeError, KeyError, BadZipFile, RuntimeError, EOFError, ZlibError, RecursionError):
+            pass
+    return verified, None
+
+
+def read_story(url, token, branch, folder, *, chats=False, expected_story=None, html=False, zip=False, known=None):
     """Read project JSON and declared media, projecting chats before creating the Editor archive."""
     ref = _branch_ref(branch)
     folder = _folder(folder)
@@ -153,13 +206,28 @@ def read_story(url, token, branch, folder, *, chats=False, expected_story=None):
             root = trees[head].tree
             oid = _file_id(trees, root, prefix + [PROJECT.encode()])
             raw = _blobs(client, ref, head, {oid}, ZIP_READ_LIMIT)[oid]
-            project, projected, count, retained = _project(raw, expected_story, chats is True)
+            project, projected, count, retained, transcripts = _project(raw, expected_story, chats is True)
+            # Only the standard Markdown and transcripts named by this project
+            # belong to its regular export. An optional website or ZIP at the
+            # same location can have a different owner. Do not fetch chat text.
+            exports = {}
+            chat_folder = _entry(trees, root, prefix + [b"chats"])
+            for name in [MARKDOWN, *(transcripts if chat_folder and chat_folder[0] == 0o40000 else [])]:
+                entry = _entry(trees, root, prefix + _parts(name))
+                if entry and entry[0] in {0o100644, 0o100755}:
+                    exports[name] = {"oid": entry[1].decode(), "digest": None}
             sizes = _assets(project)
             remaining = ZIP_READ_LIMIT - max(len(raw), len(projected))
             if sum(sizes.values()) > remaining:
                 raise FormError(_LIMIT)
             ids = {path: _file_id(trees, root, prefix + _parts(path)) for path in sizes}
             files = _blobs(client, ref, head, set(ids.values()), sum(sizes.values()))
+            withheld_zip = None
+            if expected_story is not None:
+                verified, withheld_zip = _verified_outputs(client, ref, head, trees, prefix, project, raw,
+                    {path: files[oid] for path, oid in ids.items()}, exports, transcripts, html=html, zip=zip,
+                    withheld_chats=retained and not chats, known=known or {})
+                exports.update(verified)
         manifest = {PROJECT: {"oid": oid.decode(), "digest": output_digest(PROJECT, raw)}}
         packed = BytesIO()
         with ZipFile(packed, "w", ZIP_DEFLATED) as archive:
@@ -172,4 +240,4 @@ def read_story(url, token, branch, folder, *, chats=False, expected_story=None):
                 archive.writestr(path, data)
         digest = manifest[PROJECT]["digest"] if raw is projected else output_digest(PROJECT, projected)
         return PulledStory(head.decode(), project["id"], project["title"], packed.getvalue(),
-                           manifest, count if chats is True else 0, count, digest, retained)
+                           manifest, count if chats is True else 0, count, digest, retained, exports, withheld_zip)

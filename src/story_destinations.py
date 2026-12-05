@@ -91,6 +91,10 @@ def _check_sync_record(record, *, pending=False, pulled=False):
     keys = {"commit", "manifest", "chats"} | ({"base"} if pending else set())
     if pulled:
         keys.add("localProjectDigest")
+        if "withheldZip" in record:
+            keys.add("withheldZip")
+            if not isinstance(record["withheldZip"], str) or not re.fullmatch("[a-f0-9]{40}", record["withheldZip"]):
+                raise ValueError
     if (not isinstance(record, dict) or set(record) != keys or type(record["chats"]) is not bool
             or not re.fullmatch("[a-f0-9]{40}", record["commit"])
             or pulled and not re.fullmatch("[a-f0-9]{64}", record["localProjectDigest"])
@@ -99,7 +103,8 @@ def _check_sync_record(record, *, pending=False, pulled=False):
     for path, hashes in record["manifest"].items():
         if (_folder(path) != path or path == "." or set(hashes) != {"oid", "digest"}
                 or not re.fullmatch("[a-f0-9]{40}", hashes["oid"])
-                or not re.fullmatch("[a-f0-9]{64}", hashes["digest"])):
+                or not (pulled and hashes["digest"] is None and (path == "story.md" or path.startswith("chats/"))
+                        or isinstance(hashes["digest"], str) and re.fullmatch("[a-f0-9]{64}", hashes["digest"]))):
             raise ValueError
 
 
@@ -145,7 +150,7 @@ class StoryDestinations:
             "authors": state.get("authors", {}),
         }
 
-    def _update(self, revision, change):
+    def _update(self, revision, change, *, return_revision=False):
         # Several desktop tabs can submit forms concurrently. Always check the
         # revision inside the writer lock and publish both tables in one file.
         with _WRITE_LOCK:
@@ -156,7 +161,7 @@ class StoryDestinations:
             before = deepcopy(state)
             result = change(state)
             if state == before:
-                return result
+                return revision if return_revision else result
             new = yaml.safe_dump(state, allow_unicode=True, sort_keys=False).encode()
             if self._raw() != raw:
                 raise ConfigError("config_changed")
@@ -165,7 +170,7 @@ class StoryDestinations:
                     raise ConfigError("config_changed")
             else:
                 replace_bytes(self.path, new)
-            return result
+            return self._revision(new) if return_revision else result
 
     def save_repository(self, revision, *, repository_id=None, name, url, credential_id, credential_name, branches=None):
         address = repository_url(url)
@@ -265,7 +270,7 @@ class StoryDestinations:
             state.setdefault("authors", {})[credential] = commit_author(**author)
             target["pendingPush"] = record
 
-        self._update(revision, change)
+        return self._update(revision, change, return_revision=True)
 
     def finish_push(self, revision, story_id, commit, *, accepted):
         def change(state):
@@ -278,9 +283,9 @@ class StoryDestinations:
                 target.pop("lastPull", None)
                 target["lastPush"] = receipt
 
-        self._update(revision, change)
+        return self._update(revision, change, return_revision=True)
 
-    def finish_pull(self, revision, story_id, commit, incoming, *, chats, local_digest):
+    def finish_pull(self, revision, story_id, commit, incoming, *, chats, local_digest, withheld_zip=None):
         def change(state):
             target = state["destinations"][self.instance][story_id]
             if "pendingPush" in target:
@@ -291,11 +296,13 @@ class StoryDestinations:
             outputs = {p: v for p, v in previous.items() if p != "project.lodeon.json" and not p.startswith("assets/")}
             receipt = {"commit": commit, "manifest": {**outputs, **incoming}, "chats": chats,
                        "localProjectDigest": local_digest}
+            if withheld_zip:
+                receipt["withheldZip"] = withheld_zip
             _check_sync_record(receipt, pulled=True)
             target.pop("lastPush", None)
             target["lastPull"] = receipt
 
-        self._update(revision, change)
+        return self._update(revision, change, return_revision=True)
 
     def unlink(self, revision, story_id):
         def change(state):

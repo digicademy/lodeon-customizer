@@ -2,7 +2,7 @@
 
 **LODEON Customizer is a desktop app for editing LODEON packages.** The folder chosen on the start page is the one open package and the sole destination for package edits across the app. Its manifest, `config.yml` and full file tree form one workspace. A package may contain models, brokers, knowledge graphs, any combination of these, or further package resources. A LODEON instance connection is optional for local authoring.
 
-**Current work package.** [Story Git sync](#story-git-sync) Steps 1–4 are accepted. Step 5 is implemented and ready for review. Step 6 adds the combined review for **Sync all stories**.
+**Current work package.** [Story Git sync](#story-git-sync) Steps 1–5 are accepted. Step 6 is implemented and ready for review. Step 7 covers the GitLab roundtrip and release acceptance.
 
 ## Completed work package — delivery of the approved Customizer
 
@@ -907,7 +907,7 @@ The English model-check mockups use observed local Ollama results. Each graph ha
 
 ## Story Git sync
 
-**Status.** Steps 1–4 are accepted. **5. Pull and open from Git** is implemented and ready for review.
+**Status.** Steps 1–5 are accepted. **6. Complete Sync and Sync all stories** is implemented and locally verified.
 
 **Stories** sits between **Knowledge Graphs** and **Files**. Its landing page is a collection of story tools. **Git sync** is the first tile and opens its own view with the connected Editor’s stories, repository setup and manual push and pull. The Editor supplies the same working copies as its story picker, including closed stories, and applies reviewed updates to browser storage.
 
@@ -996,3 +996,13 @@ Seven Chromium checks exercised archives produced by the reader from Git protoco
 The connected desktop and Editor click-through used a real loopback grant, browser storage and Web Locks with a local account-check fixture and recorded-format Git responses. It covered a confirmed pull into a closed story, a fresh open with chats included, refusal of a duplicate ID and a restore from a different folder with chats off and its original binding retained. A second tab opening the story after preview stopped confirmation. In a separate two-tab check its unflushed edit survived; closing it or switching stories allowed a fresh preview. Real GitLab repository roundtrip and cross-platform release acceptance remain in Step 7.
 
 The macOS arm64 test build ran all 107 desktop tests. The extracted app passed first launch, local setup, restart and provider invocation. In Core, 56 focused Editor tests and the production build passed. A repeat of the push click-through covered stale preview rejection, nine reviewed files and an unchanged second preview.
+
+### Step 6 · Review one story or sync several stories
+
+The two arrows beside a story and **Sync all stories** use the same review. Each linked story is compared with its last common content. The review shows the direction, destination, file changes and effect on saved chats. A conflict starts on **Skip for now**. Choosing the Editor version previews a push. Choosing the Git version previews a pull. A first sync with an existing copy of the same story also requires a choice.
+
+Selected pushes share a commit message and use the author saved for their Git credential. The desktop rechecks each selected story separately. A confirmed push advances the expected branch revision for sibling folders. An external change requires another review. The result lists completed, skipped and failed transfers. Reopening the review compares against the last successful transfer for each story.
+
+The connected Chromium check used three story folders on one simulated GitLab branch. One confirmation pushed the Editor change, pulled the Git change and skipped the conflict. After a second review, only the conflict needed a transfer. Its HTML and ZIP contained the chosen version. A separate branch change after review stopped the affected push. Retrying preserved the unrelated file and all three stories then showed **Up to date**. The browser reported no JavaScript errors or external requests. The single-story check also confirmed that reopening from a different source shows and preserves the earlier destination.
+
+All 117 desktop tests passed against the packaged Python modules on macOS arm64. The extracted app passed first launch, setup, restart and provider invocation. Step 7 will exercise the two-browser roundtrip against the author's GitLab test repository and verify the release builds' credential storage.

@@ -73,20 +73,29 @@ def open_story_form():
             '<button type="submit" class="ld-button primary">Review story</button></div></form>')
 
 
-def review_form():
+def review_row():
+    choices = (("skip", "Skip for now"), ("push", "Keep Editor version"), ("pull", "Use Git version"))
+    radios = ''.join(f'<label><input type="radio" value="{value}">{label}</label>' for value, label in choices)
+    return ('<li class="sync-review-row" data-review-row><div class="between"><strong data-title></strong><strong data-direction></strong></div>'
+            '<p class="sync-review-path" data-path></p><p data-host class="small kg-note"></p><p data-effect></p>'
+            '<p data-files hidden></p><ul data-changes class="sync-file-changes"></ul><p data-chat-effect></p>'
+            '<p data-retained hidden><strong>Existing sync destination</strong><br><span></span></p>'
+            '<label class="sync-include" hidden><input type="checkbox" data-include>Include in sync</label>'
+            f'<fieldset data-version hidden><legend>Version to use {help_button("Version to use", "Keep Editor version replaces the story in Git. Use Git version replaces the Editor copy. Skip for now keeps both copies.")}</legend>{radios}</fieldset></li>')
+
+
+def author_fields():
     name = field("commit-name", "Commit name", "Readers of this Git repository see this name in its history. The Customizer remembers it for this Git credential.", attrs="required")
     email = field("commit-email", "Commit email", "Use the address you want readers to see. You can use your GitLab private commit email address.", kind="email", attrs="required")
-    message = field("commit-message", "Commit message", "Describe the changes you are sending to Git. This text appears in the repository’s history when you confirm.", attrs="required")
-    return ('<form data-review-form><p class="small kg-note" data-summary role="status">Reading the selected story and Git branch…</p>'
-            '<div class="sync-review-row" hidden><div class="between"><strong data-title></strong><strong data-direction></strong></div>'
-            '<p class="sync-review-path" data-path></p><p data-host class="small kg-note"></p><p data-files></p>'
-            '<ul data-changes class="sync-file-changes"></ul><p data-chat-effect></p>'
-            '<p data-retained hidden><strong>Existing sync destination</strong><br><span></span></p></div>'
-            f'<fieldset data-version hidden><legend>Version to use {help_button("Version to use", "Use Git version replaces the Editor copy with the reviewed files. Skip for now keeps both copies.")}</legend>'
-            '<label class="tools"><input type="radio" name="version" value="skip" checked>Skip for now</label>'
-            '<label class="tools"><input type="radio" name="version" value="pull">Use Git version</label></fieldset>'
-            f'<div data-commit hidden>{message}<div class="between" data-author-line hidden><span data-author></span>'
-            f'{button("edit-author", "Edit commit identity")}</div><div data-identity>{name}{email}</div></div>'
+    return ('<fieldset class="sync-author-fields"><legend></legend><div class="between" data-author-line hidden><span data-author></span>'
+            f'{button("edit-author", "Edit commit identity")}</div><div data-identity>{name}{email}</div></fieldset>')
+
+
+def review_form():
+    message = field("commit-message", "Commit message", "This message appears in Git for every push you confirm here.", attrs="required disabled")
+    return ('<form data-review-form><p class="small kg-note" data-summary role="status">Reading the Editor and Git…</p>'
+            '<ul class="sync-review-list" data-review-rows></ul>'
+            f'<div data-commit hidden>{message}<div data-authors></div></div>'
             f'<div class="dialog-footer">{button("cancel", "Cancel")}{button("retry", "Review again")}'
             '<button type="submit" class="ld-button primary" data-apply hidden>Confirm sync</button></div></form>')
 
@@ -105,7 +114,8 @@ def dialogs():
     dialog = workspace_dialog("sync-dialog", "Repositories", '<div data-sync-body></div>'
                               '<p class="feedback error" data-sync-error role="alert" hidden></p>'
                               f'<div data-reload-settings hidden>{button("reload", "Reload settings")}</div>')
-    return templates + dialog
+    return (templates + f'<template id="sync-review-row">{review_row()}</template>'
+            f'<template id="sync-review-author">{author_fields()}</template>' + dialog)
 
 
 def stories_page(handler):
@@ -118,11 +128,11 @@ def stories_page(handler):
         return send_html(handler, layout(body, server=handler.server, area="stories", title="Stories"))
 
     heading = lead("Git sync", "Choose a repository for each story. Review what will change before you push to Git or pull into the Editor.")
-    help_control = help_button("Editor stories", "The gear sets the destination and file choices. The two arrows show whether the Editor or Git has changes. Review the files and saved chats before confirming. To open a story for the first time, choose Repositories.")
+    help_control = help_button("Editor stories", "The gear sets a story’s repository, branch and folder. Use the two arrows to review one story, or Sync all stories to choose among all linked stories. Review the files and saved chats before confirming. To open a story for the first time, choose Repositories.")
     body = (f'<div class="story-sync-page">{heading}<section class="setting-box" aria-labelledby="sync-list-title">'
             f'<header class="ui-section-heading"><div class="titleline"><h2 id="sync-list-title">Editor stories</h2>{help_control}</div>'
             '<div class="tools"><button type="button" class="ld-button primary" data-repositories aria-haspopup="dialog">Repositories</button>'
-            '<button type="button" class="ld-button primary" disabled title="Batch sync will be available in a later step.">Sync all stories</button></div></header>'
+            '<button type="button" class="ld-button primary" data-sync-all aria-haspopup="dialog" disabled>Sync all stories</button></div></header>'
             '<div data-editor-stories><div class="sync-empty" role="status"><h3>Loading Editor stories…</h3><p></p></div>'
             '<table class="sync-stories" aria-labelledby="sync-list-title" hidden><thead><tr>'
             '<th scope="col">Story</th><th scope="col">Repository · Branch / Folder</th><th scope="col">Saved chats</th>'
@@ -131,5 +141,5 @@ def stories_page(handler):
             '<td><div class="tools sync-row-actions"><button type="button" class="ld-icon-button" aria-haspopup="dialog"></button>'
             f'<button type="button" data-review class="ld-icon-button" aria-haspopup="dialog" hidden>{area_icon("git-sync")}</button></div></td></tr></template>'
             f'</div></section>{dialogs()}</div>')
-    scripts = ("workspace-icons.js", "stories-repositories.js", "stories-destinations.js", "stories-review.js", "stories-list.js")
+    scripts = ("workspace-icons.js", "stories-repositories.js", "stories-destinations.js", "stories-review-rows.js", "stories-review.js", "stories-list.js")
     return send_editor(handler, body, 200, area="stories", title="Git sync", footer=workspace_footer(""), scripts=scripts)

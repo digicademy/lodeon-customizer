@@ -118,7 +118,7 @@ class GitPushPlan:
     outgoing: tuple = field(repr=False)
 
 
-def _plan(url, ref, folder, head, store, files, digests, previous):
+def _plan(url, ref, folder, head, store, files, digests, previous, *, projected=False, withheld_zip=None):
     root = store[head].tree
     prefix = [] if folder == "." else _parts(folder)
     location = _entry(store, root, prefix)
@@ -146,6 +146,12 @@ def _plan(url, ref, folder, head, store, files, digests, previous):
         parts = prefix + _parts(path)
         existing = _entry(store, root, parts)
         old = previous.get(path)
+        if projected and (path == "project.lodeon.json" or path.startswith("chats/")
+                          or path == "story.lodeon.zip" and path in files and existing
+                          and existing[0] in {0o100644, 0o100755} and existing[1].decode() == withheld_zip):
+            continue
+        if old is not None and existing is None and path not in files:
+            continue
         regular = existing is not None and existing[0] in {0o100644, 0o100755}
         verified = old is not None and regular and existing[1] == old["oid"].encode("ascii")
         if not verified and (old is not None or existing is not None):
@@ -173,19 +179,27 @@ def _plan(url, ref, folder, head, store, files, digests, previous):
                 added.add_object(blob)
                 edits.append((key, 0o100644, blob.id))
                 changes["update" if old else "add"].append(path)
+    if projected and edits:
+        # A real outgoing edit includes the entire chosen projection and must
+        # pass every ownership check, including the ZIP that would be replaced.
+        return _plan(url, ref, folder, head, store, files, digests, previous)
     tree = commit_tree_changes(objects, root, edits) if edits else root
     return GitPushPlan(url, ref, folder, head.decode("ascii"), manifest, changes, tree,
                        tuple(added[oid] for oid in added))
 
 
-def prepare_push(url, token, branch, folder, files, digests, previous):
+def prepare_push(url, token, branch, folder, files, digests, previous, *, expected_head=None, projected=False,
+                 withheld_zip=None):
     """Compare projected story files to their last successful revision on the selected branch."""
     url = repository_url(url)
     ref = _branch_ref(branch)
     with _remote_errors("Could not read the selected GitLab branch. Check the connection and token access."):
         with git_client(url, token, scoped_read=True) as client:
             head, store = _read_branch(client, ref)
-        return _plan(url, ref, folder, head, store, files, digests, previous or {})
+        if expected_head is not None and head.decode("ascii") != expected_head:
+            raise FormError(_STALE)
+        return _plan(url, ref, folder, head, store, files, digests, previous or {},
+                     projected=projected, withheld_zip=withheld_zip)
 
 
 def _commit(plan, name, email, message):

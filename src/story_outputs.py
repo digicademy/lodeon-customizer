@@ -76,6 +76,12 @@ def _envelope(data):
     return envelope
 
 
+def chat_paths(chats):
+    for index, chat in enumerate(chats, 1):
+        slug = re.sub(r"[^a-z0-9]+", "-", chat["title"].strip().lower()).strip("-") or "chat"
+        yield f"chats/{index:03d}-{slug}.md"
+
+
 def _file_manifest(project, files, allow_chats):
     assistant = project["assistant"]
     chats = assistant["chats"]
@@ -85,10 +91,7 @@ def _file_manifest(project, files, allow_chats):
         not (allow_chats and assistant["keepChatsEnabled"]) and (chats or assistant.get("toolTrace") or assistant.get("activeChatId"))
     ):
         raise FormError("This snapshot contains chat data outside the destination’s saved chat choice.")
-    expected = {PROJECT, MARKDOWN}
-    for index, chat in enumerate(chats, 1):
-        slug = re.sub(r"[^a-z0-9]+", "-", chat["title"].strip().lower()).strip("-") or "chat"
-        expected.add(f"chats/{index:03d}-{slug}.md")
+    expected = {PROJECT, MARKDOWN, *chat_paths(chats)}
     asset_ids = set()
     for asset in project["assets"]:
         name, asset_id, mime = asset["path"], asset["assetId"], asset["mimeType"]
@@ -111,6 +114,27 @@ def _combined(digests):
     return hashlib.sha256(ordered).hexdigest()
 
 
+def _stable_markdown(data):
+    if not data.startswith(b"---\n"):
+        return data
+    header, end, body = data[4:].partition(b"\n---\n")
+    if not end:
+        return data
+    lines = header.split(b"\n")
+    stamp = next((line[11:] for line in lines if line.startswith(b"updatedAt: ")), b"")
+    if not re.fullmatch(rb"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z", stamp):
+        return data
+    in_lodeon = in_jsonld = False
+    for index, line in enumerate(lines):
+        if not line.startswith(b" "):
+            in_lodeon, in_jsonld = line == b"lodeon:", False
+        elif in_lodeon and not line.startswith(b"    "):
+            in_jsonld = line == b"  jsonLd:"
+        if line == b"updatedAt: " + stamp or in_jsonld and line == b"    dateModified: " + stamp:
+            lines[index] = line[:-len(stamp)]
+    return b"---\n" + b"\n".join(lines) + end + body
+
+
 def output_digest(path: str, data: bytes) -> str:
     """Compare story content independently of ZIP clocks and bookkeeping timestamps."""
     try:
@@ -123,6 +147,8 @@ def output_digest(path: str, data: bytes) -> str:
             files = _read_archive(data)
             _file_manifest(_envelope(files[PROJECT])["project"], files, True)
             return _combined({name: output_digest(name, content) for name, content in files.items()})
+        if path == MARKDOWN:
+            data = _stable_markdown(data)
         return hashlib.sha256(data).hexdigest()
     except (ValueError, KeyError, TypeError, AttributeError, BadZipFile, ZlibError, RuntimeError, EOFError, RecursionError):
         raise FormError(_INVALID) from None

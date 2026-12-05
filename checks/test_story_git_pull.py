@@ -16,7 +16,8 @@ from urllib3.connectionpool import HTTPSConnectionPool
 
 from lodeon_customizer import story_git_pull as git
 from test_story_git_push import REF, URL, directory, packet, revision
-from test_story_outputs import PROJECT, snapshot
+from lodeon_customizer.story_outputs import ARCHIVE, story_outputs
+from test_story_outputs import PROJECT, snapshot, zipped
 
 
 def files_client(files):
@@ -67,6 +68,28 @@ class StoryGitPullTest(unittest.TestCase):
         self.client = files_client(files)
         with patch.object(git, "git_client", return_value=nullcontext(self.client)):
             return git.read_story(URL, "fixture", "main", folder, **options)
+
+    def test_optional_outputs_need_the_matching_story_and_private_archives_are_never_loaded(self):
+        plain = snapshot()
+        generated = story_outputs(zipped(plain), "one", chats=False, html=True, zip=True)
+        remote = dict(generated.files)
+        incoming = self.read(remote, expected_story="one", html=True, zip=True)
+        for path in (ARCHIVE, "site/index.html", "site/style.css", "site/assets/images/public.png"):
+            self.assertEqual(incoming.exports[path]["digest"], generated.digests[path])
+        self.read(remote, expected_story="one", html=True, zip=True, known=incoming.exports)
+        archive_oid = Blob.from_string(remote[ARCHIVE]).id
+        self.assertNotIn(archive_oid, [oid for wants in self.client.wants for oid in wants])
+        remote["site/index.html"] = b"Independent website, standard stylesheet"
+        remote[ARCHIVE] = zipped({**plain, "story.md": b"Independent document"})
+        unknown = self.read(remote, expected_story="one", html=True, zip=True)
+        self.assertFalse(any(path.startswith("site/") or path == ARCHIVE for path in unknown.exports))
+        with_chats = snapshot(chats=True)
+        private_archive = zipped(with_chats)
+        hidden = self.read({**with_chats, ARCHIVE: private_archive}, expected_story="one", zip=True)
+        private_oid = Blob.from_string(private_archive).id
+        self.assertEqual(hidden.withheld_zip, private_oid.decode())
+        self.assertNotIn(ARCHIVE, hidden.exports)
+        self.assertNotIn(private_oid, [oid for wants in self.client.wants for oid in wants])
 
     def test_only_canonical_files_are_read_and_the_original_digest_survives_chat_projection(self):
         raw = snapshot(chats=True)

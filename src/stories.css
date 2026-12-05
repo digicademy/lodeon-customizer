@@ -52,9 +52,9 @@
   font-weight: var(--font-weight-semibold);
 }
 #sync-dialog .ui-close-control { width: 1.5rem; height: 1.5rem; min-width: 1.5rem; min-height: 1.5rem; }
-#sync-dialog .sync-repo-list { margin: 0; padding: 0; list-style: none; }
+#sync-dialog :is(.sync-repo-list, .sync-review-list) { margin: 0; padding: 0; list-style: none; }
 #sync-dialog .sync-repo-row { padding: .9rem 0; }
-#sync-dialog .sync-repo-row + .sync-repo-row { border-top: 1px solid var(--lodeon-border); }
+#sync-dialog :is(.sync-repo-row + .sync-repo-row, .sync-review-row + .sync-review-row) { border-top: 1px solid var(--lodeon-border); }
 #sync-dialog .sync-repo-row p { margin: .35rem 0; overflow-wrap: anywhere; }
 #sync-dialog .sync-form-actions { margin-top: 1rem; }
 #sync-dialog .sync-form-actions .dialog-footer { margin: 0; padding: 0; }
@@ -66,6 +66,14 @@
 #sync-dialog [data-test-result] { overflow-wrap: anywhere; }
 #sync-dialog .sync-review-row { padding-block: .9rem; }
 #sync-dialog .sync-review-row p { margin-block: .35rem; }
+#sync-dialog .sync-review-row p:empty { display: none; }
+#sync-dialog .sync-review-row .between { flex-wrap: wrap; gap: .25rem .75rem; overflow-wrap: anywhere; }
+#sync-dialog [data-version] { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-block: .6rem 0; padding: .5rem .75rem; }
+#sync-dialog :is([data-version] label, .sync-include) {
+  display: inline-flex; align-items: center; gap: .4rem; margin: 0; font-size: .9rem; font-weight: 400;
+}
+#sync-dialog :is([data-version], .sync-include) input { margin: 0; width: auto; height: auto; }
+#sync-dialog .sync-author-fields { margin: .75rem 0; padding: .5rem .75rem; }
 #sync-dialog .sync-review-path { color: var(--lodeon-muted); overflow-wrap: anywhere; }
 #sync-dialog .sync-file-changes { margin: .4rem 0 .65rem; padding: 0; list-style: none; }
 #sync-dialog .sync-file-changes li { display: flex; align-items: baseline; gap: .65rem; }

@@ -81,6 +81,8 @@ graph’s source files requires importing its package.
 
 Opening a story’s sync preview binds it to the grant behind that list. The Editor rechecks hosted access and the story ID, captures the project and its owned files, and rechecks access before posting the ZIP to loopback. Only an explicit true chat choice includes retained chats. The desktop accepts bytes only for a request it delivered on that same live grant. Switching Editor, removing the story, disconnecting or expiring the grant invalidates the outstanding request. Repository coordinates and credentials stay in the local app. The hosted backend handles the regular status check.
 
+**Sync all stories** uses these same single-story exchanges on the connected tab. The desktop prepares one row at a time and releases its prepared transfer before reading the next. At confirmation it prepares each selected transfer again and compares it with the reviewed content and branch revision. The desktop tracks its own confirmed commits when several selected stories share a branch.
+
 The local ZIP reader accepts up to 64 MiB of expanded file data. The binary upload allows 66 MiB in total for compressed data and the ZIP headers and filenames. Larger uploads close this request with HTTP 413 and show the size error in the desktop app. Ordinary JSON requests retain their 2 MiB limit.
 
 ### Receiving a reviewed story

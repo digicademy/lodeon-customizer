@@ -1,6 +1,7 @@
 """Verify the boundary between the user's review, Git confirmation and local receipt."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import RLock
@@ -9,12 +10,14 @@ import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from lodeon_customizer import story_sync
+from lodeon_customizer import story_git_pull, story_git_push, story_sync
 from lodeon_customizer.grants import Grants
 from lodeon_customizer.model_form import FormError
 from lodeon_customizer.story_destinations import StoryDestinations
-from lodeon_customizer.story_outputs import PROJECT
+from lodeon_customizer.story_outputs import ARCHIVE, PROJECT, story_outputs
 from lodeon_customizer.story_settings_page import _view
+from test_story_git_pull import files_client
+from test_story_outputs import snapshot, zipped
 
 
 class StoryPushWorkflowTest(unittest.TestCase):
@@ -59,6 +62,57 @@ class StoryPushWorkflowTest(unittest.TestCase):
     def confirm(self, review):
         return story_sync.confirm_push(self.server, {"reviewId": review["reviewId"], "message": "Correct the title",
                                                      "name": "Story Author", "email": "author@example.org"})
+
+    def versions(self, editor, remote):
+        self.capture.side_effect = lambda server, story, target, owner: story_outputs(
+            zipped(editor), story, chats=target["chats"], html=target["html"], zip=target["zip"])
+        self.prepare.side_effect = story_git_push.prepare_push
+        for module in (story_git_push, story_git_pull):
+            self.stack.enter_context(patch.object(module, "git_client", side_effect=lambda *a, **k: nullcontext(
+                files_client({"stories/one/" + name: content for name, content in remote.items()}))))
+        self.stack.enter_context(patch.object(self.server.grants, "prepare_story_pull",
+                                              return_value={"localChatCount": 0, "incomingChatCount": 0}))
+        self.stack.enter_context(patch.object(self.server.grants, "apply_story_pull"))
+
+    def test_explicit_identical_first_binding_then_convergence_and_later_edit(self):
+        editor, remote = snapshot(), snapshot()
+        self.versions(editor, remote)
+        first = self.review()
+        self.assertEqual((first["direction"], first["firstSync"], first["push"]["changed"]), ("conflict", True, False))
+        story_sync.confirm_push(self.server, {"reviewId": first["reviewId"]})
+        self.push.assert_not_called()
+        self.assertNotIn("account", self.store.snapshot()["authors"])
+        self.assertEqual(self.review()["direction"], "current")
+        for entries in (editor, remote):
+            project = json.loads(entries[PROJECT])
+            project["project"]["title"] = "The same independent change"
+            entries.update({PROJECT: json.dumps(project).encode(), "story.md": b"Both versions agree"})
+        same = self.review()
+        self.assertEqual(same["direction"], "current")
+        self.assertEqual(self.store.snapshot()["destinations"]["one"]["lastPull"]["commit"], same["head"])
+        editor["assets/images/public.png"] = b"edited"
+        self.assertEqual(self.review()["direction"], "push")
+        project = json.loads(remote[PROJECT])
+        project["project"]["id"] = "another"
+        remote[PROJECT] = json.dumps(project).encode()
+        with self.assertRaisesRegex(FormError, "different story"):
+            self.review()
+
+    def test_pull_with_chats_off_and_zip_on_preserves_the_git_only_conversation(self):
+        editor, remote = snapshot(), snapshot(chats=True)
+        remote[ARCHIVE] = zipped(remote)
+        self.store.save_destination(self.revision(), "one", repo=self.repo, branch="main",
+                                    folder="stories/one", chats=False, zip=True)
+        self.versions(editor, remote)
+        first = self.review()
+        self.assertEqual(first["direction"], "conflict")
+        self.assertIn("error", first["push"])
+        story_sync.confirm_pull(self.server, {**first, "useGitVersion": True})
+        self.assertEqual(self.review()["direction"], "current")
+        editor["assets/images/public.png"] = b"edited"
+        with self.assertRaisesRegex(FormError, "overlaps"):
+            self.review()
+        self.push.assert_not_called()
 
     def deliver(self, plan, token, message, name, email, before_send):
         before_send(self.commit)
@@ -125,7 +179,7 @@ class StoryPushWorkflowTest(unittest.TestCase):
     def setup_pull(self):
         grants = self.server.grants
         remote = SimpleNamespace(story_id="one", title="Updated story", head="b" * 40, archive=b"editor archive",
-                                 repository_chats=True, projected_project_digest="3" * 64,
+                                 repository_chats=True, projected_project_digest="3" * 64, exports={}, withheld_zip=None,
                                  manifest={PROJECT: {"oid": "b" * 40, "digest": "2" * 64},
                                            "assets/new.png": {"oid": "d" * 40, "digest": "d" * 64}})
         self.read = self.stack.enter_context(patch.object(story_sync, "read_story", return_value=remote))

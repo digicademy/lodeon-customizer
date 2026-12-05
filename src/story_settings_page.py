@@ -7,13 +7,14 @@ from .desktop_submission import submission
 from .model_form import FormError
 from .story_destinations import StoryDestinations, last_sync
 from .story_git_access import discover_branches, repository_origin, repository_url
-from . import story_sync
+from . import story_batch, story_sync
 
 
 STORY_ACTIONS = {
     "/stories/test-repository", "/stories/save-repository", "/stories/remove-repository",
     "/stories/save-destination", "/stories/unlink", "/stories/review-sync", "/stories/review-open",
     "/stories/confirm-push", "/stories/confirm-pull", "/stories/cancel-review",
+    "/stories/review-all", "/stories/confirm-all",
 }
 
 
@@ -171,12 +172,24 @@ def handle_story_settings(handler):
                 result = _view(server, _settings(server).snapshot())
         else:
             action = handler.path.rsplit("/", 1)[-1]
+            if action == "cancel-review" and story_batch.cancel(server, fields):
+                return handler._reply(200, {})
             # Serialize desktop story edits, including credential replacement.
             with server.story_settings_lock:
                 if action == "review-sync":
                     result = story_sync.open_review(server, fields)
                 elif action == "review-open":
                     result = story_sync.review_open(server, fields)
+                elif action == "review-all":
+                    result = story_batch.open_review(server, fields, _settings(server))
+                elif action == "confirm-all":
+                    results = story_batch.confirm(server, fields, _settings(server))
+                    with server.settings_lock:
+                        try:
+                            result = _view(server, _settings(server).snapshot())
+                        except (ConfigError, FormError, OSError):
+                            result = {"instance": server.models.instance}
+                    result["results"] = results
                 elif action == "confirm-push":
                     commit = story_sync.confirm_push(server, fields)
                     result = {**_view(server, _settings(server).snapshot()), "pushedCommit": commit}
@@ -184,6 +197,7 @@ def handle_story_settings(handler):
                     outcome = story_sync.confirm_pull(server, fields)
                     result = {**_view(server, _settings(server).snapshot()), **outcome}
                 elif action == "cancel-review":
+                    story_batch.cancel(server, fields)
                     story_sync.cancel_review(server, fields)
                     result = {}
                 elif action in {"test-repository", "save-repository"}:

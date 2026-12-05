@@ -91,6 +91,19 @@ class StoryOutputsTest(unittest.TestCase):
         self.assertNotEqual(story_outputs(zipped(edited), "one", chats=False, html=True, zip=True).fingerprint,
                             first.fingerprint)
 
+    def test_only_the_two_generated_markdown_dates_ignore_an_editor_import_timestamp(self):
+        body = b"\nupdatedAt: 2026-12-01T10:00:00.000Z\n"
+        def dated(date, body=body, alternate=False):
+            stamp = f"2026-12-0{date}T10:00:00.000Z".encode()
+            derived = b"2020-01-01T10:00:00.000Z" if alternate else stamp
+            return (b"---\ntitle: A story\nupdatedAt: " + stamp + b"\nlodeon:\n  jsonLd:\n    dateModified: "
+                    + derived + b"\n---\n" + body)
+        first = {**snapshot(date=4), MARKDOWN: dated(4)}
+        later = {**snapshot(date=5), MARKDOWN: dated(5)}
+        self.assertEqual(output_digest(ARCHIVE, zipped(first)), output_digest(ARCHIVE, zipped(later)))
+        self.assertNotEqual(output_digest(MARKDOWN, dated(4)), output_digest(MARKDOWN, dated(4, body.upper())))
+        self.assertNotEqual(output_digest(MARKDOWN, dated(4)), output_digest(MARKDOWN, dated(4, alternate=True)))
+
     def test_rejects_mismatched_stories_chat_exposure_and_ambiguous_entries(self):
         def check(entries, story="one"):
             with self.assertRaises(FormError):
