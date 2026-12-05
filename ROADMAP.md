@@ -1011,6 +1011,10 @@ All 117 desktop tests passed against the packaged Python modules on macOS arm64.
 
 The author supplied a GitLab test repository. Use a short-lived credential with `write_repository` access to an existing test branch. Enter it in the local Customizer. The author confirms each live push in **Review sync**.
 
+The author verified access to a private GitLab repository and reviewed a real story with its media, website and ZIP. GitLab declined the first push to the selected branch. A successful live push and return trip remain open. The review dialog now shows the transfer in progress as soon as the author confirms. A rejection appears directly below the heading, with the option to review the current branch before retrying.
+
+A browser check with 26 reviewed file changes and simulated GitLab replies verified single success and rejection, partial and complete batch success, visible progress and one transfer per confirmation. The macOS arm64 build passed all 120 desktop tests and its extracted-app smoke check.
+
 For the roundtrip, push a test story with a recognisable edit and a local image from the first browser. Open it from Git in a fresh browser profile connected to the same deployment. Edit it there and push it back. Reconnect the first browser and verify the edit and image after a pull. Repeat with saved chats enabled and disabled, then revoke the test credential and verify the next access fails. Verify native credential storage on the release platforms separately.
 
 **Two-browser sync corrected and verified, 5 December 2026.** The previous preview could offer a push of A’s older story after B had pushed an edit. The connected Editor now identifies its local story database in its loopback roster update. The Customizer remembers the common story revision for that browser at the shared destination. Opening the story from the bound Git folder establishes the new browser’s starting revision. A fresh browser with unverified local edits receives an explicit conflict choice.

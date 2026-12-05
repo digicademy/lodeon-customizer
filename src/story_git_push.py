@@ -240,7 +240,11 @@ def push_reviewed(plan, token, message, name, email, before_send=None):
         with git_client(plan.url, token) as client:
             result = client.send_pack("", update_refs, pack)
             if result.ref_status and result.ref_status.get(plan.ref):
-                raise FormError("GitLab declined the update. Check branch protection and token write permission, then review again.")
+                branch = plan.ref.removeprefix(b"refs/heads/").decode("utf-8")
+                raise FormError(
+                    f"GitLab declined the push to {branch!r}. Check the token’s write_repository scope. "
+                    "If the branch is protected, check “Allowed to push and merge” for the token’s role."
+                )
             if plan.ref not in (result.ref_status or {}):
                 if client.get_refs("", ref_prefix=[plan.ref]).refs.get(plan.ref) != commit.id:
                     raise FormError(_UNCERTAIN)

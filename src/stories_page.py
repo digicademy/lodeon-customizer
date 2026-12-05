@@ -94,9 +94,10 @@ def author_fields():
 def review_form():
     message = field("commit-message", "Commit message", "This message appears in Git for every push you confirm here.", attrs="required disabled")
     return ('<form data-review-form><p class="small kg-note" data-summary role="status">Reading the Editor and Git…</p>'
+            f'{button("retry", "Review again")}'
             '<ul class="sync-review-list" data-review-rows></ul>'
             f'<div data-commit hidden>{message}<div data-authors></div></div>'
-            f'<div class="dialog-footer">{button("cancel", "Cancel")}{button("retry", "Review again")}'
+            f'<div class="dialog-footer">{button("cancel", "Cancel")}'
             '<button type="submit" class="ld-button primary" data-apply hidden>Confirm sync</button></div></form>')
 
 
@@ -111,9 +112,12 @@ def dialogs():
     views = {"repositories": repository_list, "repository": repository_form(), "needs-repository": needs_repo,
              "destination": destination_form(), "confirm": confirm, "open": open_story_form(), "review": review_form()}
     templates = ''.join(f'<template id="sync-{key}"><div>{body}</div></template>' for key, body in views.items())
-    dialog = workspace_dialog("sync-dialog", "Repositories", '<div data-sync-body></div>'
-                              '<p class="feedback error" data-sync-error role="alert" hidden></p>'
-                              f'<div data-reload-settings hidden>{button("reload", "Reload settings")}</div>')
+    dialog = workspace_dialog("sync-dialog", "Repositories",
+                              '<div class="feedback sync-progress" data-sync-progress role="status" tabindex="-1" hidden>'
+                              '<progress aria-hidden="true"></progress><strong></strong></div>'
+                              '<p class="feedback error" data-sync-error role="alert" tabindex="-1" hidden></p>'
+                              f'<div data-reload-settings hidden>{button("reload", "Reload settings")}</div>'
+                              '<div data-sync-body></div>')
     return (templates + f'<template id="sync-review-row">{review_row()}</template>'
             f'<template id="sync-review-author">{author_fields()}</template>' + dialog)
 

@@ -10,6 +10,7 @@
   const dialog = document.getElementById("sync-dialog");
   const body = dialog.querySelector("[data-sync-body]");
   const errorNote = dialog.querySelector("[data-sync-error]");
+  const progress = dialog.querySelector("[data-sync-progress]");
   const reload = dialog.querySelector("[data-reload-settings]");
   const closeButton = dialog.querySelector("[data-dialog-close]");
   const instance = document.querySelector("[data-connection-status]").dataset.instance;
@@ -145,6 +146,15 @@
     else dialog.querySelector("[data-dialog-close]").focus();
     return view;
   }
+  function showFeedback(node) {
+    node.hidden = false;
+    node.focus({preventScroll: true});
+    dialog.scrollTop = 0;
+  }
+  function reportError(message) {
+    errorNote.textContent = message;
+    showFeedback(errorNote);
+  }
   async function run(view, operation, done, {allowCancel = false} = {}) {
     if (view.inert || view.hasAttribute("aria-busy")) return;
     view.inert = !allowCancel;
@@ -153,25 +163,31 @@
     let stale = false;
     try {
       const result = await operation();
-      if (dialog.open && view.isConnected) done(result);
+      if (dialog.open && view.isConnected) {
+        view.inert = false;
+        done(result);
+      }
     } catch (error) {
       if (dialog.open && view.isConnected) {
         stale = error.status === 409;
-        errorNote.textContent = error.message;
-        errorNote.hidden = false;
         reload.hidden = !stale;
-        if (stale) reload.querySelector("button").focus();
+        reportError(error.message);
       }
     } finally {
       view.inert = stale;
       view.removeAttribute("aria-busy");
     }
   }
-  async function applyReviewed(view, operation, done) {
+  async function applyReviewed(view, label, operation, done) {
     // Keep the outcome visible after the user has authorized the transfers.
     closeButton.disabled = true;
+    progress.querySelector("strong").textContent = label;
+    showFeedback(progress);
     try { await run(view, operation, done); }
-    finally { closeButton.disabled = false; }
+    finally {
+      progress.hidden = true;
+      closeButton.disabled = false;
+    }
   }
   dialog.addEventListener("cancel", event => { if (closeButton.disabled) event.preventDefault(); });
   dialog.addEventListener("click", event => {
@@ -184,7 +200,7 @@
     view.querySelector('[data-action="confirm"]').onclick = () => run(view, operation, done);
   }
   const ui = {
-    element, clone, show, run, applyReviewed, request, save, confirmRemoval, notify, close: () => dialog.close(),
+    element, clone, show, run, applyReviewed, request, save, confirmRemoval, notify, reportError, close: () => dialog.close(),
     connected: () => status === "ready",
     beginReview() {
       releasePreview();
@@ -217,10 +233,8 @@
       }
     } catch (error) {
       if (sequence !== launchId) return;
-      if (dialog.open) {
-        errorNote.textContent = error.message;
-        errorNote.hidden = false;
-      } else notify(error.message);
+      if (dialog.open) reportError(error.message);
+      else notify(error.message);
     }
   }
   repositoriesButton.onclick = () => openWorkspace();

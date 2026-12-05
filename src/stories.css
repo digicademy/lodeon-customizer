@@ -62,7 +62,14 @@
 #sync-dialog .sync-check input { flex: 0 0 auto; margin: 0; width: auto; height: auto; }
 #sync-dialog .sync-check label { margin: 0; font-size: 1rem; font-weight: 400; }
 #sync-dialog .field-caption label { font: inherit; margin: 0; }
-#sync-dialog [data-sync-error] { margin-top: .75rem; }
+#sync-dialog .sync-progress {
+  display: flex; align-items: center; gap: .75rem; border-color: var(--lodeon-accent);
+}
+#sync-dialog .sync-progress progress { width: 4rem; accent-color: var(--lodeon-accent); }
+#sync-dialog [data-sync-error] { white-space: pre-line; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  #sync-dialog .sync-progress progress { display: none; }
+}
 #sync-dialog [data-test-result] { overflow-wrap: anywhere; }
 #sync-dialog .sync-review-row { padding-block: .9rem; }
 #sync-dialog .sync-review-row p { margin-block: .35rem; }

@@ -131,8 +131,10 @@ class StoryGitPushTest(unittest.TestCase):
             git.push_reviewed(plan, "fixture", "Reviewed update", "Researcher", "git@example.org", staged.append)
         self.assertEqual(staged, [outcome])
         self.client.send_pack.side_effect = lambda *args: SimpleNamespace(ref_status={REF: "Sensitive remote reason"})
-        with self.assertRaisesRegex(git.FormError, "declined") as error:
+        with self.assertRaisesRegex(git.FormError, "declined the push to 'main'") as error:
             git.push_reviewed(plan, "fixture", "Reviewed update", "Researcher", "git@example.org")
+        self.assertIn("write_repository", str(error.exception))
+        self.assertIn("Allowed to push and merge", str(error.exception))
         self.assertNotIn("Sensitive", str(error.exception))
 
     def test_editable_git_changes_select_pull_before_derived_conflicts_and_reuse_identical_exports(self):

@@ -23,6 +23,12 @@ function showStoryReview(ui, source, storyTitle, retry) {
   function addsCommit(row) {
     return row.action === "push" && (row.result.push || row.result).changed !== false;
   }
+  function transferLabel(selected) {
+    if (selected.length > 1) return "Syncing " + selected.length + " stories…";
+    if (fresh) return "Opening story in the Editor…";
+    if (selected[0].action === "pull") return "Pulling story into the Editor…";
+    return addsCommit(selected[0]) ? "Pushing story to GitLab…" : "Linking matching versions…";
+  }
   function update() {
     const activeCredentials = new Set();
     const counts = {push: 0, pull: 0, link: 0, skip: 0, current: 0, error: 0};
@@ -71,17 +77,22 @@ function showStoryReview(ui, source, storyTitle, retry) {
       const heading = ui.element("div", "", "between");
       heading.append(ui.element("strong", result.title), ui.element("strong", label));
       item.append(heading);
-      if (result.error) item.append(ui.element("p", result.error));
       if (result.commit) item.append(ui.element("p", result.commit.slice(0, 8), "small kg-note"));
       return item;
     });
     list.replaceChildren(...items);
     summary.textContent = "Sync results";
-    const failed = results.some(result => result.status === "failed");
-    again.hidden = !failed;
+    const failed = results.filter(result => result.status === "failed");
+    again.hidden = !failed.length;
     cancel.textContent = "Close";
+    cancel.disabled = false;
     apply.hidden = find("data-commit").hidden = true;
     form.onsubmit = event => event.preventDefault();
+    if (failed.length) ui.reportError(failed.map(result => result.title + " — " + result.error).join("\n"));
+    else {
+      summary.tabIndex = -1;
+      summary.focus();
+    }
   }
 
   async function confirm(selected) {
@@ -119,13 +130,17 @@ function showStoryReview(ui, source, storyTitle, retry) {
       event.preventDefault();
       if (apply.hidden || apply.disabled || !form.reportValidity()) return;
       const selected = rows.filter(row => row.action === "push" || row.action === "pull");
-      ui.applyReviewed(view, async () => {
-        apply.hidden = true;
-        summary.textContent = "Checking the reviewed versions and applying your choices…";
+      const label = transferLabel(selected);
+      apply.disabled = cancel.disabled = true;
+      apply.textContent = label;
+      ui.applyReviewed(view, label, async () => {
         try { return await confirm(selected); }
         catch (error) {
-          again.hidden = fresh;
-          summary.textContent = "Review the current versions before trying again.";
+          apply.hidden = find("data-commit").hidden = true;
+          cancel.disabled = false;
+          cancel.textContent = fresh ? "Back" : "Close";
+          again.hidden = fresh || error.status === 409;
+          summary.textContent = "Review the latest versions before trying again.";
           form.onsubmit = event => event.preventDefault();
           for (const input of form.querySelectorAll("input")) input.disabled = true;
           throw error;
