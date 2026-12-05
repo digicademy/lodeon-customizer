@@ -4,7 +4,7 @@ from copy import deepcopy
 from pathlib import Path, PureWindowsPath
 import re
 from threading import RLock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import yaml
 
@@ -66,7 +66,7 @@ def _read_document(raw):
             if not _text(instance):
                 raise ValueError
             for key, target in stories.items():
-                if (not isinstance(key, str) or not key or set(target) - {"lastPush", "lastPull", "pendingPush"} != _TARGET_KEYS | _OUTPUT_KEYS
+                if (not isinstance(key, str) or not key or set(target) - {"lastPush", "lastPull", "pendingPush", "workspaces"} != _TARGET_KEYS | _OUTPUT_KEYS
                         or "lastPush" in target and "lastPull" in target
                         or target["repo"] not in repositories or not _text(target["branch"])
                         or target["folder"] != _folder(target["folder"])
@@ -75,6 +75,11 @@ def _read_document(raw):
                 for field in ("lastPush", "lastPull", "pendingPush"):
                     if field in target:
                         _check_sync_record(target[field], pending=field == "pendingPush", pulled=field == "lastPull")
+                for workspace, receipt in target.get("workspaces", {}).items():
+                    _check_workspace(workspace)
+                    _check_sync_record(receipt, pulled="localProjectDigest" in receipt)
+                    if receipt["manifest"] != editable_files(receipt["manifest"]):
+                        raise ValueError
         return state
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError, yaml.YAMLError):
         raise FormError("Check the open package’s private story sync settings.") from None
@@ -89,6 +94,9 @@ def commit_author(name, email):
 
 def _check_sync_record(record, *, pending=False, pulled=False):
     keys = {"commit", "manifest", "chats"} | ({"base"} if pending else set())
+    if pending and "workspaceId" in record:
+        _check_workspace(record["workspaceId"])
+        keys.add("workspaceId")
     if pulled:
         keys.add("localProjectDigest")
         if "withheldZip" in record:
@@ -113,9 +121,28 @@ def _forget_unused_author(state, credential):
         state["authors"].pop(credential, None)
 
 
+def _check_workspace(workspace):
+    value = UUID(workspace)
+    if value.version != 4 or str(value) != workspace:
+        raise ValueError
+
+
+def editable_files(files):
+    return {path: value for path, value in files.items() if path == "project.lodeon.json" or path.startswith("assets/")}
+
+
 def last_sync(target):
-    """A destination retains one completed receipt, for its most recent transfer."""
+    """The latest destination receipt proves which exported files belong to this story."""
     return target.get("lastPull") or target.get("lastPush") or {}
+
+
+def workspace_base(target, workspace):
+    return target.get("workspaces", {}).get(workspace, {})
+
+
+def _remember_workspace(target, workspace, receipt):
+    _check_workspace(workspace)
+    target.setdefault("workspaces", {})[workspace] = {**receipt, "manifest": editable_files(receipt["manifest"])}
 
 
 class StoryDestinations:
@@ -206,6 +233,7 @@ class StoryDestinations:
                                 target.pop("lastPush", None)
                                 target.pop("lastPull", None)
                                 target.pop("pendingPush", None)
+                                target.pop("workspaces", None)
                 _forget_unused_author(state, original["credentialId"])
             return key
 
@@ -260,12 +288,15 @@ class StoryDestinations:
 
         self._update(revision, change)
 
-    def stage_push(self, revision, story_id, record, author):
+    def stage_push(self, revision, story_id, record, author, *, workspace):
         """Record the proposed commit before the remote can accept it."""
+        record = {**record, "workspaceId": workspace}
         _check_sync_record(record, pending=True)
 
         def change(state):
             target = state["destinations"][self.instance][story_id]
+            if "pendingPush" in target:
+                raise ConfigError("config_changed")
             credential = state["repositories"][target["repo"]]["credentialId"]
             state.setdefault("authors", {})[credential] = commit_author(**author)
             target["pendingPush"] = record
@@ -280,12 +311,15 @@ class StoryDestinations:
             receipt = target.pop("pendingPush")
             if accepted:
                 receipt.pop("base")
+                workspace = receipt.pop("workspaceId", None)
+                if workspace:
+                    _remember_workspace(target, workspace, receipt)
                 target.pop("lastPull", None)
                 target["lastPush"] = receipt
 
         return self._update(revision, change, return_revision=True)
 
-    def finish_pull(self, revision, story_id, commit, incoming, *, chats, local_digest, withheld_zip=None):
+    def finish_pull(self, revision, story_id, commit, incoming, *, workspace, chats, local_digest, withheld_zip=None):
         def change(state):
             target = state["destinations"][self.instance][story_id]
             if "pendingPush" in target:
@@ -299,6 +333,7 @@ class StoryDestinations:
             if withheld_zip:
                 receipt["withheldZip"] = withheld_zip
             _check_sync_record(receipt, pulled=True)
+            _remember_workspace(target, workspace, receipt)
             target.pop("lastPush", None)
             target["lastPull"] = receipt
 

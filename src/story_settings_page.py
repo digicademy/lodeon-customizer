@@ -5,7 +5,7 @@ from uuid import uuid4
 from .configuration import ConfigError
 from .desktop_submission import submission
 from .model_form import FormError
-from .story_destinations import StoryDestinations, last_sync
+from .story_destinations import StoryDestinations, workspace_base
 from .story_git_access import discover_branches, repository_origin, repository_url
 from . import story_batch, story_sync
 
@@ -30,12 +30,14 @@ def _visible_ids(server):
 
 def _view(server, snapshot):
     server.grants.prune_story_reviews(revision=snapshot["revision"])
-    visible = _visible_ids(server)
+    with server.grants.lock:
+        visible = _visible_ids(server)
+        workspace = server.grants.story_workspace(server.grants.story_connection()) if visible else None
     destinations = {}
     for key, target in snapshot["destinations"].items():
         if key in visible:
             row = {name: target[name] for name in ("repo", "branch", "folder", "chats", "html", "zip")}
-            if receipt := last_sync(target):
+            if receipt := workspace_base(target, workspace):
                 row["lastCommit"] = receipt["commit"]
             if "pendingPush" in target:
                 row["pending"] = True

@@ -43,6 +43,12 @@ class PulledStory:
     def paths(self):
         return list(self.manifest)
 
+    def without_chats_digest(self):
+        """Comparison for a chat-free destination after a one-time import with chats."""
+        with ZipFile(BytesIO(self.archive)) as archive:
+            _, projected, _, _, _ = _project(archive.read(PROJECT), self.story_id, False)
+        return output_digest(PROJECT, projected)
+
 
 def _blobs(client, ref, head, oids, budget):
     """Fetch only the named blobs. Check each declared size before inflation."""
@@ -195,7 +201,8 @@ def _verified_outputs(client, ref, head, trees, prefix, project, raw, media, exp
     return verified, None
 
 
-def read_story(url, token, branch, folder, *, chats=False, expected_story=None, html=False, zip=False, known=None):
+def read_story(url, token, branch, folder, *, chats=False, expected_story=None, html=False, zip=False, known=None,
+               inspect_story=None, withhold_output_chats=False):
     """Read project JSON and declared media, projecting chats before creating the Editor archive."""
     ref = _branch_ref(branch)
     folder = _folder(folder)
@@ -223,10 +230,10 @@ def read_story(url, token, branch, folder, *, chats=False, expected_story=None, 
             ids = {path: _file_id(trees, root, prefix + _parts(path)) for path in sizes}
             files = _blobs(client, ref, head, set(ids.values()), sum(sizes.values()))
             withheld_zip = None
-            if expected_story is not None:
+            if expected_story is not None or project["id"] == inspect_story:
                 verified, withheld_zip = _verified_outputs(client, ref, head, trees, prefix, project, raw,
                     {path: files[oid] for path, oid in ids.items()}, exports, transcripts, html=html, zip=zip,
-                    withheld_chats=retained and not chats, known=known or {})
+                    withheld_chats=retained and (not chats or withhold_output_chats), known=known or {})
                 exports.update(verified)
         manifest = {PROJECT: {"oid": oid.decode(), "digest": output_digest(PROJECT, raw)}}
         packed = BytesIO()

@@ -2,7 +2,7 @@
 
 **LODEON Customizer is a desktop app for editing LODEON packages.** The folder chosen on the start page is the one open package and the sole destination for package edits across the app. Its manifest, `config.yml` and full file tree form one workspace. A package may contain models, brokers, knowledge graphs, any combination of these, or further package resources. A LODEON instance connection is optional for local authoring.
 
-**Current work package.** [Story Git sync](#story-git-sync) Steps 1–5 are accepted. Step 6 is implemented and ready for review. Step 7 covers the GitLab roundtrip and release acceptance.
+**Current work package.** [Story Git sync](#story-git-sync) Steps 1–6 are accepted. Step 7 is in progress.
 
 ## Completed work package — delivery of the approved Customizer
 
@@ -907,11 +907,11 @@ The English model-check mockups use observed local Ollama results. Each graph ha
 
 ## Story Git sync
 
-**Status.** Steps 1–5 are accepted. **6. Complete Sync and Sync all stories** is implemented and locally verified.
+**Status.** Steps 1–6 are accepted. **7. Accept and document the release** is in progress.
 
 **Stories** sits between **Knowledge Graphs** and **Files**. Its landing page is a collection of story tools. **Git sync** is the first tile and opens its own view with the connected Editor’s stories, repository setup and manual push and pull. The Editor supplies the same working copies as its story picker, including closed stories, and applies reviewed updates to browser storage.
 
-A story can have one Git destination. **Sync settings** manages its provider connection, repository, branch and folder. Several stories can share a repository and branch in separate folders. Each story keeps its own last common revision, chat choice and optional outputs in private local state. Opening a story from Git requires a separate choice to bind it for subsequent sync. The local app communicates directly with the Git provider. Credentials live outside story files, package configuration and logs. The instance backend receives no Git credentials, repository metadata or sync payloads.
+A story can have one Git destination. **Sync settings** manages its provider connection, repository, branch and folder. Several stories can share a repository and branch in separate folders. The destination stores the chat choice and optional outputs. The Customizer tracks the last common revision separately for each browser’s copy of that story. Opening a story from Git requires a separate choice to bind it for subsequent sync. The local app communicates directly with the Git provider. Credentials live outside story files, package configuration and logs. The instance backend receives no Git credentials, repository metadata or sync payloads.
 
 ### Chat settings for each destination
 
@@ -1006,3 +1006,19 @@ Selected pushes share a commit message and use the author saved for their Git cr
 The connected Chromium check used three story folders on one simulated GitLab branch. One confirmation pushed the Editor change, pulled the Git change and skipped the conflict. After a second review, only the conflict needed a transfer. Its HTML and ZIP contained the chosen version. A separate branch change after review stopped the affected push. Retrying preserved the unrelated file and all three stories then showed **Up to date**. The browser reported no JavaScript errors or external requests. The single-story check also confirmed that reopening from a different source shows and preserves the earlier destination.
 
 All 117 desktop tests passed against the packaged Python modules on macOS arm64. The extracted app passed first launch, setup, restart and provider invocation. Step 7 will exercise the two-browser roundtrip against the author's GitLab test repository and verify the release builds' credential storage.
+
+### Step 7 · Release acceptance
+
+The author supplied a GitLab test repository. Use a short-lived credential with `write_repository` access to an existing test branch. Enter it in the local Customizer. The author confirms each live push in **Review sync**.
+
+For the roundtrip, push a test story with a recognisable edit and a local image from the first browser. Open it from Git in a fresh browser profile connected to the same deployment. Edit it there and push it back. Reconnect the first browser and verify the edit and image after a pull. Repeat with saved chats enabled and disabled, then revoke the test credential and verify the next access fails. Verify native credential storage on the release platforms separately.
+
+**Two-browser sync corrected and verified, 5 December 2026.** The previous preview could offer a push of A’s older story after B had pushed an edit. The connected Editor now identifies its local story database in its loopback roster update. The Customizer remembers the common story revision for that browser at the shared destination. Opening the story from the bound Git folder establishes the new browser’s starting revision. A fresh browser with unverified local edits receives an explicit conflict choice.
+
+Two independent Chromium profiles used the same Customizer package and a simulated Git transport. B opened A’s story, edited it and pushed it. A reconnected, received **Pull into Editor** and recovered B’s edit with its local chat, tool evidence and image intact. Concurrent edits produced a conflict with **Skip for now** selected. A second tab in A’s profile used the same comparison state. Live GitLab, token revocation and release-platform credential storage remain open.
+
+The corrected macOS arm64 build passed all 120 desktop tests. The extracted app passed first launch, setup, restart and provider invocation.
+
+**Story list acceptance.** A fresh production Editor could not load its public configuration because five Story Git error messages lacked required hints. The English and German Core resources now supply them. A separate regression check confirmed that one unreadable saved document could hide every story. With an intact story and a second one containing an invalid media node, the corrected production Editor showed both titles in the picker and the connected Customizer listed both. The Git sync page labels this section **Story list**.
+
+**Independent ZIP check passed.** Fresh browser contexts imported the desktop's downloadable ZIP through the regular Editor import, exported it again and reopened the result. Both copies retained their story content and exact image bytes. With chat sharing enabled, the conversation, linked tool evidence and chat Markdown survived. With sharing off, all three were absent. This check used local fixtures and required no Git credentials.

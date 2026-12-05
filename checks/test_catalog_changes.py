@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
+from uuid import uuid4
 
 import httpx
 import yaml
@@ -36,6 +37,8 @@ class ConnectedCatalogTest(unittest.TestCase):
                 reply.raise_for_status()
                 return {"Origin": origin, "Authorization": "Bearer " + reply.json()["grant"]}
 
+            workspace = str(uuid4())
+
             def update(auth, **sections):
                 return client.post("/v1/update", headers=auth, json=sections)
 
@@ -52,10 +55,10 @@ class ConnectedCatalogTest(unittest.TestCase):
             check("disconnected", [])
             owner = connect(True)
             check("unavailable", [])
-            self.assertEqual(update(owner, stories=first, models=[model], knowledgeGraphs=[graph]).json(),
+            self.assertEqual(update(owner, storyWorkspaceId=workspace, stories=first, models=[model], knowledgeGraphs=[graph]).json(),
                              {"modelSettings": {"hosted": {"temperature": 0}}})
             check("ready", first)
-            self.assertEqual(update(owner, stories=renamed).json(), {})
+            self.assertEqual(update(owner, storyWorkspaceId=workspace, stories=renamed).json(), {})
             self.assertEqual(server.grants.visible_models(), {"hosted": model})
             self.assertEqual(server.grants.visible_graphs(), {"index": graph})
             self.assertEqual(update(owner, models=[]).json(), {"modelSettings": {}})
@@ -66,14 +69,20 @@ class ConnectedCatalogTest(unittest.TestCase):
 
             basic = connect(False)
             check("ready", renamed)
-            self.assertEqual(update(basic, stories=[]).json(), {})
+            self.assertEqual(update(basic, storyWorkspaceId=workspace, stories=[]).json(), {})
             check("ready", [])
             for sections in ({"models": []}, {"knowledgeGraphs": []}, {"models": [], "stories": first}):
                 self.assertEqual(update(basic, **sections).status_code, 403)
-            self.assertEqual(update(basic, stories=first).json(), {})
+            self.assertEqual(update(basic, storyWorkspaceId=workspace, stories=first).json(), {})
             for invalid in ({}, {"files": []}, {"stories": first + first}, {"stories": "unavailable"},
                             {"stories": [{"id": 2, "title": "Second"}]}, {"stories": [{"id": "one", "title": 1}]},
                             {"stories": [dict(first[0], content="private")]}):
+                fields = {"storyWorkspaceId": workspace, **invalid} if "stories" in invalid else invalid
+                self.assertEqual(update(basic, **fields).status_code, 400)
+            for invalid in ({"stories": first}, {"storyWorkspaceId": workspace},
+                            {"stories": None, "storyWorkspaceId": workspace},
+                            {"stories": first, "storyWorkspaceId": "invalid"},
+                            {"stories": first, "storyWorkspaceId": str(uuid4())}):
                 self.assertEqual(update(basic, **invalid).status_code, 400)
             check("ready", first)
             self.assertEqual(update(basic, stories=None).json(), {})
@@ -85,7 +94,7 @@ class ConnectedCatalogTest(unittest.TestCase):
             self.assertEqual(client.get("/stories/status", headers=basic).status_code, 404)
             self.assertEqual(client.post("/v1/instance-models", headers=owner, json={"models": []}).status_code, 404)
             self.assertEqual(client.post("/v1/disconnect", headers=basic).status_code, 204)
-            self.assertEqual(update(basic, stories=first).status_code, 403)
+            self.assertEqual(update(basic, storyWorkspaceId=workspace, stories=first).status_code, 403)
             check("ready", renamed)
             server.grants.get(origin, owner["Authorization"].removeprefix("Bearer ")).ends = 0
             check("disconnected", [])

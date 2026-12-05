@@ -13,6 +13,7 @@ from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlencode
+from uuid import uuid4
 
 NAME = "LODEON-Customizer"
 ORIGIN = "https://stories.example.org"
@@ -164,7 +165,8 @@ printf '%s\\n' "$1" "${LD_LIBRARY_PATH-<unset>}" > "$HOME/browser-launch"
             handshake = {"instance": ORIGIN + "/lodeon/", "models": True, "knowledgeGraphs": False}
             pair = request(port, "POST", "/v1/connect", handshake, origin=ORIGIN)
             story = {"id": "first-story", "title": "First story"}
-            reply = request(port, "POST", "/v1/update", {"models": [], "stories": [story]}, origin=ORIGIN, grant=pair["grant"])
+            reply = request(port, "POST", "/v1/update", {"models": [], "stories": [story],
+                            "storyWorkspaceId": str(uuid4())}, origin=ORIGIN, grant=pair["grant"])
             if reply != {"modelSettings": {}} or request(port, "GET", "/stories/status")["stories"] != [story]:
                 raise RuntimeError("The extracted app could not exchange the connected Editor lists")
             catalog = request(port, "GET", "/v1/targets", origin=ORIGIN, grant=pair["grant"])

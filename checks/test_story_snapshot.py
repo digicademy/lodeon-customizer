@@ -5,6 +5,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import patch
+from uuid import uuid4
 
 import httpx
 
@@ -18,6 +19,7 @@ class StorySnapshotTest(unittest.TestCase):
     roster = [{"id": "story", "title": "Closed story"}]
 
     def setUp(self):
+        self.workspace = str(uuid4())
         models = SimpleNamespace(origin=self.origin, instance=self.instance, profile_ids=(),
                                  brokers={}, instance_settings={})
         server = ModelService(("127.0.0.1", 0), models)
@@ -39,7 +41,8 @@ class StorySnapshotTest(unittest.TestCase):
         return {"Origin": self.origin, "Authorization": "Bearer " + pair.json()["grant"]}
 
     def update(self, tab, stories):
-        self.client.post("/v1/update", headers=tab, json={"stories": stories}).raise_for_status()
+        roster = {"stories": stories, "storyWorkspaceId": self.workspace}
+        self.client.post("/v1/update", headers=tab, json=roster).raise_for_status()
 
     def request_snapshot(self, chats=False):
         self.update(self.owner, self.roster)

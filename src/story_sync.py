@@ -5,7 +5,7 @@ from uuid import UUID
 
 from .configuration import ConfigError
 from .model_form import FormError
-from .story_destinations import StoryDestinations, _folder, commit_author, last_sync
+from .story_destinations import StoryDestinations, _folder, commit_author, editable_files, last_sync, workspace_base
 from .story_git_access import repository_url
 from .story_git_push import GitPushPlan, RemoteStoryChanged, prepare_push, push_outcome, push_reviewed
 from .story_git_pull import read_story, verify_story_head
@@ -36,6 +36,7 @@ class PullReview:
     local_files: dict
     push: PushReview | None = None
     withheld_zip: str | None = None
+    bound: bool = True
 
 
 def _key(fields):
@@ -79,10 +80,6 @@ def _capture(server, story, target, owner):
     return story_outputs(archive, story, chats=target["chats"], html=target["html"], zip=target["zip"])
 
 
-def _editable(files):
-    return {path: value for path, value in files.items() if path == PROJECT or path.startswith("assets/")}
-
-
 def _changes(before, after):
     return {"add": sorted(after.keys() - before.keys()), "remove": sorted(before.keys() - after.keys()),
             "update": sorted(p for p in after.keys() & before.keys() if after[p] != before[p])}
@@ -92,16 +89,43 @@ def _remote_manifest(incoming, last, *, accept_exports=False):
     known = {p: hashes for p, hashes in last.get("manifest", {}).items() if p != PROJECT and not p.startswith("assets/")}
     for path, hashes in incoming.exports.items():
         verified_output = path == ARCHIVE or path.startswith("site/")
+        if hashes["digest"] is None and known.get(path, {}).get("oid") == hashes["oid"]:
+            continue
         if path not in known or verified_output or accept_exports:
             known[path] = hashes
     return {**known, **incoming.manifest}
+
+
+def _same_location(target, source):
+    return target and all(target[k] == source[k] for k in ("repo", "branch", "folder"))
+
+
+def _recover_push(server, settings, revision, story, target, repo, revision_changed=None):
+    pending = target.get("pendingPush")
+    if not pending:
+        return revision
+    outcome = push_outcome(repo["url"], _token(server, repo), target["branch"],
+                           base=pending["base"], commit=pending["commit"])
+    if outcome not in {"accepted", "not_applied"}:
+        raise FormError("GitLab could not verify the last push. Try the preview again.")
+    revision = settings.finish_push(revision, story, pending["commit"], accepted=outcome == "accepted")
+    if revision_changed:
+        revision_changed(revision)
+    return revision
 
 
 def _pull_preview(server, key, revision, owner, repo, target, incoming, *, expected=None, local_files=None,
                   choice=False, push=None):
     create = expected is None
     story = incoming.story_id
-    _, snapshot, _, _, _ = _context(server, story, revision, owner, target if create else None)
+    settings, snapshot, _, _, _ = _context(server, story, revision, owner, target if create else None)
+    binding = snapshot["destinations"].get(story)
+    if create and not _same_location(binding, target):
+        binding = None
+    if create and binding and binding.get("pendingPush"):
+        revision = _recover_push(server, settings, revision, story, binding, repo)
+        _, snapshot, _, _, _ = _context(server, story, revision, owner, target)
+        binding = snapshot["destinations"][story]
     existing = {}
     if create and story in snapshot["destinations"]:
         linked = snapshot["destinations"][story]
@@ -112,10 +136,13 @@ def _pull_preview(server, key, revision, owner, repo, target, incoming, *, expec
     after = {p: row["digest"] for p, row in incoming.manifest.items()}
     after[PROJECT] = incoming.projected_project_digest
     changes = _changes(before, after)
+    local_digest = incoming.projected_project_digest
+    if create and binding and target["chats"] and not binding["chats"] and incoming.repository_chats:
+        local_digest = incoming.without_chats_digest()
     review = PullReview(story, owner, revision, create, target, incoming.head,
-                        _remote_manifest(incoming, last_sync(target), accept_exports=True),
-                        incoming.repository_chats, incoming.projected_project_digest, choice, before, push,
-                        incoming.withheld_zip if target.get("zip") else None)
+                        _remote_manifest(incoming, last_sync(binding or {}), accept_exports=True),
+                        incoming.repository_chats, local_digest, choice, before, push,
+                        incoming.withheld_zip if binding and binding["zip"] else None, bool(binding))
     try:
         counts = server.grants.prepare_story_pull(key, story, incoming.archive, include_chats=target["chats"],
                                                   create=create, connection=owner)
@@ -138,8 +165,14 @@ def review_open(server, fields):
     target = {"repo": fields.get("repo"), "branch": fields.get("branch"), "folder": _folder(fields.get("folder")),
               "chats": chats}
     _, snapshot, _, repo, owner = _context(server, None, fields.get("revision"), opening=target)
+    options = {}
+    for story, binding in snapshot["destinations"].items():
+        if _same_location(binding, target):
+            options = {"inspect_story": story, "html": binding["html"], "zip": binding["zip"],
+                       "withhold_output_chats": not binding["chats"], "known": last_sync(binding).get("manifest", {})}
+            break
     incoming = read_story(repo["url"], _token(server, repo), target["branch"], target["folder"],
-                          chats=chats, expected_story=None)
+                          chats=chats, expected_story=None, **options)
     return _pull_preview(server, key, snapshot["revision"], owner, repo, target, incoming)
 
 
@@ -149,50 +182,51 @@ def _push_fields(plan, snapshot, repo, target, outputs, last):
             "previousChats": last.get("chats", False), "html": target["html"], "zip": target["zip"]}
 
 
-def _matches_private_projection(target, local, receipt):
-    raw = {p: hashes["digest"] for p, hashes in _editable(receipt.get("manifest", {})).items()}
+def _matches_private_projection(local, receipt):
+    raw = {p: hashes["digest"] for p, hashes in editable_files(receipt.get("manifest", {})).items()}
     projected = receipt.get("localProjectDigest")
-    return (not target["chats"] and projected is not None and projected != raw.get(PROJECT)
+    return (projected is not None and projected != raw.get(PROJECT)
             and local == {**raw, PROJECT: projected})
 
 
 def batch_row_review(server, fields, *, revision_changed=None):
     key, story = _key(fields), fields.get("storyId")
     settings, snapshot, target, repo, owner = _context(server, story, fields.get("revision"), fields.get("connection"))
+    workspace = server.grants.story_workspace(owner)
     token = _token(server, repo)
     revision = snapshot["revision"]
-    if pending := target.get("pendingPush"):
-        outcome = push_outcome(repo["url"], token, target["branch"], base=pending["base"], commit=pending["commit"])
-        if outcome not in {"accepted", "not_applied"}:
-            raise FormError("GitLab could not verify the last push. Try the preview again.")
-        revision = settings.finish_push(revision, story, pending["commit"], accepted=outcome == "accepted")
-        if revision_changed:
-            revision_changed(revision)
+    if target.get("pendingPush"):
+        revision = _recover_push(server, settings, revision, story, target, repo, revision_changed)
         _, snapshot, target, repo, _ = _context(server, story, revision, owner)
 
     outputs = _capture(server, story, target, owner)
-    local = _editable(outputs.digests)
-    last = last_sync(target)
-    observed = last.get("manifest", {})
+    local = editable_files(outputs.digests)
+    last = workspace_base(target, workspace)
+    shared = last_sync(target)
+    owned = shared.get("manifest", {})
+    # The browser supplies the common editable version. Export ownership is
+    # shared at this destination, including when another browser last wrote it.
+    observed = ({**{p: v for p, v in owned.items() if p != PROJECT and not p.startswith("assets/")},
+                 **last["manifest"]} if last else {})
     incoming = None
     conflict = False
     plan = None
     push_fields = {}
     try:
         plan = prepare_push(repo["url"], token, target["branch"], target["folder"], outputs.files,
-                            outputs.digests, observed, projected=_matches_private_projection(target, local, last),
+                            outputs.digests, observed, projected=_matches_private_projection(local, last),
                             withheld_zip=last.get("withheldZip"))
     except RemoteStoryChanged:
         incoming = read_story(repo["url"], token, target["branch"], target["folder"],
                               chats=target["chats"], expected_story=story,
-                              html=target["html"] or any(p.startswith("site/") for p in observed),
-                              zip=target["zip"] or ARCHIVE in observed, known=observed)
+                              html=target["html"] or any(p.startswith("site/") for p in owned),
+                              zip=target["zip"] or ARCHIVE in owned, known=owned)
         raw = {p: hashes["digest"] for p, hashes in incoming.manifest.items()}
         after = {**raw, PROJECT: incoming.projected_project_digest}
-        baseline = {p: hashes["digest"] for p, hashes in _editable(last.get("manifest", {})).items()}
+        baseline = {p: hashes["digest"] for p, hashes in last.get("manifest", {}).items()}
         local_base = {**baseline, PROJECT: last.get("localProjectDigest", baseline.get(PROJECT))}
         conflict = not last or (raw != baseline and local != local_base and local != after)
-        observed = _remote_manifest(incoming, last, accept_exports=conflict)
+        observed = _remote_manifest(incoming, shared, accept_exports=conflict)
         if MARKDOWN in incoming.exports and outputs.digests.get(MARKDOWN) == incoming.exports[MARKDOWN]["digest"]:
             observed[MARKDOWN] = incoming.exports[MARKDOWN]
         if conflict or raw == baseline or local == after:
@@ -221,7 +255,7 @@ def batch_row_review(server, fields, *, revision_changed=None):
                 if path not in pending_paths and path not in raw:
                     observed[path] = hashes
             revision = settings.finish_pull(revision, story, incoming.head, observed,
-                                            chats=incoming.repository_chats, local_digest=after[PROJECT],
+                                            workspace=workspace, chats=incoming.repository_chats, local_digest=after[PROJECT],
                                             withheld_zip=incoming.withheld_zip if target["zip"] else None)
             if revision_changed:
                 revision_changed(revision)
@@ -233,7 +267,9 @@ def batch_row_review(server, fields, *, revision_changed=None):
            "branch": target["branch"], "folder": target["folder"], "chats": target["chats"]}
     push = None
     if plan:
-        push_fields = _push_fields(plan, snapshot, repo, target, outputs, last)
+        push_fields = _push_fields(plan, snapshot, repo, target, outputs, shared)
+        if incoming:
+            push_fields["previousChats"] = incoming.repository_chats
         if push_fields["changed"] or conflict:
             push = PushReview(story, owner, revision, outputs.fingerprint, plan)
     if incoming and (conflict or plan is None):
@@ -272,6 +308,7 @@ def confirm_push(server, fields, *, revision_changed=None):
         raise FormError("This sync preview is closed. Open it again before confirming.")
     story, owner = review.story, review.connection
     settings, _, target, repo, _ = _context(server, story, review.revision, owner)
+    workspace = server.grants.story_workspace(owner)
     if _capture(server, story, target, owner).fingerprint != review.fingerprint:
         raise FormError("This story changed after the preview. Review its current files before pushing.")
     token = _token(server, repo)
@@ -279,7 +316,7 @@ def confirm_push(server, fields, *, revision_changed=None):
         verify_story_head(repo["url"], token, target["branch"], review.plan.head)
         _context(server, story, review.revision, owner)
         revision = settings.finish_pull(review.revision, story, review.plan.head, review.plan.manifest,
-                                        chats=target["chats"], local_digest=review.plan.manifest[PROJECT]["digest"])
+                                        workspace=workspace, chats=target["chats"], local_digest=review.plan.manifest[PROJECT]["digest"])
         if revision_changed:
             revision_changed(revision)
         return review.plan.head
@@ -294,7 +331,7 @@ def confirm_push(server, fields, *, revision_changed=None):
         _context(server, story, review.revision, owner)
         record = {"base": review.plan.head, "commit": commit, "manifest": review.plan.manifest,
                   "chats": target["chats"]}
-        revision = settings.stage_push(review.revision, story, record, author)
+        revision = settings.stage_push(review.revision, story, record, author, workspace=workspace)
         if revision_changed:
             revision_changed(revision)
 
@@ -318,21 +355,22 @@ def confirm_pull(server, fields, *, revision_changed=None):
             raise FormError("Choose Use Git version to replace the Editor’s changes.")
         opening = review.target if review.create else None
         _, _, target, repo, _ = _context(server, review.story, review.revision, review.connection, opening)
+        workspace = server.grants.story_workspace(review.connection)
         if not review.create:
             capture = _capture(server, review.story, {**target, "html": False, "zip": False}, review.connection)
-            if _editable(capture.digests) != review.local_files:
+            if editable_files(capture.digests) != review.local_files:
                 raise FormError("This story changed after the preview. Open Sync again before applying the Git version.")
         verify_story_head(repo["url"], _token(server, repo), target["branch"], review.head)
         _context(server, review.story, review.revision, review.connection, opening)
         server.grants.apply_story_pull(key, connection=review.connection)
-        if not review.create:
+        if review.bound:
             try:
                 with server.settings_lock:
                     if server.data is None or server.folder_warning:
                         raise ConfigError("config_changed")
                     current = StoryDestinations(server.data, server.models.instance)
                     revision = current.finish_pull(review.revision, review.story, review.head, review.manifest,
-                                                   chats=review.repository_chats, local_digest=review.projected_digest,
+                                                   workspace=workspace, chats=review.repository_chats, local_digest=review.projected_digest,
                                                    withheld_zip=review.withheld_zip)
                     if revision_changed:
                         revision_changed(revision)

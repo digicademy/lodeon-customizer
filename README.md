@@ -93,6 +93,8 @@ When Git contains a changed story, the same arrows preview a **Pull into Editor*
 
 **Sync all stories** reviews all linked stories in the connected Editor together. Exclude individual transfers or choose which copy to keep when both versions changed. Conflicts start on **Skip for now**. Selected pushes share a commit message and each story gets its own commit and sync record. The results show which stories finished and which need another review.
 
+To continue in another browser profile, connect it to the same Customizer and open the story from its configured Git folder. Both browser profiles use the same destination. The Customizer remembers the revision each browser has seen, so after a push from one browser the other can pull that edit.
+
 Git tokens stay in the local app for the session by default. Choose **Remember token on this computer** to use the operating system's credential store. If secure storage is unavailable, the app reports session-only use. A credential is reusable for repositories on the same GitLab origin. Repository settings, credential references and story bindings are private to the open package under `.data/`. Destinations survive a restart. If a replacement token cannot be compared with the previous one, the repository keeps its linked stories and requires a fresh choice to share their chats.
 
 The Customizer stores temperature and Top P overrides in `instanceModelSettings` in `.data/customizer.yml`, keyed by the saved instance URL and model ID. **Reset settings** removes that model’s overrides. Saving or importing updates the permitted offerings in connected Editor tabs. This includes changes to a referenced file when its registered path stays the same.

@@ -128,9 +128,9 @@ def stories_page(handler):
         return send_html(handler, layout(body, server=handler.server, area="stories", title="Stories"))
 
     heading = lead("Git sync", "Choose a repository for each story. Review what will change before you push to Git or pull into the Editor.")
-    help_control = help_button("Editor stories", "The gear sets a story’s repository, branch and folder. Use the two arrows to review one story, or Sync all stories to choose among all linked stories. Review the files and saved chats before confirming. To open a story for the first time, choose Repositories.")
+    help_control = help_button("Story list", "The gear sets a story’s repository, branch and folder. Use the two arrows to review one story, or Sync all stories to choose among all linked stories. Review the files and saved chats before confirming. To open a story for the first time, choose Repositories.")
     body = (f'<div class="story-sync-page">{heading}<section class="setting-box" aria-labelledby="sync-list-title">'
-            f'<header class="ui-section-heading"><div class="titleline"><h2 id="sync-list-title">Editor stories</h2>{help_control}</div>'
+            f'<header class="ui-section-heading"><div class="titleline"><h2 id="sync-list-title">Story list</h2>{help_control}</div>'
             '<div class="tools"><button type="button" class="ld-button primary" data-repositories aria-haspopup="dialog">Repositories</button>'
             '<button type="button" class="ld-button primary" data-sync-all aria-haspopup="dialog" disabled>Sync all stories</button></div></header>'
             '<div data-editor-stories><div class="sync-empty" role="status"><h3>Loading Editor stories…</h3><p></p></div>'

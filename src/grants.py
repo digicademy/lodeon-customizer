@@ -89,6 +89,8 @@ SNAPSHOT_ERRORS = {
     "too_large": "This story archive exceeds the 66 MiB transfer limit. Reduce its size and open a new preview.",
 }
 
+_UUID4 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+
 
 @dataclass
 class Grant:
@@ -101,6 +103,7 @@ class Grant:
     instance_models: dict | None = None
     instance_graphs: dict | None = None
     instance_stories: list | None = None
+    story_workspace_id: str | None = None
     stories_reported: bool = False
     authoring_until: float = 0
     authoring_call: AuthoringCall | None = None
@@ -201,7 +204,7 @@ class Grants:
     def update(self, origin, token, sections, settings):
         with self.lock:
             grant = self.get(origin, token)
-            if not isinstance(sections, dict) or not sections or not sections.keys() <= {"models", "knowledgeGraphs", "stories"}:
+            if not isinstance(sections, dict) or not sections or not sections.keys() <= {"models", "knowledgeGraphs", "stories", "storyWorkspaceId"}:
                 raise ValueError("invalid_request")
             if ("models" in sections and not grant.models_allowed
                     or "knowledgeGraphs" in sections and not grant.graphs_allowed):
@@ -209,6 +212,14 @@ class Grants:
             models = model_roster(sections["models"]) if "models" in sections else None
             graphs = graph_roster(sections["knowledgeGraphs"]) if "knowledgeGraphs" in sections else None
             stories = story_roster(sections.get("stories"))
+            if ("storyWorkspaceId" in sections) != (stories is not None):
+                raise ValueError("invalid_request")
+            if stories is not None:
+                workspace = sections["storyWorkspaceId"]
+                if (not isinstance(workspace, str) or not _UUID4.fullmatch(workspace)
+                        or grant.story_workspace_id not in (None, workspace)):
+                    raise ValueError("invalid_request")
+                grant.story_workspace_id = workspace
             if "stories" in sections:
                 grant.stories_reported = True
                 grant.instance_stories = stories
@@ -371,6 +382,15 @@ class Grants:
             if owner is None or owner.instance_stories is None or story_id is not None and not self._has_story(owner, story_id):
                 raise FormError("Reconnect the Editor and select a story from its current list.")
             return owner.connection
+
+    def story_workspace(self, connection):
+        """Resolve the current tab's persistent story store within its live connection."""
+        with self.lock:
+            owner = self._story_owner()
+            if (owner is None or owner.connection != connection or owner.instance_stories is None
+                    or owner.story_workspace_id is None):
+                raise FormError("Reconnect the Editor and review the story again.")
+            return owner.story_workspace_id
 
     def prune_story_reviews(self, *, revision=None, blocking=True):
         """Release preview bytes when the supplying tab, story or destination is no longer available."""

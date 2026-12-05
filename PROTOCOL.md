@@ -41,7 +41,7 @@ instance. The existing browser evidence and its limits are in the roadmap.
 | Method and path | Request | Result |
 | --- | --- | --- |
 | POST `/v1/connect` | `{instance: deploymentURL, models: boolean, knowledgeGraphs: boolean}`. The two flags describe the current session’s model and graph permissions. | `200 {connectionId, grant, expiresInSeconds}` |
-| POST `/v1/update` | Local bearer grant and one or more of `models`, `knowledgeGraphs`, `stories`. Each supplied list replaces its previous contents for this grant. | `200 {modelSettings}` when the request includes models, otherwise `200 {}`. |
+| POST `/v1/update` | Local bearer grant and one or more of `models`, `knowledgeGraphs`, `stories`. Send `storyWorkspaceId` with each non-null story list. Each supplied list replaces its previous contents for this grant. | `200 {modelSettings}` when the request includes models, otherwise `200 {}`. |
 | GET `/v1/catalog` | Local bearer grant | `200 {revision, models}` |
 | GET `/v1/targets` | Model-scoped bearer grant | Models, broker summaries and optional default |
 | GET `/v1/graphs` | Graph-scoped bearer grant | `{graphs: [{target, revision, label, description?, instanceProfileId?}], defaultTarget?}`. A graph target contains `{source: "personal", serviceId, profileId}`. |
@@ -66,6 +66,7 @@ After connecting, the Editor sends its authorized lists to `/v1/update`. Subsequ
 
 - `models` requires model permission. Each entry supplies `id`, `label`, `provider` and `sampling`. The response maps authorized model IDs to saved overrides for `temperature` and `topP`. Sending the model list again retrieves the current overrides.
 - `stories` is available on every authorized connection. Each entry contains only the saved story’s `id` and `title` from the browser’s story picker. Sending `null` marks the list unavailable, clears its titles and leaves the other lists and active calls intact. The desktop displays the list from the most recently connected eligible tab. Disconnect and expiry release the grant’s lists.
+- `storyWorkspaceId` is a canonical, lowercase UUIDv4. The Editor reads or creates it in the story store’s metadata for this deployment. Send it when `stories` is an array, even if the array is empty. Omit it when the story list is unavailable or omitted. Within a grant, the ID stays fixed. The desktop resolves it from the grant when comparing a story with that browser's last common revision. Repository bindings and chat consent remain shared by story and destination.
 
 `knowledgeGraphs` requires graph permission. Each summary has an `id` and `label` and may include `description`, `active`
 and `externalToolCount`. The last field counts configured assignments. Individual

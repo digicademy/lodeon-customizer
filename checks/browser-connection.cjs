@@ -94,7 +94,7 @@ async function main() {
         const { grant } = await pair.json();
         const auth = { ...options, headers: { Authorization: "Bearer " + grant } };
         const update = await fetch(base + "/v1/update", { ...auth, method: "POST",
-          headers: { ...auth.headers, "Content-Type": "application/json" }, body: JSON.stringify({models: [], stories: []}) });
+          headers: { ...auth.headers, "Content-Type": "application/json" }, body: JSON.stringify({models: [], stories: [], storyWorkspaceId: crypto.randomUUID()}) });
         if (!update.ok) throw Error("Update failed " + update.status);
         const catalog = await fetch(base + "/v1/targets", auth);
         const { models } = await catalog.json();

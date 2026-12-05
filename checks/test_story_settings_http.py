@@ -52,7 +52,8 @@ class StorySettingsHTTPTest(unittest.TestCase):
             grant = client.post("/v1/connect", headers={"Origin": origin},
                                 json={"instance": instance, "models": False, "knowledgeGraphs": False}).json()["grant"]
             hosted = {"Origin": origin, "Authorization": "Bearer " + grant}
-            client.post("/v1/update", headers=hosted, json={"stories": [{"id": "story", "title": "Bari"}]}).raise_for_status()
+            roster = {"storyWorkspaceId": str(uuid4()), "stories": [{"id": "story", "title": "Bari"}]}
+            client.post("/v1/update", headers=hosted, json=roster).raise_for_status()
             self.assertGreaterEqual(client.get("/stories/settings", headers=hosted).status_code, 400)
             self.assertEqual(client.post("/stories/save-repository", headers=hosted, json=draft).status_code, 403)
             preview = {"reviewId": str(uuid4()), "revision": target["revision"]}

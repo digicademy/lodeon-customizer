@@ -36,6 +36,7 @@ def files(story, title):
 
 class StoryBatchTest(unittest.TestCase):
     def setUp(self):
+        self.workspace = str(uuid4())
         root = Path(self.enterContext(TemporaryDirectory()))
         (root / ".data").mkdir()
         self.origin = "https://editor.example.org"
@@ -56,7 +57,7 @@ class StoryBatchTest(unittest.TestCase):
             manifest = {p: {"oid": Blob.from_string(b).id.decode(), "digest": output_digest(p, b)}
                         for p, b in self.editor[story].items()}
             revision = self.settings.stage_push(self.revision(), story, {"commit": "a" * 40, "base": "b" * 40,
-                                                "manifest": manifest, "chats": False}, self.author)
+                                                "manifest": manifest, "chats": False}, self.author, workspace=self.workspace)
             self.settings.finish_push(revision, story, "a" * 40, accepted=True)
             self.remote.update({story + "/" + p: b for p, b in files(story, "Edited in Git").items()})
         self.editor["diverged"] = files("diverged", "Edited in the Editor")
@@ -75,7 +76,8 @@ class StoryBatchTest(unittest.TestCase):
 
     def connect(self):
         grant = self.grants.connect(self.origin, models=False, graphs=False)
-        self.grants.update(self.origin, grant["grant"], {"stories": [{"id": s, "title": s} for s in self.stories]}, {})
+        roster = {"storyWorkspaceId": self.workspace, "stories": [{"id": s, "title": s} for s in self.stories]}
+        self.grants.update(self.origin, grant["grant"], roster, {})
 
     def prepare_pull(self, key, story, archive, **kwargs):
         with ZipFile(BytesIO(archive)) as entries:
@@ -124,6 +126,29 @@ class StoryBatchTest(unittest.TestCase):
         self.assertEqual([r["direction"] for r in retry["rows"]], ["current", "current", "conflict", "current"])
         self.assertEqual(self.confirm(retry, diverged="push")[2]["status"], "pushed")
         self.assertEqual(self.sent, ["outgoing", "sibling", "diverged"])
+
+    def test_returning_browser_pulls_the_other_browsers_edit_in_the_same_package(self):
+        story = "outgoing"
+        original_workspace, original = self.workspace, self.editor[story]
+        self.assertEqual(self.confirm(self.review(), outgoing="push")[0]["status"], "pushed")
+        self.workspace = str(uuid4())
+        grant = self.grants.connect(self.origin, models=False, graphs=False)
+        self.grants.update(self.origin, grant["grant"], {"stories": [], "storyWorkspaceId": self.workspace}, {})
+        opening = story_sync.review_open(self.server, {"reviewId": str(uuid4()), "revision": self.revision(),
+                                         "repo": self.repo, "branch": "main", "folder": story})
+        story_sync.confirm_pull(self.server, opening)
+        self.connect()
+        self.assertEqual(self.review()["rows"][0]["direction"], "current")
+        self.editor[story] = files(story, "Edited in browser B")
+        self.assertEqual(self.confirm(self.review(), outgoing="push")[0]["status"], "pushed")
+        self.workspace, self.editor[story] = original_workspace, original
+        self.connect()
+        self.assertEqual(self.review()["rows"][0]["direction"], "pull")
+        self.editor[story] = files(story, "Independent edit in browser A")
+        self.assertEqual(self.review()["rows"][0]["direction"], "conflict")
+        self.editor[story] = original
+        self.assertEqual(self.confirm(self.review(), outgoing="pull")[0]["status"], "pulled")
+        self.assertEqual(self.editor[story]["story.md"], b"Edited in browser B")
 
     def test_stale_content_external_commit_and_destination_never_reuse_the_decision(self):
         review = self.review()

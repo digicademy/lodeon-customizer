@@ -10,6 +10,8 @@ import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
+import yaml
+
 from lodeon_customizer import story_git_pull, story_git_push, story_sync
 from lodeon_customizer.grants import Grants
 from lodeon_customizer.model_form import FormError
@@ -22,6 +24,7 @@ from test_story_outputs import snapshot, zipped
 
 class StoryPushWorkflowTest(unittest.TestCase):
     def setUp(self):
+        self.workspace = str(uuid4())
         stack = self.stack = ExitStack()
         self.addCleanup(stack.close)
         root = Path(stack.enter_context(TemporaryDirectory()))
@@ -52,7 +55,8 @@ class StoryPushWorkflowTest(unittest.TestCase):
     def connect(self):
         grants = self.server.grants
         connection = grants.connect(self.origin, models=False, graphs=False)
-        grants.update(self.origin, connection["grant"], {"stories": [{"id": "one", "title": "Bari"}]}, {})
+        roster = {"storyWorkspaceId": self.workspace, "stories": [{"id": "one", "title": "Bari"}]}
+        grants.update(self.origin, connection["grant"], roster, {})
         return connection
 
     def review(self):
@@ -114,6 +118,25 @@ class StoryPushWorkflowTest(unittest.TestCase):
             self.review()
         self.push.assert_not_called()
 
+    def test_open_uses_the_bound_targets_chat_projection_for_the_new_workspace(self):
+        editor, remote = snapshot(), snapshot(chats=True)
+        remote[ARCHIVE] = zipped(remote)
+        self.versions(editor, remote)
+        for chats in (True, False):
+            with self.subTest(import_chats=chats):
+                # The one-time import's chat choice is independent of the
+                # destination. The next sync sees the Editor's chosen projection.
+                self.store.save_destination(self.revision(), "one", repo=self.repo, branch="main",
+                                            folder="stories/one", chats=not chats, zip=True)
+                self.workspace = str(uuid4())
+                owner = self.connect()
+                self.server.grants.update(self.origin, owner["grant"], {"storyWorkspaceId": self.workspace, "stories": []}, {})
+                opening = story_sync.review_open(self.server, {"repo": self.repo, "branch": "main", "folder": "stories/one",
+                    "chats": chats, "revision": self.revision(), "reviewId": str(uuid4())})
+                story_sync.confirm_pull(self.server, opening)
+                self.connect()
+                self.assertEqual(self.review()["direction"], "current")
+
     def deliver(self, plan, token, message, name, email, before_send):
         before_send(self.commit)
         self.assertEqual(self.store.snapshot()["destinations"]["one"]["pendingPush"]["commit"], self.commit)
@@ -153,6 +176,30 @@ class StoryPushWorkflowTest(unittest.TestCase):
             self.confirm(review)
         self.push.assert_not_called()
 
+    def test_pending_recovery_preserves_the_original_browser_unassigned_receipts_need_first_review(self):
+        editor, remote = snapshot(), {}
+        self.versions(editor, remote)
+        original_workspace = self.workspace
+        with patch.object(StoryDestinations, "finish_push", side_effect=OSError("interrupted")):
+            with self.assertRaisesRegex(FormError, "accepted"):
+                self.confirm(self.review())
+        remote.update(editor)
+        self.workspace = str(uuid4())
+        self.connect()
+        first = self.review()
+        self.assertTrue(first["firstSync"])
+        target = self.store.snapshot()["destinations"]["one"]
+        self.assertEqual(set(target["workspaces"]), {original_workspace})
+        self.assertNotIn("lastCommit", _view(self.server, self.store.snapshot())["destinations"]["one"])
+        # A destination saved before its Editor supplied workspace identities
+        # can still prove file ownership, but cannot identify this browser.
+        document = yaml.safe_load(self.store.path.read_bytes())
+        del document["destinations"][self.store.instance]["one"]["workspaces"]
+        self.store.path.write_text(yaml.safe_dump(document), encoding="utf-8")
+        self.workspace = original_workspace
+        self.connect()
+        self.assertTrue(self.review()["firstSync"])
+
     def test_orphan_previews_release_their_snapshot_after_expiry_revoke_and_roster_changes(self):
         grants = self.server.grants
         self.review()
@@ -166,7 +213,7 @@ class StoryPushWorkflowTest(unittest.TestCase):
         self.assertFalse(grants.story_reviews)
         connection = self.connect()
         self.review()
-        grants.update(self.origin, connection["grant"], {"stories": []}, {})
+        grants.update(self.origin, connection["grant"], {"storyWorkspaceId": self.workspace, "stories": []}, {})
         self.assertFalse(grants.story_reviews)
         self.connect()
         self.review()
@@ -196,7 +243,7 @@ class StoryPushWorkflowTest(unittest.TestCase):
                "assets/old.jpg": {"oid": "e" * 40, "digest": "e" * 64},
                "story.md": {"oid": "a" * 40, "digest": "a" * 64}}
         self.store.stage_push(self.revision(), "one", {"commit": self.commit, "base": "a" * 40, "manifest": old,
-                              "chats": False}, {"name": "Author", "email": "author@example.org"})
+                              "chats": False}, {"name": "Author", "email": "author@example.org"}, workspace=self.workspace)
         self.store.finish_push(self.revision(), "one", self.commit, accepted=True)
         review = self.review()
         self.assertEqual(review["direction"], "pull")
@@ -237,8 +284,12 @@ class StoryPushWorkflowTest(unittest.TestCase):
         self.setup_pull()
         self.store.save_destination(self.revision(), "one", repo=self.repo, branch="main",
                                     folder="stories/one", chats=True)
+        self.store.stage_push(self.revision(), "one", {"commit": self.commit, "base": "a" * 40,
+                              "manifest": self.plan.manifest, "chats": True},
+                              {"name": "Author", "email": "author@example.org"}, workspace=self.workspace)
+        self.store.finish_push(self.revision(), "one", self.commit, accepted=True)
         snapshot = self.store.snapshot()
-        self.server.grants.update(self.origin, self.connection["grant"], {"stories": []}, {})
+        self.server.grants.update(self.origin, self.connection["grant"], {"storyWorkspaceId": self.workspace, "stories": []}, {})
         source = {"reviewId": str(uuid4()), "revision": self.revision(), "repo": self.repo,
                   "branch": "main", "folder": "other/source"}
         review = story_sync.review_open(self.server, source)
