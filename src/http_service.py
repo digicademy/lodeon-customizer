@@ -6,6 +6,7 @@ import socket
 from io import BytesIO
 from threading import RLock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from time import monotonic
 
 import yaml
 from lodeon_model_runtime.wire import validate_payload
@@ -184,6 +185,25 @@ class ModelHandler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+        if (status >= 400 and self.close_connection and self.command == "POST"
+                and self.headers.get("Content-Length", "0") != "0"):
+            self._finish_rejected_upload()
+
+    def _finish_rejected_upload(self):
+        # Closing with incoming data still on the socket can reset the connection
+        # and discard the HTTP error on Windows. Send EOF before draining it.
+        try:
+            self.connection.shutdown(socket.SHUT_WR)
+            deadline = monotonic() + 1
+            remaining = JSON_BODY_LIMIT
+            while remaining and (wait := deadline - monotonic()) > 0:
+                self.connection.settimeout(wait)
+                chunk = self.connection.recv(min(64 * 1024, remaining))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+        except OSError:
+            pass  # The peer disconnected or the drain timed out after our reply.
 
     def _body(self, route):
         sizes = self.headers.get_all("Content-Length", [])

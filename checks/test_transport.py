@@ -1,12 +1,13 @@
 """Exercise the production loopback service with a local grant and one provider fixture."""
 
 import json
+import socket
 import tempfile
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPResponse
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -21,6 +22,31 @@ from lodeon_customizer.profiles import LocalModels
 
 
 class TransportTest(unittest.TestCase):
+    def test_denied_graph_post_delivers_response_while_client_is_still_sending(self):
+        origin = "https://lodeon.example"
+        models = SimpleNamespace(origin=origin, instance=origin, profile_ids=(), brokers={})
+        with ModelService(("127.0.0.1", 0), models) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                body = json.dumps({"query": " " * (256 * 1024)}).encode()
+                with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=3)) as conn:
+                    conn.connect()
+                    conn.sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 8192)
+                    conn.putrequest("POST", "/v1/graph")
+                    conn.putheader("Origin", origin)
+                    conn.putheader("Authorization", "Bearer expired")
+                    conn.putheader("Content-Type", "application/json")
+                    conn.putheader("Content-Length", str(len(body)))
+                    conn.endheaders()
+                    # The denial can cross the upload in flight. Control their order without a sleep.
+                    with HTTPResponse(conn.sock) as response:
+                        response.begin()
+                        conn.send(body)
+                        self.assertEqual(response.status, 403)
+                        self.assertEqual(json.loads(response.read()), {"error": {"code": "denied"}})
+            finally:
+                server.shutdown()
+
     def test_reviewed_graph_call_only_reaches_the_chosen_editor(self):
         origin = "https://lodeon.example"
         models = SimpleNamespace(origin=origin, instance=origin, profile_ids=(), brokers={}, instance_settings={})
