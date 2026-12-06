@@ -6,7 +6,7 @@
 
 ## RAGFlow and Zotero document sync
 
-**Steps 2.1–2.5 are implemented. Step 2.6 has passed local native acceptance. Verification of the five published downloads and the online guide is pending.** Open **Knowledge Graphs → selected graph → External Tools**
+**All six steps are complete. The public release was accepted on 6 December 2026.** Open **Knowledge Graphs → selected graph → External Tools**
 to see one tile per supported integration. Select **RAGFlow** to open the
 connections and sync area for this graph. The graph determines
 where the controls appear. Each provider determines what the user's own
@@ -89,8 +89,8 @@ A Chromium run used the desktop routes and two writable test sources. After a
 refused Zotero title update, reloading and retrying applied that update once.
 The reverse transfer uploaded and indexed one Zotero original in RAGFlow.
 Reading back the title, file bytes and index status confirmed both changes,
-and a fresh preview returned no differences. Native builds and the two-way
-roundtrip with disposable provider collections belong to Step 2.6.
+and a fresh preview returned no differences. Step 2.6 records the two-way
+test against the live providers.
 
 **Step 2.6 local acceptance, 6 December 2026.** The macOS Apple Silicon
 development build used Customizer `5e1b23ce` and Core `b4084872`.
@@ -107,11 +107,20 @@ travelled from Zotero to RAGFlow. Its SHA-256 matched and its text was indexed.
 The next preview returned zero differences. The test records, temporary Zotero
 collection and local dataset were removed and their absence verified.
 
-Public acceptance will use the existing five-platform `latest` pipeline.
-The current public downloads still report Customizer `a77d64cb`. After the
-Core, Customizer and Documentation changes reach their respective main
-branches, verify the five new archives, checksums and Core revision against
-their build and check the published User Guide’s document-sync instructions.
+**Step 2.6 public acceptance, 6 December 2026.** All five native runners passed
+the extracted-app check for Windows x64, macOS Intel and Apple Silicon, and
+Linux x64 and ARM64. Each archive downloaded anonymously from the release page
+matched the SHA-256 published by GitLab job `2552531`. Archive integrity,
+executable architecture and the bundled document-sync interface were verified
+for all five. Each identifies version `0.2.0`, channel `latest`, build
+`47580930841` (attempt 1), Customizer `a009f226` and Core `b4084872`.
+[Native build](https://github.com/digicademy/lodeon-customizer/actions/runs/47580930841) · [GitLab publication](https://gitlab.rlp.net/adwmainz/digicademy/lodeon/lodeon-customizer/-/pipelines/868392) · [Build-specific checksums](https://gitlab.rlp.net/api/v4/projects/62371/jobs/2552531/artifacts/dist/SHA256SUMS)
+
+The downloaded Apple Silicon app also passed a local first launch, setup,
+restart, RAGFlow dataset discovery and a model call with isolated settings.
+The published User Guide at Documentation `5233d400` covers both connections,
+credential storage, preview, confirmation and recovery.
+[Downloads](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-customizer/) · [Connect and browse](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/#browse-a-ragflow-dataset-or-zotero-library) · [Review and apply changes](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/#review-and-apply-document-changes)
 
 **Delivery and ownership.** The desktop owns its REST clients, graph-specific
 connections and local sync workflow. Package builds, release CI and the
