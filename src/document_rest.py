@@ -8,7 +8,7 @@ from urllib.parse import quote
 from urllib3 import PoolManager
 from urllib3.exceptions import HTTPError
 
-from .document_review_sources import bibliography, checked_original, original, reviewed_zotero_rows, rag_settings_signature
+from .document_review_sources import bibliography, original, reviewed_zotero_rows, rag_settings_signature
 from .graph_request import certificate_context
 from .model_form import FormError
 
@@ -17,11 +17,13 @@ ZOTERO_API = "https://api.zotero.org"
 PAGE_SIZE = 100
 
 
-def _get(pool, url, fields, headers, service):
+def _get(pool, url, fields, headers, service, *, optional=False):
     reply = pool.request("GET", url, fields=fields, headers=headers,
                          redirect=False, retries=False, timeout=30)
     if reply.status in (401, 403):
         raise FormError(f"{service} denied access. Check the API key and its read permissions.")
+    if optional and reply.status in (404, 405, 501):
+        return None, reply.headers
     if reply.status != 200:
         raise FormError(f"{service} returned HTTP {reply.status}. Check the selected source and try again.")
     return json.loads(reply.data), reply.headers
@@ -69,17 +71,55 @@ def _ragflow_status(doc):
             "SCHEDULE": "Queued", "5": "Queued", "QUEUED": "Queued"}.get(run, "Unknown")
 
 
-def _ragflow(pool, address, key, target, review, only_ids=None, sink=None, proofs=None):
+def _rag_marker(doc):
+    # Connector fingerprints can describe an upstream revision rather than file bytes.
+    digest = doc.get("content_hash")
+    if doc.get("source_type") == "local" and isinstance(digest, str) and re.fullmatch(r"[a-fA-F0-9]{32}", digest):
+        return digest.lower()
+    return ""
+
+
+def _rag_document_scope(doc, target):
+    if any(doc.get(field, target) != target for field in ("dataset_id", "knowledgebase_id", "kb_id")):
+        raise ValueError()
+
+
+def _rag_data(pool, url, fields, headers, *, optional=False):
+    result, _ = _get(pool, url, fields, headers, "RAGFlow", optional=optional)
+    if optional and (result is None or result.get("code") in (404, 405, 501)):
+        return None
+    if type(result.get("code")) is not int or result["code"] != 0:
+        raise FormError("RAGFlow declined the catalogue request. Check the API key and dataset access.")
+    return result.get("data") if optional else result["data"]
+
+
+def rag_file_marker(pool, url, headers, dataset, uid, doc):
+    """Read the selected local document's file fingerprint, when exposed by RAGFlow."""
+    if doc.get("id") != uid:
+        raise ValueError()
+    _rag_document_scope(doc, dataset)
+    marker = _rag_marker(doc)
+    if marker or doc.get("source_type") not in (None, "local"):
+        return marker
+    sample = _rag_data(pool, url + "/chunks", {"page": 1, "page_size": 1}, headers, optional=True)
+    # Older releases can return only the chunks, or no document until it is indexed.
+    if not isinstance(sample, dict) or sample.get("doc") in (None, {}):
+        return ""
+    detail = sample["doc"]
+    if detail.get("id") != uid:
+        raise ValueError()
+    _rag_document_scope(detail, dataset)
+    return _rag_marker(detail)
+
+
+def _ragflow(pool, address, key, target, review, only_ids=None, sink=None, originals=False, markers=False):
     base = address.rstrip("/")
     if not base.endswith("/api/v1"):
         base += "/api/v1"
     headers = {"Accept": "application/json", "Authorization": "Bearer " + key}
 
     def get(path, **fields):
-        result, _ = _get(pool, base + path, fields, headers, "RAGFlow")
-        if result.get("code") != 0:
-            raise FormError("RAGFlow declined the catalogue request. Check the API key and dataset access.")
-        return result["data"]
+        return _rag_data(pool, base + path, fields, headers)
 
     if target is None:
         datasets = {}
@@ -93,27 +133,39 @@ def _ragflow(pool, address, key, target, review, only_ids=None, sink=None, proof
         return [{"id": uid, "label": _text(row.get("name")) or uid} for uid, row in datasets.items()]
 
     path = "/datasets/" + _segment(target) + "/documents"
-    selected = get("/datasets", id=target)
-    if not isinstance(selected, list) or len(selected) != 1 or selected[0].get("id") != target:
-        raise FormError("The selected RAGFlow dataset is unavailable. Test the connection and select a dataset again.")
+
+    def by_id(uid):
+        page = get(path, ids=uid, page_size=2)
+        batch = page["docs"]
+        if (not _done(len(batch), None, page.get("total", page.get("total_datasets")), batch)
+                or len(batch) > 1 or any(doc["id"] != uid for doc in batch)):
+            raise ValueError()
+        if batch:
+            _rag_document_scope(batch[0], target)
+        return batch
+
     rows = {}
-    page = 1
-    total = selected[0].get("document_count")
-    while True:
-        result = get(path, page=page, page_size=PAGE_SIZE, orderby="create_time", desc="false")
-        batch = result["docs"]
-        _add_page(rows, batch, "id")
-        reported_total = result.get("total", result.get("total_datasets"))
-        if _done(len(rows), total, reported_total, batch):
-            break
-        total = reported_total
-        page += 1
+    if only_ids is not None:
+        for uid in sorted(only_ids):
+            _add_page(rows, by_id(uid), "id")
+    else:
+        selected = get("/datasets", id=target)
+        if not isinstance(selected, list) or len(selected) != 1 or selected[0].get("id") != target:
+            raise FormError("The selected RAGFlow dataset is unavailable. Test the connection and select a dataset again.")
+        page = 1
+        total = selected[0].get("document_count")
+        while True:
+            result = get(path, page=page, page_size=PAGE_SIZE, orderby="create_time", desc="false")
+            batch = result["docs"]
+            _add_page(rows, batch, "id")
+            reported_total = result.get("total", result.get("total_datasets"))
+            if _done(len(rows), total, reported_total, batch):
+                break
+            total = reported_total
+            page += 1
     records = []
     for uid, doc in rows.items():
-        if only_ids is not None and uid not in only_ids:
-            continue
-        if any(doc.get(field, target) != target for field in ("dataset_id", "knowledgebase_id")):
-            raise ValueError()
+        _rag_document_scope(doc, target)
         name = _text(doc.get("name"))
         metadata = doc.get("meta_fields") or {}
         title = _text(metadata.get("title")) if isinstance(metadata, dict) else ""
@@ -125,16 +177,30 @@ def _ragflow(pool, address, key, target, review, only_ids=None, sink=None, proof
                 raise ValueError()
             refs = [_text(value) for value in (doc.get("location"), metadata.get("source_url")) if _text(value)]
             row.update(filename=name, fields=bibliography(metadata, "RAGFlow"), refs=refs,
-                       itemType=_text(metadata.get("itemType")) or "document")
+                       itemType=_text(metadata.get("itemType")) or "document",
+                       size=doc.get("size"), updated=doc.get("update_time"), sourceType=_text(doc.get("source_type")),
+                       ragMarker=_rag_marker(doc), md5="", sha256="")
             row["settingsSignature"] = rag_settings_signature(doc)
-            revision = (doc["update_time"], doc["size"]) if doc.get("update_time") and "size" in doc else None
-            row.update(checked_original(uid, revision,
-                lambda: original(pool, base + path + "/" + _segment(uid), headers, "RAGFlow", name, sink=sink), proofs))
+            if row["size"] is not None and (type(row["size"]) is not int or row["size"] < 0):
+                raise ValueError()
+            url = base + path + "/" + _segment(uid)
+            if markers:
+                row["ragMarker"] = rag_file_marker(pool, url, headers, target, uid, doc)
+            if originals:
+                row.update(original(pool, url, headers, "RAGFlow", name, sink=sink))
+                if row["ragMarker"]:
+                    if _rag_marker(doc):
+                        fresh = by_id(uid)
+                        marker = _rag_marker(fresh[0]) if fresh else ""
+                    else:
+                        marker = rag_file_marker(pool, url, headers, target, uid, doc)
+                    if marker != row["ragMarker"]:
+                        raise FormError(f"The RAGFlow original for “{name}” changed during verification. Preview again.")
         records.append(row)
     return records
 
 
-def _zotero(pool, address, key, target, review, known_ids, only_ids=None, sink=None, proofs=None):
+def _zotero(pool, address, key, target, review, known_ids, only_ids=None, sink=None, originals=False):
     if not re.fullmatch(r"(users|groups)/[1-9][0-9]*", address):
         raise ValueError()
     base = f"{ZOTERO_API}/{address}"
@@ -164,6 +230,21 @@ def _zotero(pool, address, key, target, review, known_ids, only_ids=None, sink=N
                 return rows
             total = new_total
 
+    def items_by_key(keys):
+        rows = {}
+        keys = sorted(keys)
+        # Zotero's itemKey filter accepts at most 50 keys. Multi-item replies
+        # carry the library version, also for the follow-up read of parents.
+        for offset in range(0, len(keys), 50):
+            batch = keys[offset:offset + 50]
+            if any(not _text(uid) or "," in uid for uid in batch):
+                raise ValueError()
+            items, info = get("/items", {"itemKey": ",".join(batch), "includeTrashed": 1, "limit": len(batch)})
+            if int(info["Total-Results"]) != len(items) or any(row["key"] not in batch for row in items):
+                raise ValueError()
+            _add_page(rows, items, "key")
+        return rows
+
     if target is None:
         return [{"id": uid, "label": _text(row["data"].get("name")) or uid}
                 for uid, row in pages("/collections").items()]
@@ -171,19 +252,49 @@ def _zotero(pool, address, key, target, review, known_ids, only_ids=None, sink=N
     path = "/collections/" + _segment(target) + "/items/top" if target else "/items"
     # A trashed attachment still exists. Exclude its key from permanent-deletion evidence.
     library_filters = {"includeTrashed": 1} if review and known_ids else {}
-    entries = pages(path, **({} if target else library_filters))
+    if only_ids is not None:
+        entries = items_by_key(only_ids)
+    else:
+        entries = pages(path, **({} if target else library_filters))
     if review:
-        selected = set(entries) if target else None
-        library = pages("/items", **library_filters) if target else entries
-        if selected and selected - library.keys():
-            raise ValueError()
+        if only_ids is not None:
+            library = entries
+            parents = {entry["data"]["parentItem"] for entry in entries.values()
+                       if entry["data"].get("itemType") == "attachment" and entry["data"].get("parentItem")
+                       and not entry["data"].get("deleted")}
+            library.update(items_by_key(parents - library.keys()))
+            # A bibliographic record only represents itself while it has no
+            # attachments. Check a previously standalone item directly in
+            # case it has acquired an attachment since the inventory.
+            for uid in only_ids.intersection(library).difference(parents):
+                entry = library[uid]
+                data = entry["data"]
+                if (data.get("deleted") or data["itemType"] in {"attachment", "annotation", "note"}
+                        or entry.get("meta", {}).get("numChildren") == 0):
+                    continue
+                children, info = get("/items/" + _segment(uid) + "/children", {"itemType": "attachment", "limit": 1})
+                total = int(info["Total-Results"])
+                if (total < 0 or len(children) != min(1, total) or any(
+                        c["data"]["itemType"] != "attachment" or c["data"].get("parentItem") != uid
+                        or c["data"].get("deleted") for c in children)):
+                    raise ValueError()
+                _add_page(library, children, "key")
+            selected = ({uid for uid, entry in library.items() if target in entry["data"].get("collections", [])}
+                        if target else None)
+        else:
+            selected = set(entries) if target else None
+            library = pages("/items", **library_filters) if target else entries
+            if selected and selected - library.keys():
+                raise ValueError()
 
         def file(uid, label, *, html_snapshot):
             return original(pool, base + "/items/" + _segment(uid) + "/file", headers, "Zotero", label,
                             html_snapshot=html_snapshot, sink=sink)
 
-        records = reviewed_zotero_rows(library, selected, file, only_ids, proofs)
+        records = reviewed_zotero_rows(library, selected, file if originals else None, only_ids)
         missing = set(known_ids) - library.keys()
+        if only_ids is not None:
+            missing.intersection_update(only_ids)
         if missing:
             deletion_log, _ = get("/deleted", {"since": 0})
             deleted = deletion_log["items"]
@@ -233,23 +344,30 @@ def read_catalogue(kind, address, key, *, target=None):
     return _read(kind, address, key, target, review=False)
 
 
-def read_review_source(kind, address, key, *, target, known_ids=(), only_ids=None, sink=None, proofs=None):
-    """Read the selected records and original hashes for a single source, without persisting them."""
+def read_review_source(kind, address, key, *, target, known_ids=(), only_ids=None, originals=False,
+                       markers=False, sink=None):
+    """Read catalogue metadata. Original bytes are requested only for explicitly selected IDs."""
     if target is None or kind == "ragflow" and not target:
         raise FormError("Choose a dataset or library before previewing.")
-    if sink is not None and (only_ids is None or len(only_ids) != 1 or proofs is not None):
+    if only_ids is not None:
+        only_ids = set(only_ids)
+    if originals and only_ids is None:
+        raise ValueError("Select the records whose original files should be read.")
+    if sink is not None and (not originals or only_ids is None or len(only_ids) != 1):
         raise ValueError("Select exactly one original to transfer.")
-    return _read(kind, address, key, target, review=True, known_ids=known_ids, only_ids=only_ids, sink=sink, proofs=proofs)
+    return _read(kind, address, key, target, review=True, known_ids=known_ids, only_ids=only_ids,
+                 originals=originals, markers=markers, sink=sink)
 
 
-def _read(kind, address, key, target, *, review, known_ids=(), only_ids=None, sink=None, proofs=None):
+def _read(kind, address, key, target, *, review, known_ids=(), only_ids=None, originals=False,
+          markers=False, sink=None):
     service = "RAGFlow" if kind == "ragflow" else "Zotero"
     try:
         with PoolManager(ssl_context=certificate_context()) as pool:
             if kind == "ragflow":
-                return _ragflow(pool, address, key, target, review, only_ids, sink, proofs)
+                return _ragflow(pool, address, key, target, review, only_ids, sink, originals, markers)
             if kind == "zotero":
-                return _zotero(pool, address, key, target, review, known_ids, only_ids, sink, proofs)
+                return _zotero(pool, address, key, target, review, known_ids, only_ids, sink, originals)
             raise ValueError()
     except FormError:
         raise

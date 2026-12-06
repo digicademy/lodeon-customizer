@@ -12,7 +12,7 @@ from urllib3 import PoolManager
 from urllib3.exceptions import HTTPError
 
 from . import document_rest
-from .document_review_sources import BIBLIOGRAPHIC_FIELDS, _storage_url, original as verify_original
+from .document_review_sources import BIBLIOGRAPHIC_FIELDS, _storage_url
 from .graph_request import certificate_context
 from .model_form import FormError
 
@@ -149,9 +149,6 @@ class _Library:
                    json.dumps(values).encode(), {204})
         _require_fields(self.item(uid), values)
 
-    def file_hash(self, uid, name):
-        return verify_original(self.pool, self.url(uid) + "/file", self.headers, "Zotero", name)["sha256"]
-
     def upload(self, uid, stream, name, md5, old_md5):
         url = self.url(uid) + "/file"
         condition = {"If-Match": old_md5} if old_md5 else {"If-None-Match": "*"}
@@ -206,22 +203,22 @@ def _apply(library, target, row, rag, zotero, stream, receipt):
                                          or action == "field" and document["version"] != zotero["version"]):
             _changed()
     if action == "field":
-        field = row["field"]
-        if field not in BIBLIOGRAPHIC_FIELDS or field not in zotero["fields"]:
+        fields = row["fields"]
+        if not fields or any(f not in BIBLIOGRAPHIC_FIELDS or f not in zotero["fields"] for f in fields):
             _changed()
-        value = rag["fields"][field]
-        if receipt.get("patching") and owner.get(field) == value:
+        values = {f: rag["fields"][f] for f in fields}
+        if all(owner.get(f) == v for f, v in values.items()):
             return result
-        if owner["version"] != zotero["parentVersion"] or owner.get(field) != zotero["fields"][field]:
+        if owner["version"] != zotero["parentVersion"] or any(owner.get(f) != zotero["fields"][f] for f in fields):
             _changed()
         receipt["patching"] = True
-        library.patch(parent, owner["version"], {field: value})
+        library.patch(parent, owner["version"], values)
         return result
     if not child or document["linkMode"] not in {"imported_file", "imported_url"}:
         _changed()
     if action == "remove":
         if (document["version"] != zotero["version"]
-                or library.file_hash(child, document["filename"]) != zotero["sha256"]):
+                or not zotero.get("md5") or document.get("md5") != zotero["md5"]):
             _changed()
         receipt["deleting"] = True
         library.patch(child, document["version"], {"deleted": 1})
@@ -238,17 +235,15 @@ def _apply(library, target, row, rag, zotero, stream, receipt):
         _require_fields(document, {"filename": name})
     else:
         if action == "file":
-            if (document["version"] != zotero["version"] or not old_md5 or document.get("md5") != old_md5
-                    or library.file_hash(child, old_name) != zotero["sha256"]):
+            if document["version"] != zotero["version"] or not old_md5 or document.get("md5") != old_md5:
                 _changed()
         elif document.get("md5"):
             _changed()
         receipt["uploading"] = True
-        library.upload(child, stream, name, new_md5, old_md5)
+        library.upload(child, stream() if callable(stream) else stream, name, new_md5, old_md5)
     document = library.item(child)
     _require_fields(document, {"filename": name, "md5": new_md5})
-    if (document.get("deleted") or (document.get("parentItem") or child) != parent
-            or library.file_hash(child, name) != rag["sha256"]):
+    if document.get("deleted") or (document.get("parentItem") or child) != parent:
         _changed()
     if format_changed:
         content_type = mimetypes.guess_type(name)[0] or "application/octet-stream"

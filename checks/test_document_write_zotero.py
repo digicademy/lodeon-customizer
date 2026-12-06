@@ -99,7 +99,7 @@ class ZoteroApplyTests(TestCase):
         self.addCleanup(pool.stop)
 
     def apply(self, kind, zotero=None, **keys):
-        row = dict(kind=kind, document="doc", item="", attachment="", **({"field": "title"} if kind == "field" else {}))
+        row = dict(kind=kind, document="doc", item="", attachment="", **({"fields": ["title"]} if kind == "field" else {}))
         row.update(keys)
 
         def checkpoint():
@@ -158,6 +158,14 @@ class ZoteroApplyTests(TestCase):
         self.apply("remove", record, item="P", attachment="A")
         self.assertEqual(self.api.items["A"]["deleted"], 1)
         self.assertNotIn("deleted", self.api.items["P"])
+
+    def test_multiple_fields_use_one_versioned_patch(self):
+        record = self.existing()
+        record["fields"]["date"] = self.api.items["P"]["date"] = "1900"
+        self.rag["fields"]["date"] = "1901"
+        self.apply("field", record, item="P", attachment="A", fields=["title", "date"])
+        self.assertEqual(len(self.api.posts), 1)
+        self.assertEqual((self.api.items["P"]["title"], self.api.items["P"]["date"]), ("Notes", "1901"))
 
     def test_denied_or_stale_change_preserves_library(self):
         record = self.existing()

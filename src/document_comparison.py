@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 
+from .document_originals import marker
 
 PROVIDERS = {"ragflow": "RAGFlow", "zotero": "Zotero"}
 FIELD_NAMES = {"abstractNote": "abstract", "publicationTitle": "publication title", "url": "URL"}
@@ -67,15 +68,49 @@ def _difference(doc, record, field, baseline):
                 directions[0] if len(directions) == 1 else "")
 
 
+def _file_change(doc, record, prior):
+    if not record.get("stored"):
+        return None
+    before = prior.get("sha256")
+    if doc.get("sha256") and record.get("sha256"):
+        return _difference(doc, record, "original", {"original": before} if before else {})
+    markers = (marker("ragflow", doc), marker("zotero", record))
+    agreed = (prior.get("ragMarker"), prior.get("zoteroMd5"))
+    comparable = before and all(markers) and all(agreed) and not (record.get("snapshot") and not record.get("sha256"))
+    if comparable:
+        sides = [side for side, now, old in zip(PROVIDERS, markers, agreed) if now != old]
+        if not sides:
+            return None
+        if len(sides) == 1:
+            side = sides[0]
+            return _row("file", "Changed original", "The file changed in " + PROVIDERS[side] + ".",
+                        doc["id"], record, "original", [_choice(side, "Use " + PROVIDERS[side] + " file")])
+    detail = "Check the file contents to compare the originals. You can apply metadata separately."
+    if comparable:
+        detail = "Both file fingerprints changed. Check whether the two originals now have identical contents."
+    elif before and prior.get("ragSize") is not None and doc.get("size") is not None and prior["ragSize"] != doc["size"]:
+        detail = "The size of the RAGFlow file changed. Check the originals before choosing which file to keep."
+    return {**_row("unverified", "Original not verified", detail,
+                   doc["id"], record, "original"), "verify": True}
+
+
 def _pair_rows(doc, record, prior):
     if not record["inScope"]:
         return [_row("skip", doc["filename"], "Already in Zotero, outside the selected collection.", doc["id"], record)]
     common = prior.get("fields", {})
     rows = [_difference(doc, record, field, common)
             for field in sorted(doc["fields"].keys() | record["fields"].keys())]
-    if doc.get("sha256") and record.get("sha256"):
-        rows.append(_difference(doc, record, "original", {"original": prior["sha256"]} if prior.get("sha256") else {}))
-    return [row for row in rows if row]
+    rows.append(_file_change(doc, record, prior))
+    rows = [row for row in rows if row]
+    same = doc.get("sha256") and doc["sha256"] == record.get("sha256")
+    new_agreement = same and (prior.get("sha256") != doc["sha256"] or doc.get("ragMarker") and
+                              (doc["ragMarker"], record.get("md5")) != (prior.get("ragMarker"), prior.get("zoteroMd5")))
+    common_changed = any(doc["fields"][f] == record["fields"][f] and common.get(f) != doc["fields"][f]
+                         for f in doc["fields"].keys() & record["fields"].keys())
+    if not any(row["choices"] for row in rows) and (new_agreement or common_changed or not prior and not record.get("stored")):
+        rows.append(_row("pair", "Confirm match", "Remember the matching catalogue values for future comparisons.",
+                         doc["id"], record, choices=[_choice("both", "Remember match")], default="both"))
+    return rows
 
 
 def _can_remove(record, prior):
@@ -87,12 +122,23 @@ def _can_remove(record, prior):
             record.get("sha256") == prior["sha256"] and surviving == agreed)
 
 
-def _unmatched(source, record):
+def _unmatched(source, record, *, unchecked_peer=False):
     rag = source == "ragflow"
     doc, item = (record["id"], None) if rag else ("", record)
     title = record["title"]
-    if not record.get("sha256"):
+    transferable = rag or record.get("stored")
+    if not transferable or record.get("reason"):
         return _row("skip", title, record.get("reason") or "This reference has no transferable original file.", doc, item)
+    has_evidence = record.get("sha256") or (record.get("ragMarker") if rag else record.get("md5") and not record.get("snapshot"))
+    if unchecked_peer or not has_evidence:
+        if not rag and unchecked_peer and has_evidence:
+            return _row("skip", title, "Check the unpaired RAGFlow originals before adding this attachment.",
+                        doc, item)
+        if rag and unchecked_peer and record.get("sha256"):
+            return _row("skip", title, "A Zotero attachment has no file checksum. Check that attachment before adding this document.",
+                        doc, item)
+        return {**_row("unverified", title, "Check the original before adding it or identifying its counterpart.",
+                       doc, item, "original"), "verify": True}
     label = "Add to Zotero" if rag else "Add to RAGFlow"
     operation = "Create a Zotero item with its file attached." if rag else "Upload and index the file in RAGFlow."
     return _row("add", title, f"{record['filename']} · {operation}", doc, item,
@@ -113,7 +159,7 @@ def _index(rows, field):
 
 
 def _matches(doc, prior, catalogues):
-    refs, parents, files, outside, names = catalogues
+    refs, parents, files, md5s, outside, names = catalogues
     strong = set(files.get(doc["sha256"], ()))
     constraints = []
     for ref in doc["refs"]:
@@ -130,6 +176,11 @@ def _matches(doc, prior, catalogues):
     if not prior and doc.get("md5") in outside:
         possible.update(outside[doc["md5"]])
         problem = "A possible file match is outside the selected Zotero collection."
+    # A provider MD5 locates candidates for SHA-256 verification. It cannot bind an item.
+    by_md5 = md5s.get(doc.get("md5"), set())
+    if by_md5 - strong:
+        possible.update(by_md5)
+        problem = "Check the matching originals to establish the attachment identity."
     if not possible:
         possible.update(*(names.get(name, ()) for name in _names(doc)))
         if possible:
@@ -168,8 +219,23 @@ def compare_documents(ragflow, zotero, confirmed=None, *, zotero_writable=True):
         for name in _names(row):
             names[name].add(key)
     indexes = (_index(records, "ref"), _index(records, "parentRef"), _index(records, "sha256"),
+               _index({k: r for k, r in records.items() if r["inScope"] and r.get("stored")}, "md5"),
                _index({k: r for k, r in records.items() if not r["inScope"]}, "md5"), names)
-    matches = {key: _matches(doc, confirmed.get(key), indexes) for key, doc in docs.items()}
+    # A renamed/recreated RAGFlow document can have the same provider fingerprint
+    # as a previously bound document. Reserve the candidate until its bytes are checked.
+    by_marker = defaultdict(set)
+    for pair in confirmed.values():
+        if pair.get("ragMarker") and pair["attachment"]:
+            by_marker[pair["ragMarker"]].add(pair["attachment"])
+    matches = {}
+    for key, doc in docs.items():
+        possible, strong, problem = _matches(doc, confirmed.get(key), indexes)
+        if key not in confirmed and not doc.get("sha256"):
+            possible_duplicates = by_marker.get(doc.get("ragMarker"), set())
+            if possible_duplicates - strong:
+                possible.update(possible_duplicates)
+                problem = "This RAGFlow file has the fingerprint of a previously matched document. Check the original."
+        matches[key] = possible, strong, problem
     children = _index(records, "parent")
     owners = defaultdict(set)
     for key, (_, strong, _) in matches.items():
@@ -192,6 +258,10 @@ def compare_documents(ragflow, zotero, confirmed=None, *, zotero_writable=True):
                 and matches[docid][:2] == ({key}, {key}) and not matches[docid][2] and owners[key] == {docid}):
             bound_paths[key] = docs[docid]["filename"]
     rows = []
+    unchecked_docs = any(not d.get("sha256") and k not in confirmed and not matches[k][1]
+                         for k, d in docs.items())
+    unknown_items = [r for k, r in records.items() if r.get("stored") and k not in owners]
+    missing_checksum = any(not (r.get("md5") or r.get("sha256")) for r in unknown_items)
     for docid, doc in docs.items():
         candidates, _, problem = matches[docid]
         prior = confirmed.get(docid, {})
@@ -203,7 +273,8 @@ def compare_documents(ragflow, zotero, confirmed=None, *, zotero_writable=True):
         live_candidates.update(candidates)
         held.update(candidates)
         if not candidates:
-            rows.append(_unmatched("ragflow", doc))
+            needs_check = missing_checksum or bool(unknown_items and not doc.get("md5"))
+            rows.append(_unmatched("ragflow", doc, unchecked_peer=needs_check))
             continue
         key = next(iter(candidates)) if len(candidates) == 1 else None
         record = records.get(key)
@@ -221,12 +292,15 @@ def compare_documents(ragflow, zotero, confirmed=None, *, zotero_writable=True):
         if not problem and prior and (_owner(record) != prior["item"] or
                 (record["itemType"] == "attachment") != bool(prior["attachment"])):
             problem = "The attachment or its bibliographic parent changed. Verify the link before syncing."
-        if not problem and not prior and record.get("sha256") and doc["sha256"] != record["sha256"]:
+        if not problem and not prior and record.get("sha256") and doc["sha256"] and doc["sha256"] != record["sha256"]:
             problem = "The linked Zotero attachment contains different bytes. Verify the original before syncing."
         if problem:
             names_found = [f"{records[k]['filename'] or records[k]['title']} ({k})" for k in sorted(candidates) if k in records]
             where = " Zotero: " + ", ".join(names_found) + "." if names_found else ""
             rows.append(_row("skip", doc["filename"], problem + where, docid, record))
+            if not doc.get("sha256") or (record and record.get("inScope") and record.get("stored") and not record.get("sha256")):
+                # Check this document only. Conflicting identities still require unique evidence afterwards.
+                rows[-1]["verify"] = bool(not record or record["inScope"])
         else:
             rows.extend(_pair_rows(doc, record, prior))
 
@@ -243,13 +317,21 @@ def compare_documents(ragflow, zotero, confirmed=None, *, zotero_writable=True):
             continue
         if not record["inScope"]:
             rows.append(_row("skip", record["title"], "Already in Zotero, outside the selected collection.", docid, record))
-        elif target not in live_candidates and owners[target] == {docid} and _owner(record) == prior["item"] and _can_remove(record, prior):
+        elif (target not in live_candidates and owners[target] == {docid} and _owner(record) == prior["item"]
+              and _can_remove(record, prior) and not any(
+                  k not in confirmed and not d.get("sha256") and
+                  (not prior.get("ragMarker") or not d.get("ragMarker") or prior["ragMarker"] == d["ragMarker"]) and
+                  (prior.get("ragSize") is None or d.get("size") in (None, prior["ragSize"]))
+                  for k, d in docs.items())):
             rows.append(_row("remove", record["title"], "The bound RAGFlow document is missing. Its Zotero attachment still matches the last sync.",
                              docid, record, choices=[_choice("ragflow", "Move the Zotero attachment to trash")]))
         else:
             rows.append(_row("skip", record["title"], "The previously linked RAGFlow document is missing. Check the surviving record.", docid, record))
+            if target not in live_candidates and _owner(record) == prior["item"] and record.get("stored") and not record.get("sha256"):
+                rows[-1]["verify"] = True
 
-    rows.extend(_unmatched("zotero", record) for key, record in records.items() if key not in held and record["inScope"])
+    rows.extend(_unmatched("zotero", record, unchecked_peer=unchecked_docs)
+                for key, record in records.items() if key not in held and record["inScope"])
     _sibling_conflicts(rows, docs)
     if not zotero_writable:
         for row in rows:
@@ -258,4 +340,9 @@ def compare_documents(ragflow, zotero, confirmed=None, *, zotero_writable=True):
                     choice["disabledReason"] = "Write access to the selected Zotero library is required."
                     if row["default"] == "ragflow":
                         row["default"] = ""
+    for row in rows:
+        doc = docs.get(row["document"], {})
+        record = records.get(row["attachment"] or row["item"], {})
+        row["recordTitle"] = record.get("title") or doc.get("title") or row["title"]
+        row["filename"] = doc.get("filename") or record.get("filename", "")
     return rows

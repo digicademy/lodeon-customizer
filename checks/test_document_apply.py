@@ -9,6 +9,8 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
+import yaml
+
 from lodeon_customizer import document_connections as documents, document_sync
 from lodeon_customizer.configuration import initialize
 from lodeon_customizer.model_form import FormError
@@ -42,6 +44,7 @@ class DocumentApplyTest(TestCase):
         self.zotero = []
         self.files = {r["sha256"]: r["title"].encode() for r in self.rag}
         self.failure = ""
+        self.reads = []
         self.enterContext(patch.object(documents, "_read", side_effect=self.browse))
         self.enterContext(patch.object(documents, "read_review_source", side_effect=self.read_source))
         self.writer = self.enterContext(patch.object(document_sync, "apply_to_zotero", side_effect=self.write))
@@ -59,8 +62,9 @@ class DocumentApplyTest(TestCase):
             return [{"id": "scores", "label": "Scores"}] if kind == "ragflow" else []
         return self.rag if kind == "ragflow" else self.zotero
 
-    def read_source(self, kind, address, key, *, target, known_ids=(), only_ids=None, sink=None, proofs=None):
+    def read_source(self, kind, address, key, *, target, known_ids=(), only_ids=None, sink=None, originals=False, markers=False):
         self.assertEqual(key, "fixture-" + kind)
+        self.reads.append((kind, only_ids, originals, sink is not None))
         rows = self.rag if kind == "ragflow" else self.zotero
         if only_ids is not None:
             rows = [r for r in rows if r["id"] in only_ids or r.get("parent") in only_ids]
@@ -157,11 +161,7 @@ class DocumentApplyTest(TestCase):
     def test_changed_source_and_denied_write_can_be_reviewed_again(self):
         rid = self.preview()["reviewId"]
         selected = [{"row": 0, "source": "ragflow", "confirmed": False}]
-        self.rag[0]["fields"]["title"] = "Updated before confirmation"
-        with self.assertRaisesRegex(FormError, "changed"):
-            self.sync("apply", rid, selections=selected)
-        self.writer.assert_not_called()
-        self.rag[0] = doc("one", "One")
+        # Confirmation reuses the exact preview. The selected entry is checked at its write boundary.
         self.sync("apply", rid, selections=selected)
         self.rag[0]["fields"]["title"] = "Updated after preview"
         changed = self.sync("continue", rid, position=0)["progress"]
@@ -189,8 +189,8 @@ class DocumentApplyTest(TestCase):
                 self.rag.append(deepcopy(source))
             dest = self.rag[0]
             if row["kind"] == "field":
-                field = row["field"]
-                dest["fields"][field] = zotero["fields"][field]
+                for field in row["fields"]:
+                    dest["fields"][field] = zotero["fields"][field]
                 dest["title"] = dest["fields"]["title"]
             else:
                 self.assertEqual(stream.read(), self.files[zotero["sha256"]])
@@ -216,11 +216,174 @@ class DocumentApplyTest(TestCase):
         for choice in choices:
             choice["confirmed"] = review["rows"][choice["row"]]["kind"] == "file"
         self.sync("apply", rid, selections=choices)
-        for position in range(len(choices)):
-            progress = self.sync("continue", rid, position=position)["progress"]
-            self.assertEqual(progress["done"], position + 1, progress["error"])
+        progress = self.sync("continue", rid, position=0)["progress"]
+        self.assertEqual((progress["done"], progress["total"]), (1, 1), progress["error"])
         self.assertEqual(self.rag[0]["fields"], item["fields"])
         self.assertEqual(self.rag[0]["id"], "replacement")
         self.assertEqual(self.rag_writer.call_args.args[3]["kind"], "file")
         self.assertEqual(self.preview()["rows"], [])
         self.writer.assert_not_called()
+
+    def test_multiple_changes_form_one_diff_and_read_no_original(self):
+        rag = self.rag[0]
+        self.rag = [rag]
+        item = attached(rag)
+        self.zotero = [item]
+        rag["fields"].update(date="1901", url="", language="")
+        item["fields"].update(title="New title", date="1899", url="https://example.org", language="de")
+        rag["refs"] = [item["ref"]]
+        review = documents.DocumentReview(self.server, self.scope, {"revisions": self.revisions}, lambda: None)
+        review.path.parent.mkdir(parents=True, exist_ok=True)
+        review.path.write_text(yaml.safe_dump({rag["id"]: {"item": item["parent"], "attachment": item["id"],
+            "sha256": rag["sha256"], "fields": {"title": "One", "date": "1899", "url": "", "language": ""}}}))
+        plan = self.preview()
+        decisions = [{"row": index, "source": r["default"]} for index, r in enumerate(plan["rows"]) if r["kind"] == "field"]
+        self.assertEqual(len(decisions), 4)
+
+        def copy_fields(address, key, target, row, r, z, stream, receipt, checkpoint):
+            self.assertIsNone(stream)
+            destination, source = (item, r) if key == "fixture-zotero" else (rag, z)
+            destination["fields"].update({f: source["fields"][f] for f in row["fields"]})
+            return {k: row[k] for k in ("document", "item", "attachment")}
+
+        self.writer.side_effect = self.rag_writer.side_effect = copy_fields
+        self.assertFalse(any(binary or stream for _, _, binary, stream in self.reads))
+        self.reads.clear()
+        rid = plan["reviewId"]
+        start = self.sync("apply", rid, selections=decisions)["progress"]
+        self.assertEqual(start["total"], 1)
+        self.assertEqual(self.reads, [])
+        complete = self.sync("continue", rid, position=0)["progress"]
+        self.assertEqual(complete["state"], "complete", complete["error"])
+        self.assertTrue(all(ids and not binary and not stream for _, ids, binary, stream in self.reads))
+        self.assertEqual(self.writer.call_count, 1)
+        self.assertEqual(self.writer.call_args.args[3]["fields"], ["date"])
+        self.assertEqual(self.rag_writer.call_count, 1)
+        self.assertCountEqual(self.rag_writer.call_args.args[3]["fields"], ["title", "url", "language"])
+        self.assertEqual(rag["fields"], item["fields"])
+        self.assertFalse(any(r["kind"] == "field" for r in self.preview()["rows"]))
+
+    def test_sibling_documents_update_their_shared_zotero_parent_once(self):
+        one, two = self.rag
+        first, second = attached(one), attached(two, parent="p-one")
+        self.zotero = [first, second]
+        one["refs"], two["refs"] = [first["ref"]], [second["ref"]]
+        for row in self.rag + self.zotero:
+            row["fields"] = {"title": "Original", "date": "1999"}
+        one["fields"]["title"] = "Updated"
+        two["fields"]["date"] = "2000"
+        review = documents.DocumentReview(self.server, self.scope, {"revisions": self.revisions}, lambda: None)
+        review.path.parent.mkdir(parents=True, exist_ok=True)
+        prior = {rag["id"]: {"item": "p-one", "attachment": item["id"], "sha256": rag["sha256"],
+                             "fields": {"title": "Original", "date": "1999"}}
+                 for rag, item in zip(self.rag, self.zotero)}
+        review.path.write_text(yaml.safe_dump(prior))
+        plan = self.preview()
+        decisions = [{"row": index, "source": "ragflow"} for index, row in enumerate(plan["rows"]) if row["kind"] == "field"]
+        self.assertEqual(len(decisions), 2)
+
+        def copy_parent(address, key, target, row, rag, zotero, stream, receipt, checkpoint):
+            for item in self.zotero:
+                item["fields"].update({field: rag["fields"][field] for field in row["fields"]})
+                item["parentVersion"] += 1
+            return {k: row[k] for k in ("document", "item", "attachment")}
+
+        self.writer.side_effect = copy_parent
+        rid = plan["reviewId"]
+        self.assertEqual(self.sync("apply", rid, selections=decisions)["progress"]["total"], 2)
+        for pos in (0, 1):
+            progress = self.sync("continue", rid, position=pos)["progress"]
+            self.assertEqual(progress["done"], pos + 1, progress["error"])
+        self.assertEqual(self.writer.call_count, 1)
+        self.assertCountEqual(self.writer.call_args.args[3]["fields"], ["title", "date"])
+
+    def test_previous_pending_write_is_verified_before_remaining_fields_are_reviewed(self):
+        rag = self.rag[0]
+        before = deepcopy(rag)
+        zotero = attached(rag)
+        # Simulate the old process losing the acknowledgement after RAGFlow wrote the title.
+        rag["fields"]["title"] = zotero["fields"]["title"] = "Changed"
+        self.zotero = [zotero]
+        ids = {"document": rag["id"], "item": zotero["parent"], "attachment": zotero["id"]}
+        operation = {"row": {**ids, "kind": "field", "field": "title", "title": "Title"},
+                     "label": "Use Zotero title", "ragflow": before, "zotero": zotero,
+                     "source": "zotero", "receipt": {"metadata": "before"}}
+        review = documents.DocumentReview(self.server, self.scope, {"revisions": self.revisions}, lambda: None)
+        review.path.parent.mkdir(parents=True, exist_ok=True)
+        document_sync._save(document_sync._journal(review.path), {"reviewId": "old-review", "done": 0,
+                            "operations": [operation, {**operation, "receipt": {}}]})
+        progress = self.preview()["progress"]
+        self.assertTrue(progress["oldReview"] and progress["canResume"])
+        self.assertFalse(progress["canDiscard"])
+        progress = self.sync("continue", "old-review", position=0)["progress"]
+        self.assertEqual(progress["done"], 1, progress["error"])
+        self.assertTrue(progress["canDiscard"] and progress["oldReview"])
+        self.assertFalse(progress["canResume"])
+        self.rag_writer.assert_not_called()
+        self.sync("discard", "old-review")
+        self.assertEqual(review.confirmed()[rag["id"]]["fields"]["title"], "Changed")
+
+    def test_interrupted_replacement_never_overwrites_a_third_file(self):
+        rag = self.rag[0]
+        rag["ragMarker"] = "a" * 32
+        item = attached(rag)
+        self.zotero = [item]
+        ids = {"document": rag["id"], "item": item["parent"], "attachment": item["id"]}
+        review = documents.DocumentReview(self.server, self.scope, {"revisions": self.revisions}, lambda: None)
+        for source, target, key, receipt in (
+            ("ragflow", item, "md5", {"uploading": True}),
+            ("zotero", rag, "ragMarker", {"staged": "replacement"}),
+        ):
+            with self.subTest(source=source):
+                entry = {"row": ids, "file": {"kind": "file", "source": source}, "ragflow": deepcopy(rag),
+                         "zotero": deepcopy(item), "receipt": {"file": receipt},
+                         "proof": {"md5": rag["md5"], "sha256": rag["sha256"]}}
+                reviewed = target[key]
+                target[key] = "b" * 32
+                with self.assertRaisesRegex(FormError, "destination file changed"):
+                    document_sync._transfer(review, entry, lambda: None)
+                self.writer.assert_not_called()
+                self.rag_writer.assert_not_called()
+                target[key] = reviewed
+
+    def test_new_hash_only_match_rechecks_each_original_before_writing_metadata(self):
+        rag = self.rag[0]
+        self.rag = [rag]
+        rag["ragMarker"] = "9" * 32
+        item = attached(rag)
+        item["fields"]["title"] = "Revised title"
+        self.zotero = [item]
+        for remote, field in ((rag, "ragMarker"), (item, "md5")):
+            with self.subTest(field=field):
+                plan = self.preview()
+                index, = [i for i, row in enumerate(plan["rows"]) if row.get("field") == "title"]
+                rid = plan["reviewId"]
+                self.sync("apply", rid, selections=[{"row": index, "source": "zotero"}])
+                previous = remote[field]
+                remote[field] = "f" * 32
+                progress = self.sync("continue", rid, position=0)["progress"]
+                self.assertEqual((progress["state"], progress["done"]), ("paused", 0), progress)
+                self.assertIn("originals used to match", progress["error"])
+                self.writer.assert_not_called()
+                self.rag_writer.assert_not_called()
+                review = documents.DocumentReview(self.server, self.scope, {"revisions": self.revisions}, lambda: None)
+                self.assertEqual(review.confirmed(), {})
+                self.sync("discard", rid)
+                remote[field] = previous
+
+    def test_previous_pending_upload_resumes_for_an_existing_stored_file(self):
+        uploaded = self.rag[0]
+        item = attached(uploaded)
+        self.zotero = [{**item, "snapshot": False}]
+        ids = {"document": "", "item": item["parent"], "attachment": item["id"]}
+        operation = {"row": {**ids, "kind": "add"}, "source": "zotero", "label": "Add attachment",
+                     "ragflow": None, "zotero": item, "receipt": {"staged": uploaded["id"]}}
+        review = documents.DocumentReview(self.server, self.scope, {"revisions": self.revisions}, lambda: None)
+        review.path.parent.mkdir(parents=True, exist_ok=True)
+        document_sync._save(document_sync._journal(review.path), {"reviewId": "old", "done": 0, "operations": [operation]})
+        self.rag_writer.return_value = {**ids, "document": uploaded["id"]}
+        progress = self.sync("continue", "old", position=0)["progress"]
+        self.assertEqual(progress["state"], "complete", progress["error"])
+        self.assertTrue(progress["oldReview"])
+        self.assertEqual(self.rag_writer.call_args.args[7]["staged"], uploaded["id"])
+        self.assertFalse(any(binary or stream for _, _, binary, stream in self.reads))

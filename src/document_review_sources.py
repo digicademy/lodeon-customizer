@@ -118,19 +118,7 @@ def original(pool, url, headers, service, label, *, html_snapshot=False, sink=No
                         "The comparison is incomplete. Check file access and preview again.") from None
 
 
-def checked_original(uid, revision, read, proofs):
-    """Reuse a previously verified hash only for the same provider file revision."""
-    if proofs is None or not revision:
-        return read()
-    known = proofs.get(uid)
-    if known and known[0] == revision:
-        return known[1]
-    result = read()
-    proofs[uid] = (revision, result)
-    return result
-
-
-def reviewed_zotero_rows(entries, selected, get_original, only_ids=None, proofs=None):
+def reviewed_zotero_rows(entries, selected, get_original=None, only_ids=None):
     """A stored child and its siblings compare separately, sharing their parent's fields."""
     children = {}
     parents = {}
@@ -158,6 +146,7 @@ def reviewed_zotero_rows(entries, selected, get_original, only_ids=None, proofs=
             filename = data.get("filename", "") if attachment else ""
             mode = data["linkMode"] if attachment else ""
             stored = mode in {"imported_file", "imported_url"}
+            snapshot = mode == "imported_url" and data.get("contentType") in {"text/html", "application/xhtml+xml"}
             title = fields.get("title") or data.get("title") or filename or uid
             checksum = data.get("md5") or ""
             if checksum and not re.fullmatch(r"[a-fA-F0-9]{32}", checksum):
@@ -167,14 +156,11 @@ def reviewed_zotero_rows(entries, selected, get_original, only_ids=None, proofs=
                    "ref": record_link(entry), "version": entry["version"], "parentVersion": parent["version"],
                    "inScope": in_scope, "fields": fields, "title": title, "filename": filename,
                    "itemType": data["itemType"], "parentType": parent["data"]["itemType"],
-                   "linkMode": mode, "stored": stored,
+                   "linkMode": mode, "stored": stored, "snapshot": snapshot,
                    "attachmentTitle": data.get("title", "") if attachment else "",
-                   "md5": checksum.lower(), "sha256": ""}
-            if in_scope and stored:
-                snapshot = mode == "imported_url" and data.get("contentType") in {"text/html", "application/xhtml+xml"}
-                revision = (row["version"], checksum, snapshot) if checksum else None
-                evidence = checked_original(row["id"], revision,
-                    lambda: get_original(row["id"], filename or title, html_snapshot=snapshot), proofs)
+                   "reportedMd5": checksum.lower(), "md5": checksum.lower(), "sha256": ""}
+            if in_scope and stored and get_original is not None:
+                evidence = get_original(row["id"], filename or title, html_snapshot=snapshot)
                 if evidence.get("reason"):
                     row["stored"] = False
                 elif checksum and checksum.lower() != evidence["md5"]:

@@ -46,6 +46,10 @@
 .doc-record, .doc-review-item { padding: .65rem 0; overflow-wrap: anywhere; }
 .doc-record + .doc-record, .doc-review-item + .doc-review-item { border-top: 1px solid var(--lodeon-border); }
 .doc-review-item .kg-note { margin: .3rem 0 .3rem 1.5rem; }
+.doc-entry-title { margin: 0; font-size: 1rem; }
+.doc-entry-title + .kg-note { display: block; margin-inline-start: 0; }
+.doc-entry-change { margin-top: .55rem; }
+.doc-entry-change > button { margin-top: .3rem; }
 .doc-review-choices { border: 0; padding: 0; margin: 0; min-width: 0; }
 .doc-review-choices legend { padding: 0; }
 .doc-check { display: flex; align-items: baseline; gap: .5rem; }

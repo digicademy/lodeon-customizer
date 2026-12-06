@@ -3,6 +3,7 @@
 from hashlib import sha256
 import json
 import re
+from tempfile import TemporaryFile
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -11,6 +12,7 @@ import yaml
 from . import document_sync
 from .configuration import ConfigError, instance_origin
 from .document_comparison import compare_documents
+from .document_originals import CheckedOriginals, marker, version
 from .document_rest import read_catalogue as _read, read_review_source
 from .import_source import local_path, mapping
 from .local_credentials import LocalCredentials
@@ -23,11 +25,18 @@ class DocumentCredentials(LocalCredentials):
         super().__init__()
         self.read_counts = {}
         self.previews = {}
-        self.sync_originals = {}
+        self.originals = CheckedOriginals()
 
     @staticmethod
     def _key(service, reference):
         return ("LODEON Customizer Documents " + service, reference)
+
+    def invalidate(self, revision):
+        self.read_counts.pop(revision, None)
+        self.originals.clear(revision=revision)
+        for path, ticket in list(self.previews.items()):
+            if revision in ticket["revisions"].values():
+                self.previews.pop(path, None)
 
 
 def _settings(root):
@@ -110,7 +119,11 @@ def _confirmed(root, scope, sources):
                 or not isinstance(pair.get("item"), str) or not pair["item"]
                 or not isinstance(pair.get("attachment"), str) or pair["attachment"] in attachments
                 or not isinstance(pair.get("fields"), dict) or not isinstance(pair.get("sha256"), str)
-                or not re.fullmatch(r"(?:[a-f0-9]{64})?", pair["sha256"])):
+                or not re.fullmatch(r"(?:[a-f0-9]{64})?", pair["sha256"])
+                or any(not isinstance(pair.get(k, ""), str) or not re.fullmatch(r"(?:[a-f0-9]{32})?", pair.get(k, ""))
+                       for k in ("ragMarker", "zoteroMd5"))
+                or pair.get("ragSize") is not None and (type(pair["ragSize"]) is not int or pair["ragSize"] < 0)
+                or type(pair.get("zoteroSnapshot", False)) is not bool):
             raise FormError("The saved document sync history could not be read. Check the open package.")
         if pair["attachment"]:
             attachments.add(pair["attachment"])
@@ -125,6 +138,7 @@ class DocumentReview:
             self.root, self.credentials = server.data, server.document_credentials
             self.rows = self.check()
             self.path = _history_path(self.root, scope, self.rows)
+            self.proof_scope = (self.path, *sorted(self.revisions.items()))
 
     def check(self, *, require_browse=False):
         with self.server.settings_lock:
@@ -152,6 +166,18 @@ class DocumentReview:
 
     def read(self, kind, **options):
         address, key, target = self.connection(kind)
+        originals = options.get("originals")
+        if originals and options.get("only_ids") and len(options["only_ids"]) == 1:
+            uid, = options["only_ids"]
+            checked = self.credentials.originals
+            with checked.lock:
+                cached = (self.proof_scope, kind, uid) in checked.files
+            if cached:
+                catalogue = read_review_source(kind, address, key, target=target, only_ids={uid},
+                                               markers=kind == "ragflow", known_ids=options.get("known_ids", ()))
+                if len(catalogue) == 1 and checked.restore(self.proof_scope, kind, catalogue[0], options.get("sink")):
+                    self.check()
+                    return catalogue
         result = read_review_source(kind, address, key, target=target, **options)
         self.check()
         return result
@@ -159,27 +185,54 @@ class DocumentReview:
     def confirmed(self):
         return _confirmed(self.root, self.scope, self.rows)
 
-    def inventory(self, *, sync=False):
+    def inventory(self, *, sync=False, observed=None):
         confirmed = self.confirmed()
         known = {pair["attachment"] for pair in confirmed.values() if pair["attachment"]}
-        options = {"ragflow": {}, "zotero": {"known_ids": known}}
-        if sync:
-            # One active confirmation's hashes, scoped to the current credentials and source pair.
-            key = (self.path, *sorted(self.revisions.items()))
-            cache = self.credentials.sync_originals
-            if key not in cache:
-                cache.clear()
-                cache[key] = {"ragflow": {}, "zotero": {}}
-            for kind in options:
-                options[kind]["proofs"] = cache[key][kind]
+        options = {"ragflow": {"markers": not sync}, "zotero": {"known_ids": known}}
         sources = {kind: self.read(kind, **args) for kind, args in options.items()}
+        if sync:
+            # At a creation/removal boundary read markers only where file identity matters.
+            expected = (observed or {}).get("ragflow") or {}
+            checked = self.credentials.originals.ids(self.proof_scope, "ragflow")
+            live = {r["id"] for r in sources["zotero"] if not r.get("deleted")}
+            removal = (observed or {}).get("file", {}).get("kind") == "remove"
+            ids = {r["id"] for r in sources["ragflow"] if not r.get("ragMarker") and (
+                r["id"] == expected.get("id") or r["id"] in checked or
+                removal and r["id"] not in confirmed or
+                r["id"] in confirmed and confirmed[r["id"]]["attachment"] not in live)}
+            marked = {r["id"]: r for r in self.read("ragflow", only_ids=ids, markers=True)} if ids else {}
+            sources["ragflow"] = [marked.get(r["id"], r) for r in sources["ragflow"]]
+            # The selected original will be rechecked at the file-write boundary.
+            # For an unmarked provider, the reviewed bytes only identify candidates
+            # in this fresh catalogue; never promote them to a confirmed file marker.
+            for kind, records in sources.items():
+                old = (observed or {}).get(kind) or {}
+                if old.get("sha256") and not marker(kind, old):
+                    for record in records:
+                        if record["id"] == old["id"] and not marker(kind, record) and not record.get("deleted"):
+                            record.update(sha256=old["sha256"], md5=old.get("md5", ""))
+        return self.comparison(sources, confirmed)
+
+    def comparison(self, sources, confirmed):
+        attachments = {p["attachment"]: p for p in confirmed.values() if p["attachment"]}
+        for kind, records in sources.items():
+            for record in records:
+                if record.get("deleted"):
+                    continue
+                self.credentials.originals.restore(self.proof_scope, kind, record)
+                prior = (confirmed if kind == "ragflow" else attachments).get(record["id"], {})
+                key = "ragMarker" if kind == "ragflow" else "zoteroMd5"
+                if (prior.get("sha256") and prior.get(key) and prior[key] == marker(kind, record)
+                        and (kind == "ragflow" or bool(record.get("snapshot")) == prior.get("zoteroSnapshot", False))
+                        and not record.get("sha256") and record.get("inScope", True)):
+                    record["sha256"] = prior["sha256"]
+                    if kind == "ragflow":
+                        record["md5"] = prior.get("zoteroMd5", "")
         rows = compare_documents(sources["ragflow"], sources["zotero"], confirmed,
                                  zotero_writable=not self.rows["zotero"]["public"])
         if self.confirmed() != confirmed:
             raise FormError("The last confirmed sync changed. Preview again.")
-        digest = sha256(json.dumps([self.path.stem, self.revisions, confirmed, sources, rows],
-                                   sort_keys=True, ensure_ascii=True).encode()).hexdigest()
-        return digest, rows, sources
+        return rows, sources
 
 
 def pending(server, scope, summary):
@@ -188,23 +241,98 @@ def pending(server, scope, summary):
     return document_sync.pending(_history_path(server.data, scope, summary))
 
 
-def preview(server, scope, fields, recheck):
+def preview(server, scope, fields, recheck, *, verify=False):
     review = DocumentReview(server, scope, fields, recheck)
     result = {"targets": {kind: row["label"] for kind, row in review.rows.items()}}
     current = document_sync.pending(review.path)
     if current:
         return {**result, "progress": current}
     review.check(require_browse=True)
-    digest, rows, _ = review.inventory()
+    previous = review.credentials.previews.get(review.path)
+    if verify:
+        if not previous or previous["id"] != fields.get("reviewId") or previous["revisions"] != review.revisions:
+            raise FormError("Reopen the current review before checking an original.")
+        index = fields.get("row")
+        if type(index) is not int or not 0 <= index < len(previous["rows"]) or not previous["rows"][index].get("verify"):
+            raise FormError("Choose an original from the current review.")
+        confirmed = previous["confirmed"]
+        if review.confirmed() != confirmed:
+            raise FormError("The last confirmed sync changed. Preview again.")
+        sources = _verify_row(review, previous["rows"][index], previous["sources"])
+        rows, sources = review.comparison(sources, confirmed)
+    else:
+        review.credentials.originals.clear(review.proof_scope)
+        confirmed = review.confirmed()
+        rows, sources = review.inventory()
     review_id = uuid4().hex
     with server.settings_lock:
         review.check()
-        review.credentials.previews[review.path] = (review_id, digest)
+        if (verify and review.credentials.previews.get(review.path) is not previous) or review.confirmed() != confirmed:
+            raise FormError("The review changed. Open the current comparison again.")
+        review.credentials.previews[review.path] = {"id": review_id, "rows": rows, "sources": sources,
+                                                  "confirmed": confirmed, "revisions": review.revisions}
     return {**result, "reviewId": review_id, "rows": rows}
 
 
+def _verify_row(review, row, sources):
+    sources = {kind: [record.copy() for record in records] for kind, records in sources.items()}
+    records = {kind: {r["id"]: r for r in items} for kind, items in sources.items()}
+
+    def check(kind, uid):
+        previous = records[kind].get(uid)
+        if not previous or previous.get("deleted"):
+            return
+        if kind == "zotero" and not (previous.get("inScope") and previous.get("stored")):
+            return
+        if previous.get("sha256") and marker(kind, previous):
+            current = review.read(kind, only_ids={uid}, markers=kind == "ragflow")
+            if (len(current) == 1 and version(kind, current[0]) == version(kind, previous)
+                    and current[0].get("inScope", True) and current[0].get("parent") == previous.get("parent")):
+                previous.update({**current[0], "sha256": previous["sha256"], "md5": previous["md5"]})
+                return
+        stream = TemporaryFile()
+        try:
+            actual = review.read(kind, only_ids={uid}, originals=True, markers=kind == "ragflow", sink=stream)
+            if len(actual) != 1 or actual[0]["id"] != uid:
+                raise FormError("The selected document changed. Open a new review.")
+            current = actual[0]
+            if kind == "zotero" and (current.get("parent") != previous.get("parent") or not current.get("inScope")):
+                raise FormError("The attachment left the selected library or collection. Open a new review.")
+            if current.get("sha256") and marker(kind, current):
+                review.credentials.originals.keep(review.proof_scope, kind, current, stream)
+                stream = None
+            previous.clear()
+            previous.update(current)
+        finally:
+            if stream is not None:
+                stream.close()
+
+    check("ragflow", row["document"])
+    zotero = row["attachment"]
+    if zotero:
+        check("zotero", zotero)
+    elif row["document"] in records["ragflow"]:
+        # A RAGFlow original can locate a renamed Zotero attachment by its declared MD5.
+        # Verify the candidate's actual SHA-256 before accepting a new binding.
+        md5 = records["ragflow"][row["document"]].get("md5")
+        candidates = [r for r in sources["zotero"] if md5 and r.get("md5") == md5 and r.get("inScope") and r.get("stored")]
+        if len(candidates) == 1:
+            zotero = candidates[0]["id"]
+            check("zotero", zotero)
+    rag = records["ragflow"].get(row["document"], {})
+    zot = records["zotero"].get(zotero, {})
+    if rag.get("sha256") and rag["sha256"] == zot.get("sha256"):
+        for kind, uid in (("ragflow", rag["id"]), ("zotero", zot["id"])):
+            review.credentials.originals.release_bytes(review.proof_scope, kind, uid)
+    return sources
+
+
 def sync(server, scope, operation, fields, recheck):
-    return document_sync.sync(DocumentReview(server, scope, fields, recheck), operation, fields)
+    review = DocumentReview(server, scope, fields, recheck)
+    result = document_sync.sync(review, operation, fields)
+    if operation == "discard" or result.get("progress", {}).get("state") == "complete":
+        review.credentials.originals.clear(review.proof_scope)
+    return result
 
 
 def action(server, scope, kind, operation, fields, recheck):
@@ -240,7 +368,7 @@ def action(server, scope, kind, operation, fields, recheck):
             if not settings[name]:
                 del settings[name]
             replace_bytes(path, yaml.safe_dump(settings, allow_unicode=True).encode())
-            credentials.read_counts.pop(old["revision"], None)
+            credentials.invalidate(old["revision"])
         return {"message": "Source disconnected."}
 
     options = old if operation == "browse" else fields
@@ -306,7 +434,7 @@ def action(server, scope, kind, operation, fields, recheck):
             replace_bytes(path, yaml.safe_dump(settings, allow_unicode=True).encode())
             credentials.read_counts[row["revision"]] = len(records)
             if old:
-                credentials.read_counts.pop(old["revision"], None)
+                credentials.invalidate(old["revision"])
     except Exception:
         if not public:
             credentials.forget(*args, native=row["remember"])

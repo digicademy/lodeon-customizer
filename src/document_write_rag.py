@@ -9,7 +9,7 @@ from uuid import uuid4
 from urllib3 import PoolManager
 from urllib3.exceptions import HTTPError
 
-from .document_rest import _segment
+from .document_rest import _segment, rag_file_marker
 from .document_review_sources import BIBLIOGRAPHIC_FIELDS, bibliography, original as read_original, rag_settings_signature
 from .graph_request import certificate_context
 from .model_form import FormError
@@ -103,7 +103,33 @@ class _Dataset:
         if proof["sha256"] != digest:
             raise FormError("The RAGFlow original changed. Preview the changes again.")
 
-    def fields(self, key, values, current):
+    def file_marker(self, key):
+        doc = self.document(key)
+        if not doc:
+            raise FormError("The reviewed RAGFlow document disappeared. Preview the changes again.")
+        return rag_file_marker(self.pool, self.root + "/documents/" + _segment(key), self.headers, self.dataset, key, doc)
+
+    def verify_staged(self, key, digest):
+        marker = self.file_marker(key)
+        if marker and self.receipt.get("verifiedStage") == marker:
+            return
+        self.verify_file(key, digest)
+        if marker and self.file_marker(key) != marker:
+            raise FormError("The staged RAGFlow original changed during verification.")
+        self.receipt["verifiedStage"] = marker
+        self.checkpoint()
+
+    def verify_predecessor(self, key, reviewed):
+        marker = self.file_marker(key) if reviewed.get("ragMarker") else ""
+        if marker:
+            if marker != reviewed["ragMarker"]:
+                raise FormError("The RAGFlow original changed. Preview the changes again.")
+        elif reviewed.get("sha256"):
+            self.verify_file(key, reviewed["sha256"])
+        else:
+            raise FormError("Check the original file before replacing or removing this document.")
+
+    def fields(self, key, values, current, *, checked_fields=False):
         updates = []
         for field, value in values.items():
             if current.get(field) == value:
@@ -115,7 +141,7 @@ class _Dataset:
         if not updates:
             return
         before = _fingerprint({key: current.get(key) for key in values})
-        if self.receipt.get("metadata") not in (None, before):
+        if not checked_fields and self.receipt.get("metadata") not in (None, before):
             raise FormError("The RAGFlow metadata changed after the previous attempt. Inspect the document.")
         result = self.request("POST", "/metadata/update", mark={"metadata": before},
                               data={"selector": {"document_ids": [key]}, "updates": updates})
@@ -151,14 +177,13 @@ class _Dataset:
             if suffix and not (suffix[1:].isascii() and suffix[1:].isalnum()):
                 raise FormError("The original filename has an unsupported extension.")
             marker = "lodeon-" + uuid4().hex + suffix
-            docs = self.request("POST", "/documents", upload=(marker, source), mark={"marker": marker})
+            docs = self.request("POST", "/documents", upload=(marker, source() if callable(source) else source), mark={"marker": marker})
             if len(docs) != 1 or docs[0].get("name") != marker:
                 raise FormError("RAGFlow did not confirm the uploaded document. Inspect the dataset.")
             doc = docs[0]
         if not doc or not doc.get("id") or doc["id"] == predecessor:
             raise FormError("The staged RAGFlow document is missing or has an unexpected ID.")
         key = doc["id"]
-        self.verify_file(key, digest)
         if not receipt.get("staged"):
             receipt["staged"] = key
             self.checkpoint()
@@ -202,7 +227,6 @@ def _check_old(dataset, doc, expected):
             or ((doc.get("meta_fields") or {}).get("itemType") or "document") != expected["itemType"]
             or rag_settings_signature(doc) != expected["settingsSignature"]):
         raise FormError("The RAGFlow document changed. Preview the changes again.")
-    dataset.verify_file(doc["id"], expected["sha256"])
 
 
 def _configure_staged(dataset, key, old, filename):
@@ -229,20 +253,21 @@ def _write(dataset, row, rag, zotero, source):
     kind, old_id = row["kind"], row["document"]
     old = dataset.document(old_id) if old_id else None
     if kind == "field":
-        field = row["field"]
-        if not old or field not in BIBLIOGRAPHIC_FIELDS or field not in zotero["fields"]:
-            raise FormError("The selected metadata field is unavailable.")
+        fields = row["fields"]
+        if not old or not fields or any(f not in BIBLIOGRAPHIC_FIELDS or f not in zotero["fields"] for f in fields):
+            raise FormError("The selected metadata fields are unavailable.")
         current = old.get("meta_fields") or {}
-        value = bibliography(current, "RAGFlow").get(field)
-        if value == zotero["fields"][field] and receipt.get("metadata"):
-            return old_id
-        if value != rag["fields"].get(field):
-            raise FormError("The RAGFlow field changed. Preview the changes again.")
-        dataset.fields(old_id, {field: _values(zotero)[field]}, current)
+        values = bibliography(current, "RAGFlow")
+        for field in fields:
+            if values.get(field) != rag["fields"].get(field) and values.get(field) != zotero["fields"][field]:
+                raise FormError("The RAGFlow metadata changed. Preview the changes again.")
+        encoded = _values(zotero)
+        dataset.fields(old_id, {f: encoded[f] for f in fields}, current, checked_fields=True)
         return old_id
     if kind == "remove":
         if old is not None:
             _check_old(dataset, old, rag)
+            dataset.verify_predecessor(old_id, rag)
             dataset.remove(old_id)
         elif receipt.get("deleting") != old_id:
             raise FormError("The RAGFlow document has already disappeared. Preview the changes again.")
@@ -275,13 +300,13 @@ def _write(dataset, row, rag, zotero, source):
             desired["itemType"] = zotero["parentType"]
     if not receipt.get("deleting"):
         dataset.fields(key, desired, dataset.document(key).get("meta_fields") or {})
+    dataset.verify_staged(key, digest)
     if old:
         staged = dataset.document(key)
         if (any((staged.get("meta_fields") or {}).get(k) != v for k, v in desired.items())
                 or _fingerprint(_settings(dataset.document(old_id))) != receipt["predecessor"]):
             raise FormError("The documents changed during indexing. The predecessor has been preserved.")
-        dataset.verify_file(key, digest)
-        dataset.verify_file(old_id, rag["sha256"])
+        dataset.verify_predecessor(old_id, rag)
         if str(staged.get("status")) != str(old["status"]):
             dataset.edit(key, {"enabled": int(old["status"])})
             staged = dataset.document(key)

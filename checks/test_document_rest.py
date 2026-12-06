@@ -35,6 +35,41 @@ class CatalogueEndpoint(BaseHTTPRequestHandler):
         pass
 
 
+class TargetedParentTest(TestCase):
+    def test_metadata_only_parent_gaining_an_attachment_has_no_independent_review_row(self):
+        pool = Mock()
+        parent = {"key": "BOOK0001", "version": 4, "meta": {"numChildren": 0},
+                  "data": {"itemType": "book", "title": "Score", "collections": ["SET00001"]}}
+        attachment = {"key": "FILE0001", "version": 2, "data": {
+            "itemType": "attachment", "parentItem": "BOOK0001", "linkMode": "imported_file"}}
+        children = []
+        requests = []
+
+        def reply(method, url, *, fields, **_):
+            requests.append((url.rsplit("/", 1)[-1], fields))
+            if url.endswith("/items"):
+                self.assertEqual(fields["itemKey"], parent["key"])
+                rows = [parent]
+            else:
+                self.assertTrue(url.endswith("/items/BOOK0001/children"))
+                self.assertEqual(fields, {"itemType": "attachment", "limit": 1})
+                rows = children
+            return Mock(status=200, data=json.dumps(rows).encode(),
+                        headers={"Last-Modified-Version": "6", "Total-Results": str(len(rows))})
+
+        pool.request.side_effect = reply
+        def read():
+            return document_rest._zotero(pool, "groups/123", "key", "SET00001", True, (), {parent["key"]})
+
+        self.assertEqual([row["id"] for row in read()], [parent["key"]])
+        self.assertEqual(len(requests), 1)
+        parent["meta"]["numChildren"] = 1  # A note alone leaves the parent eligible.
+        self.assertEqual([row["id"] for row in read()], [parent["key"]])
+        children.append(attachment)
+        self.assertEqual(read(), [])
+        self.assertEqual([name for name, _ in requests], ["items", "items", "children", "items", "children"])
+
+
 class DocumentRestTest(TestCase):
     def setUp(self):
         self.endpoint = self.enterContext(HTTPServer(("127.0.0.1", 0), CatalogueEndpoint))
@@ -129,28 +164,65 @@ class DocumentRestTest(TestCase):
     def test_review_reads_ragflow_original_retains_path_and_checks_it_is_a_file(self):
         body = b"Score" * 100_000
         url = "https://www.zotero.org/groups/music/items/FILE0001"
-        doc = {"id": "score", "name": "scores/a.pdf", "meta_fields": {
+        marker = "ac" * 16
+        doc = {"id": "score", "name": "scores/a.pdf", "size": len(body), "source_type": "local", "meta_fields": {
             "title": "Title", "creators": '[{"creatorType":"author","name":"Ensemble"}]', "source_url": url,
         }}
         disposition = {"Content-Disposition": "attachment"}
+        detail = {"source_type": "local", "id": "score", "dataset_id": "test", "content_hash": marker}
+        marker_status = 200
+        replaced_during_download = False
         def reply(path, query):
             if path.endswith("/datasets"):
                 return 200, {}, {"code": 0, "data": [{"id": "test", "document_count": 1}]}
             if path.endswith("/documents"):
                 return 200, {}, {"code": 0, "data": {"docs": [doc], "total": 1}}
+            if path.endswith("/score/chunks"):
+                return marker_status, {}, {"code": 0, "data": {"doc": detail}}
             if path.endswith("/datasets/test/documents/score"):
+                if replaced_during_download:
+                    detail["content_hash"] = "bd" * 16
                 return 200, disposition, body
             return 404, {}, {}
         self.endpoint.reply = reply
         read = document_rest.read_review_source
+        args = {"target": "test", "only_ids": {"score"}}
         row, = read("ragflow", self.address, "rag-key", target="test")
+        self.assertEqual((row["sha256"], row["ragMarker"], row["size"]), ("", "", len(body)))
+        self.assertEqual(len(self.endpoint.calls), 2)
+        self.endpoint.calls.clear()
+        row, = read("ragflow", self.address, "rag-key", markers=True, **args)
+        self.assertEqual((row["sha256"], row["ragMarker"]), ("", marker))
+        self.assertEqual([(p.split("/")[-1], q) for p, q, _ in self.endpoint.calls], [
+            ("documents", {"ids": ["score"], "page_size": ["2"]}), ("chunks", {"page": ["1"], "page_size": ["1"]})])
+        detail["source_type"] = "connector"
+        row, = read("ragflow", self.address, "rag-key", markers=True, **args)
+        self.assertEqual(row["ragMarker"], "")
+        detail["dataset_id"] = "other"
+        with self.assertRaises(FormError):
+            read("ragflow", self.address, "rag-key", markers=True, **args)
+        marker_status = 404
+        row, = read("ragflow", self.address, "rag-key", markers=True, **args)
+        self.assertEqual(row["ragMarker"], "")
+        marker_status = 403
+        with self.assertRaisesRegex(FormError, "denied access"):
+            read("ragflow", self.address, "rag-key", markers=True, **args)
+        self.endpoint.calls.clear()
+        row, = read("ragflow", self.address, "rag-key", originals=True, **args)
         self.assertEqual(row["sha256"], hashlib.sha256(body).hexdigest())
+        self.assertEqual([p.rsplit("/", 1)[-1] for p, _, _ in self.endpoint.calls], ["documents", "score"])
         self.assertEqual(row["refs"], [url])
         self.assertEqual(row["filename"], "scores/a.pdf")
         self.assertEqual(row["fields"], {"title": "Title", "creators": [{"creatorType": "author", "name": "Ensemble"}]})
         disposition.clear()
         with self.assertRaisesRegex(FormError, "original.*scores/a.pdf"):
-            read("ragflow", self.address, "rag-key", target="test")
+            read("ragflow", self.address, "rag-key", originals=True, **args)
+        disposition["Content-Disposition"] = "attachment"
+        detail.update(dataset_id="test", source_type="local")
+        marker_status = 200
+        replaced_during_download = True
+        with self.assertRaisesRegex(FormError, "changed during verification"):
+            read("ragflow", self.address, "rag-key", markers=True, originals=True, **args)
 
     def test_review_reads_only_selected_zotero_files_and_verifies_each_digest(self):
         body = b"Test score"
@@ -158,7 +230,7 @@ class DocumentRestTest(TestCase):
         def record(key, **data):
             return {"key": key, "version": 5, "data": data,
                     "links": {"alternate": {"href": "https://www.zotero.org/groups/music/items/" + key}}}
-        book = record("BOOK0001", title="Parent", itemType="book")
+        book = record("BOOK0001", title="Parent", itemType="book", collections=["SET00001"])
         file = record("FILE0001", title="Child", itemType="attachment", parentItem="BOOK0001",
                       filename="one.pdf", linkMode="imported_file", md5=checksum)
         outside = record("FILE0002", title="Other", itemType="attachment", filename="two.pdf",
@@ -175,6 +247,9 @@ class DocumentRestTest(TestCase):
                 data = paths[path]
                 if path == "/items" and query.get("includeTrashed") != ["1"]:
                     data = [row for row in data if not row["data"].get("deleted")]
+                if "itemKey" in query:
+                    keys = query["itemKey"][0].split(",")
+                    data = [row for row in data if row["key"] in keys]
                 return 200, {"Last-Modified-Version": "6", "Total-Results": str(len(data))}, data
             return 404, {}, {}
         self.endpoint.reply = reply
@@ -186,11 +261,29 @@ class DocumentRestTest(TestCase):
                          ("BOOK0001", "Parent", "Child"))
         self.assertEqual(selected["parentRef"], book["links"]["alternate"]["href"])
         self.assertEqual(selected["ref"], file["links"]["alternate"]["href"])
-        self.assertEqual(selected["sha256"], hashlib.sha256(body).hexdigest())
+        self.assertEqual((selected["sha256"], selected["md5"]), ("", checksum))
         self.assertEqual((other["inScope"], other["sha256"], other["md5"]), (False, "", checksum))
+        self.assertFalse(any(path.endswith("/file") for path, _, _ in self.endpoint.calls))
+        self.endpoint.calls.clear()
+        selected, = document_rest.read_review_source("zotero", "groups/123", "key", only_ids={"FILE0001"}, **args)
+        self.assertTrue(selected["inScope"])
+        self.assertEqual([q["itemKey"] for _, q, _ in self.endpoint.calls], [["FILE0001"], ["BOOK0001"]])
+        self.endpoint.calls.clear()
+        by_id = {"only_ids": {"FILE0001", "FILE0002", "GONE0001", "TRASH001"}, "originals": True, **args}
+        rows = document_rest.read_review_source("zotero", "groups/123", "key", **by_id)
+        self.assertEqual(rows[-1], deleted)
+        selected = next(row for row in rows if row["id"] == "FILE0001")
+        self.assertEqual(selected["sha256"], hashlib.sha256(body).hexdigest())
+        self.assertEqual((selected["reportedMd5"], selected["md5"]), (checksum, checksum))
+        self.assertEqual([path.rsplit("/", 1)[-1] for path, _, _ in self.endpoint.calls],
+                         ["items", "items", "file", "deleted"])
+        del file["data"]["md5"]
+        row, = document_rest.read_review_source("zotero", "groups/123", "key", target="",
+                                                only_ids={"FILE0001"}, originals=True)
+        self.assertEqual((row["reportedMd5"], row["md5"]), ("", checksum))
         file["data"]["md5"] = "0" * 32
         with self.assertRaisesRegex(FormError, "original.*changed"):
-            document_rest.read_review_source("zotero", "groups/123", "key", **args)
+            document_rest.read_review_source("zotero", "groups/123", "key", **by_id)
 
     def test_zotero_file_redirect_uses_separate_request_without_credentials(self):
         pool = Mock()

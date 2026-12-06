@@ -34,8 +34,10 @@ class Reply:
 
 
 class DatasetWire:
-    def __init__(self):
+    def __init__(self, *, markers=False):
+        self.markers = markers
         self.docs, self.blobs, self.writes = {}, {}, []
+        self.downloads = []
         self.before = lambda *_: None
         self.after = lambda *_: None
         self.deny = None
@@ -44,6 +46,8 @@ class DatasetWire:
         doc = {"id": key, "dataset_id": "selected", "name": name, "meta_fields": {},
                "run": "UNSTART", "chunk_count": 0, "status": "1", "chunk_method": "naive",
                "parser_config": {}}
+        if self.markers:
+            doc.update(source_type="local", content_hash=sha256(data).hexdigest()[:32])
         self.docs[key], self.blobs[key] = doc, data
         return doc
 
@@ -57,7 +61,11 @@ class DatasetWire:
                 else:
                     docs = [d for d in self.docs.values() if fields["keywords"] in d["name"]]
                 return Reply({"docs": docs, "total": len(docs)})
-            return Reply(self.blobs[path.removeprefix("/documents/")])
+            key = path.removeprefix("/documents/")
+            if key.endswith("/chunks"):
+                return Reply({"doc": self.docs[key.removesuffix("/chunks")]})
+            self.downloads.append(key)
+            return Reply(self.blobs[key])
         self.writes.append((method, path))
         self.before(method, path)
         if self.deny:
@@ -100,7 +108,7 @@ class DatasetWire:
 
 class RagDestinationTest(TestCase):
     def setUp(self):
-        self.api = DatasetWire()
+        self.api = DatasetWire(markers=True)
         self.enterContext(patch.object(writer, "PoolManager", return_value=nullcontext(self.api)))
         self.source = b"New selected original"
         self.zotero = {"filename": "edition.pdf", "fields": {"title": "Edition", "creators": [
@@ -109,7 +117,7 @@ class RagDestinationTest(TestCase):
         self.receipt, self.saved = {}, []
 
     def apply(self, kind, rag=None, field=""):
-        row = {"kind": kind, "field": field, "document": rag["id"] if rag else "",
+        row = {"kind": kind, "fields": [field] if isinstance(field, str) else list(field), "document": rag["id"] if rag else "",
                "item": "ITEM1", "attachment": "FILE1"}
         return writer.apply_to_ragflow("https://rag.example", "fixture", "selected", row, rag, self.zotero,
                                        BytesIO(self.source), self.receipt,
@@ -147,6 +155,7 @@ class RagDestinationTest(TestCase):
         self.assertEqual(len(self.api.docs), 1)
         self.assertEqual(self.api.writes.count(("POST", "/documents")), 1)
         self.assertEqual(self.api.writes.count(("POST", "/documents/parse")), 1)
+        self.assertEqual(self.api.downloads, [key])
         doc = self.api.docs[key]
         self.assertEqual((self.api.blobs[key], doc["name"], doc["run"]), (self.source, "edition.pdf", "DONE"))
         self.assertEqual(doc["meta_fields"]["itemType"], "book")
@@ -192,6 +201,14 @@ class RagDestinationTest(TestCase):
         self.api.docs["old"].update(update_time=456, run="RUNNING")
         self.api.docs["old"]["meta_fields"]["title"] = "Bibliographic change"
         self.assertEqual(writer.rag_settings_signature(self.api.docs["old"]), rag["settingsSignature"])
+
+    def test_bibliographic_diff_uses_one_metadata_request(self):
+        rag = self.existing()
+        self.zotero["fields"].update(date="1901", url="https://example.org")
+        self.apply("field", rag, ["title", "date", "url"])
+        self.assertEqual(self.api.writes, [("POST", "/metadata/update")])
+        self.assertEqual(self.api.docs["old"]["meta_fields"],
+                         {"title": "Edition", "collection": "private label", "date": "1901", "url": "https://example.org"})
 
     def test_metadata_resume_and_confirmed_removal(self):
         rag = self.existing()

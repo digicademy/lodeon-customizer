@@ -122,6 +122,17 @@ The published User Guide at Documentation `5233d400` covers both connections,
 credential storage, preview, confirmation and recovery.
 [Downloads](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-customizer/) · [Connect and browse](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/#browse-a-ragflow-dataset-or-zotero-library) · [Review and apply changes](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/#review-and-apply-document-changes)
 
+**Follow-up after release — entry-based sync.** The Customizer reviews and
+applies the selected field differences together for each entry. A test of
+three changed bibliographic fields recorded one RAGFlow metadata write and
+zero original-file downloads or uploads. A second preview showed no changes.
+The desktop detects file changes using each provider’s fingerprint from the
+last confirmed comparison. **Check original** resolves uncertain cases for the
+selected entry. A read-only check on one direct upload in the live FINDI
+dataset confirmed that its RAGFlow detail response supplies a fingerprint
+even when the document list omits it. All 167 Customizer tests passed on
+macOS. This correction awaits a new app build.
+
 **Delivery and ownership.** The desktop owns its REST clients, graph-specific
 connections and local sync workflow. Package builds, release CI and the
 installed app are independent of the optional LODEON RAGFlow service package.

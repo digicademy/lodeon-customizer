@@ -57,7 +57,7 @@ def handle(handler):
     parts = urlsplit(handler.path).path.strip("/").split("/")
     shared = parts[0] == "instance-graphs"
     is_post = handler.command == "POST"
-    sync = len(parts) == 5 and parts[3] == "ragflow" and parts[4] in {"preview", "apply", "continue", "discard"}
+    sync = len(parts) == 5 and parts[3] == "ragflow" and parts[4] in {"preview", "verify", "apply", "continue", "discard"}
 
     def problem(message, status):
         if is_post:
@@ -121,7 +121,9 @@ def handle(handler):
                 raise FormError("This graph is no longer available here. Reopen External Tools.")
 
     try:
-        if sync and parts[4] != "preview":
+        if sync and parts[4] == "verify":
+            result = document_connections.preview(server, scope, fields, recheck, verify=True)
+        elif sync and parts[4] != "preview":
             result = document_connections.sync(server, scope, parts[4], fields, recheck)
         elif sync:
             result = document_connections.preview(server, scope, fields, recheck)
