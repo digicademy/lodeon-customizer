@@ -153,14 +153,14 @@ uv run --no-project --python 3.12 python vendor/lodeon-customizer/release/build.
 Once the build reports `Verified`, choose **Quit** in the running Customizer if it is open. Then start the new copy with
 
 ```sh
-open vendor/lodeon-customizer/dist/local/LODEON-Customizer.app
+open "vendor/lodeon-customizer/dist/local/LODEON Customizer.app"
 ```
 
 The build compiles the desktop interface with the selected Core checkout’s Tailwind stylesheet, theme control and locked frontend tools. It installs Node and npm in the private build environment. The installed app works offline without a frontend toolchain.
 
 Each local development build puts the tested app beside its archive and replaces the same-named copy in that output folder. Your personal settings live in the selected settings folder. Both Intel and Apple Silicon use the same command.
 
-With native Python 3.12 you can also run the build script with `python3.12` or, on Windows, `py -3.12`. On Windows and Linux, open the executable inside the output folder’s `LODEON-Customizer` directory. To test the connection, enable `customizer.enabled` on the instance. Enable `knowledgeGraph.customizeKGs` for personal graphs or `assistant.customizeModels` for personal models and brokers. The Assistant must be enabled to use its features. Save the workbench address in the app, then choose **Settings → Customize Workbench → Connect** in that LODEON tab.
+With native Python 3.12 you can also run the build script with `python3.12` or, on Windows, `py -3.12`. On Windows and Linux, open the executable inside the output folder’s `LODEON Customizer` directory. To test the connection, enable `customizer.enabled` on the instance. Enable `knowledgeGraph.customizeKGs` for personal graphs or `assistant.customizeModels` for personal models and brokers. The Assistant must be enabled to use its features. Save the workbench address in the app, then choose **Settings → Customize Workbench → Connect** in that LODEON tab.
 
 ## Publish latest
 

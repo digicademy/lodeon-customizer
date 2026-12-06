@@ -19,7 +19,7 @@ from .http_service import ModelService
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="LODEON-Customizer")
+    parser = argparse.ArgumentParser()
     parser.add_argument("--data", type=Path)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--test-port-file", type=Path, help=argparse.SUPPRESS)

@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 from uuid import uuid4
 
-NAME = "LODEON-Customizer"
+NAME = "LODEON Customizer"
 ORIGIN = "https://stories.example.org"
 KEY = "fixture-only-desktop-secret"
 
@@ -96,7 +96,7 @@ def check_archive(archive, scratch, system, build_info):
                XDG_DATA_HOME=str(home / "xdg"), TOKENIZERS_PARALLELISM="false")
     data_base = {"windows": home / "local", "linux": home / "xdg",
                  "macos": home / "Library/Application Support"}[system]
-    data = data_base / NAME / "data"
+    data = data_base / "LODEON-Customizer" / "data"
     config = data / "config.yml"
     proc = None
     port_file = scratch / "desktop-port"

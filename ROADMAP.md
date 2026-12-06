@@ -486,7 +486,7 @@ here, not in a second model-only repository.
   for HTTP on `localhost`, `127.0.0.1` or `[::1]`. Connection grants match the
   saved browser origin, including any non-default port.
 - The desktop settings use the Core wordmark and Editor palette in light and
-  dark appearances. The native filename is `LODEON-Customizer` with the platform
+  dark appearances. The native filename is `LODEON Customizer` with the platform
   extension. A local development build replaces its app in the output folder
   after checking the archive. The default data directory ends in `LODEON-Customizer/data`.
 - Retain a regular Package manifest and root `config.yml`. On first launch
