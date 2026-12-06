@@ -133,6 +133,16 @@ dataset confirmed that its RAGFlow detail response supplies a fingerprint
 even when the document list omits it. All 167 Customizer tests passed on
 macOS. This correction awaits a new app build.
 
+**New documents in shared RAGFlow datasets.** The Customizer uploads new
+Zotero attachments under their final filenames. This removes the owner-only
+rename from ordinary additions. After an interrupted upload, the Customizer
+checks the destination before continuing. A saved transfer whose temporary
+document has already been renamed can finish using the recorded document ID.
+All 170 Customizer tests passed. A local RAGFlow 0.27.2 test discarded the
+successful upload response. Retry recovered the document with its original
+Unicode filename and finished with one upload, one indexing request, one
+metadata write and no rename. The disposable dataset was removed.
+
 **Delivery and ownership.** The desktop owns its REST clients, graph-specific
 connections and local sync workflow. Package builds, release CI and the
 installed app are independent of the optional LODEON RAGFlow service package.

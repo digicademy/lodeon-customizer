@@ -2,6 +2,8 @@
 
 from contextlib import nullcontext
 from copy import deepcopy
+from email import policy
+from email.parser import BytesParser
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -14,13 +16,13 @@ from lodeon_customizer.model_form import FormError
 
 
 class Reply:
-    def __init__(self, value, status=200, code=0):
+    def __init__(self, value, status=200, code=0, message=""):
         self.status = status
         if isinstance(value, bytes):
             self.data = value
             self.headers = {"Content-Disposition": "attachment", "Content-Length": str(len(value))}
         else:
-            self.data = json.dumps({"code": code, "data": value}).encode()
+            self.data = json.dumps({"code": code, "data": value, "message": message}).encode()
             self.headers = {}
 
     def stream(self, *args, **kwargs):
@@ -60,7 +62,9 @@ class DatasetWire:
                     docs = [self.docs[fields["ids"]]] if fields["ids"] in self.docs else []
                 else:
                     docs = [d for d in self.docs.values() if fields["keywords"] in d["name"]]
-                return Reply({"docs": docs, "total": len(docs)})
+                size = fields["page_size"]
+                start = (fields.get("page", 1) - 1) * size
+                return Reply({"docs": docs[start:start + size], "total": len(docs)})
             key = path.removeprefix("/documents/")
             if key.endswith("/chunks"):
                 return Reply({"doc": self.docs[key.removesuffix("/chunks")]})
@@ -73,10 +77,15 @@ class DatasetWire:
         if path == "/documents" and method == "POST":
             wire = b"".join(body)
             assert len(wire) == int(headers["Content-Length"])
-            front, data = wire.split(b"\r\n\r\n", 1)
-            name = front.decode().split('filename="')[1].split('"')[0]
+            envelope = b"Content-Type: " + headers["Content-Type"].encode() + b"\r\n\r\n"
+            message = BytesParser(policy=policy.default).parsebytes(envelope + wire)
+            parts = {p.get_param("name", header="content-disposition"): p for p in message.iter_parts()}
+            name = parts["file"].get_filename()
+            parent = parts["parent_path"].get_content() if "parent_path" in parts else ""
             key = "uploaded" + str(len(self.docs))
-            result = [self.seed(key, name, data.rsplit(b"\r\n--", 1)[0])]
+            doc = self.seed(key, name, parts["file"].get_payload(decode=True))
+            doc["location"] = parent + "/" + name if parent else name
+            result = [doc]
         elif path == "/documents/parse":
             key, = json.loads(body)["document_ids"]
             self.docs[key].update(run="DONE", chunk_count=2)
@@ -138,6 +147,7 @@ class RagDestinationTest(TestCase):
         self.api.after = after
 
     def test_denial_and_lost_upload_acknowledgement(self):
+        self.zotero["filename"] = "Édition – Band 1.pdf"
         for denial in ((403, 0), (200, 109)):
             self.api.deny = denial
             with self.assertRaisesRegex(FormError, "denied"):
@@ -148,35 +158,38 @@ class RagDestinationTest(TestCase):
         self.lose_ack(("POST", "/documents"))
         with self.assertRaisesRegex(FormError, "acknowledge"):
             self.apply("add")
-        self.assertIn("marker", self.saved[-1])
         self.assertNotIn("staged", self.saved[-1])
+        doc, = self.api.docs.values()
+        self.assertEqual(doc["name"], self.zotero["filename"])
+        parent, stored_name = doc["location"].split("/")
+        self.assertRegex(parent, r"^lodeon-[a-f0-9]{32}$")
+        self.assertEqual(stored_name, doc["name"])
         key = self.apply("add")["document"]
         self.assertEqual(self.apply("add")["document"], key)
         self.assertEqual(len(self.api.docs), 1)
         self.assertEqual(self.api.writes.count(("POST", "/documents")), 1)
         self.assertEqual(self.api.writes.count(("POST", "/documents/parse")), 1)
+        self.assertFalse(any(method == "PATCH" for method, _ in self.api.writes))
         self.assertEqual(self.api.downloads, [key])
         doc = self.api.docs[key]
-        self.assertEqual((self.api.blobs[key], doc["name"], doc["run"]), (self.source, "edition.pdf", "DONE"))
+        self.assertEqual((self.api.blobs[key], doc["name"], doc["run"]),
+                         (self.source, self.zotero["filename"], "DONE"))
         self.assertEqual(doc["meta_fields"]["itemType"], "book")
         self.assertEqual(json.loads(doc["meta_fields"]["creators"]), self.zotero["fields"]["creators"])
 
     def test_missing_upload_and_lost_parse_request(self):
-        def lose_upload(method, path):
-            if (method, path) == ("POST", "/documents"):
-                raise OSError()
-
-        self.api.before = lose_upload
+        self.lose_ack(("POST", "/documents"))
         with self.assertRaises(FormError):
             self.apply("add")
+        key, = self.api.docs
+        uploaded = self.api.docs.pop(key)
         with self.assertRaises(FormError) as error:
             self.apply("add")
-        self.assertIn(self.receipt["marker"], str(error.exception))
+        self.assertIn(self.zotero["filename"], str(error.exception))
         self.assertEqual(self.api.writes.count(("POST", "/documents")), 1)
 
         # The provider makes the previously unacknowledged original visible.
-        key = "late"
-        self.api.seed(key, self.receipt["marker"], self.source)
+        self.api.docs[key] = uploaded
 
         def lose_parse(method, path):
             if (method, path) == ("POST", "/documents/parse"):
@@ -189,6 +202,48 @@ class RagDestinationTest(TestCase):
         self.assertEqual(self.apply("add")["document"], key)
         self.assertEqual(self.api.writes.count(("POST", "/documents/parse")), 2)
         self.assertEqual(self.api.writes.count(("POST", "/documents")), 1)
+
+    def test_lost_reply_requires_the_upload_location_and_verified_original_before_writing(self):
+        self.lose_ack(("POST", "/documents"))
+        with self.assertRaises(FormError):
+            self.apply("add")
+        key, = self.api.docs
+        location = self.api.docs[key]["location"]
+        self.api.docs[key]["location"] = "elsewhere/" + self.zotero["filename"]
+        with self.assertRaises(FormError):
+            self.apply("add")
+        self.assertEqual(self.api.writes, [("POST", "/documents")])
+        self.api.seed(key, self.zotero["filename"], b"Another person's document")["location"] = location
+        with self.assertRaises(FormError):
+            self.apply("add")
+        self.assertEqual(self.api.writes, [("POST", "/documents")])
+        self.assertEqual(self.api.docs[key]["run"], "UNSTART")
+        self.assertEqual(self.api.docs[key]["meta_fields"], {})
+
+    def test_occupied_filename_requires_review_before_upload(self):
+        existing = self.api.seed("existing", self.zotero["filename"], b"Existing document")
+        with self.assertRaises(FormError):
+            self.apply("add")
+        self.assertFalse(self.receipt)
+        self.assertEqual(self.api.writes, [])
+        self.assertEqual(existing["meta_fields"], {})
+
+    def test_manually_renamed_verified_upload_finishes_from_saved_id_without_writing(self):
+        marker = "lodeon-" + "7" * 32 + ".pdf"
+        doc = self.api.seed("uploaded", marker, self.source)
+        doc.update(run="DONE", chunk_count=2, meta_fields={"title": "Edition", "itemType": "book",
+                   "creators": json.dumps(self.zotero["fields"]["creators"], separators=(",", ":"))})
+        self.receipt.update(marker=marker, staged="uploaded",
+                            metadata="old-metadata-receipt", verifiedStage=doc["content_hash"])
+        self.api.deny = (200, 102, "you don't own the dataset")
+        with self.assertRaisesRegex(FormError, "document rename.*dataset owner"):
+            self.apply("add")
+        self.assertEqual(self.api.writes, [("PATCH", "/documents/uploaded")])
+        doc["name"] = self.zotero["filename"]
+        self.api.writes.clear()
+        self.assertEqual(self.apply("add")["document"], "uploaded")
+        self.assertEqual(self.api.writes, [])
+        self.assertEqual(self.api.downloads, [])
 
     def test_unreviewed_provider_settings_block_remove_and_replace(self):
         rag = self.existing()
