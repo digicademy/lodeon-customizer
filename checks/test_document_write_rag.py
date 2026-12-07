@@ -146,6 +146,31 @@ class RagDestinationTest(TestCase):
                 raise OSError()
         self.api.after = after
 
+    def test_ingestion_lifecycle_keeps_active_and_unknown_predecessors_and_resumes_existing_job(self):
+        rag = self.existing()
+        doc = self.api.docs["old"]
+        del doc["run"]
+        for state in ("CREATED", "SCHEDULED", "RUNNING", "STOPPING", "UNRECOGNIZED"):
+            with self.subTest(state=state):
+                doc["ingestion_status"] = state
+                with self.assertRaisesRegex(FormError, "busy or its availability is unknown"):
+                    self.apply("file", rag)
+                self.assertFalse(self.api.writes)
+
+        dataset = writer._Dataset(self.api, "https://rag.example", "fixture", "selected", self.receipt, lambda: None)
+        states = iter(("SCHEDULED", "RUNNING", "COMPLETED"))
+        with patch.object(dataset, "document", side_effect=lambda _: {"ingestion_status": next(states), "chunk_count": 2}), \
+                patch.object(writer.time, "sleep"):
+            dataset.index("old")
+        self.assertFalse(self.api.writes)
+        with patch.object(dataset, "document", return_value={"ingestion_status": "COMPLETED", "chunk_count": 0}):
+            with self.assertRaisesRegex(FormError, "without searchable chunks"):
+                dataset.index("old")
+        with patch.object(dataset, "document", return_value={"ingestion_status": "UNSTART", "chunk_count": 0}), \
+                patch.object(dataset, "request", return_value={"success_count": 0}):
+            with self.assertRaisesRegex(FormError, "did not accept"):
+                dataset.index("old")
+
     def test_denial_and_lost_upload_acknowledgement(self):
         self.zotero["filename"] = "Édition – Band 1.pdf"
         for denial in ((403, 0), (200, 109)):
@@ -316,5 +341,34 @@ class RagDestinationTest(TestCase):
         self.api.after = edit_predecessor
         with self.assertRaisesRegex(FormError, "preserved"):
             self.apply("file", rag)
+        self.assertIn("old", self.api.docs)
+        self.assertNotIn(("DELETE", "/documents"), self.api.writes)
+
+    def test_pinned_pipeline_is_applied_and_rechecked_before_removing_predecessor(self):
+        rag = self.existing()
+        old = self.api.docs["old"]
+        old.update(chunk_method="", pipeline_id="canvas", pipeline_version_id="reviewed",
+                   ingestion_status="COMPLETED")
+        rag["settingsSignature"] = writer.rag_settings_signature(old)
+        old["pipeline_version_id"] = "later"
+        with self.assertRaisesRegex(FormError, "Preview the changes again"):
+            self.apply("file", rag)
+        self.assertFalse(self.api.writes)
+        old["pipeline_version_id"] = "reviewed"
+        selections = []
+        def update(method, path, key):
+            staged = self.api.docs.get(key)
+            if path == "/documents":
+                staged.update(ingestion_status="UNSTART", chunk_method="", pipeline_id="canvas", pipeline_version_id="later")
+            elif method == "PATCH" and "parse_type" in staged:
+                selections.append((staged.pop("parse_type"), staged["pipeline_id"], staged["pipeline_version_id"]))
+            elif path == "/documents/parse":
+                staged.update(ingestion_status="COMPLETED", pipeline_version_id="changed-while-indexing")
+        self.api.after = update
+        with self.assertRaisesRegex(FormError, "parsing settings changed"):
+            self.apply("file", rag)
+        with self.assertRaisesRegex(FormError, "different parsing settings"):
+            self.apply("file", rag)
+        self.assertEqual(selections, [(2, "canvas", "reviewed")])
         self.assertIn("old", self.api.docs)
         self.assertNotIn(("DELETE", "/documents"), self.api.writes)

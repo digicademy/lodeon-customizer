@@ -83,7 +83,8 @@ class DocumentRestTest(TestCase):
 
     def test_ragflow_documents_across_pages_and_empty_dataset(self):
         datasets = [{"id": "scores", "name": "Scores", "document_count": 101}]
-        docs = [{"id": str(i), "name": f"{i}.pdf", "run": "DONE", "chunk_count": 1, "dataset_id": "scores",
+        docs = [{"id": str(i), "name": f"{i}.pdf", **({"run": "DONE"} if i % 2 else {"ingestion_status": "COMPLETED"}),
+                 "chunk_count": 1, "dataset_id": "scores",
                  "meta_fields": {"title": f"Score {i}"}} for i in range(101)]
 
         def reply(path, query):

@@ -10,8 +10,10 @@ from uuid import uuid4
 from urllib3 import PoolManager
 from urllib3.exceptions import HTTPError
 
-from .document_rest import PAGE_SIZE, _add_page, _done, _segment, rag_file_marker
-from .document_review_sources import BIBLIOGRAPHIC_FIELDS, bibliography, original as read_original, rag_settings_signature
+from .document_rest import PAGE_SIZE, _add_page, _done, _segment, rag_file_marker, rag_ingestion_state
+from .document_review_sources import (
+    BIBLIOGRAPHIC_FIELDS, bibliography, original as read_original, rag_parser_settings, rag_settings_signature,
+)
 from .graph_request import certificate_context
 from .model_form import FormError
 
@@ -21,12 +23,13 @@ def _fingerprint(value):
 
 
 def _settings(doc):
-    return {k: doc.get(k) for k in ("name", "status", "meta_fields", "chunk_method",
-                                     "pipeline_id", "parser_config", "run", "update_time")}
+    run_key = "ingestion_status" if "ingestion_status" in doc else "run"
+    return {**rag_parser_settings(doc),
+            **{k: doc.get(k) for k in ("name", "status", "meta_fields", run_key, "update_time")}}
 
 
 def _replacement_settings(doc):
-    return _fingerprint({k: doc.get(k) for k in ("status", "meta_fields", "parser_config", "pipeline_id", "chunk_method")})
+    return _fingerprint({**rag_parser_settings(doc), "status": doc.get("status"), "meta_fields": doc.get("meta_fields")})
 
 
 def _multipart(stream, before, after):
@@ -247,28 +250,30 @@ class _Dataset:
         return key
 
     def index(self, key):
-        def state():
+        def progress():
             doc = self.document(key)
-            return str(doc["run"]).upper(), doc.get("chunk_count")
+            if not doc:
+                raise FormError("The uploaded RAGFlow document disappeared during indexing.")
+            return rag_ingestion_state(doc), doc.get("chunk_count")
 
-        run, chunks = state()
-        if run in {"3", "DONE"} and type(chunks) is int and chunks > 0:
-            return
-        # A fresh UNSTART on an explicit retry can follow a parse request that never reached RAGFlow.
-        if run in {"0", "UNSTART", "4", "FAIL", "2", "CANCEL"}:
-            self.request("POST", "/documents/parse", "indexing request", data={"document_ids": [key]})
+        state, chunks = progress()
+        if state in {"UNSTART", "FAILED", "STOPPED"}:
+            result = self.request("POST", "/documents/parse", "indexing request", data={"document_ids": [key]})
+            if isinstance(result, dict) and "success_count" in result and result["success_count"] != 1:
+                raise FormError("RAGFlow did not accept the uploaded document for indexing. Check its parsing settings.")
+            state, chunks = progress()
         deadline = time.monotonic() + 6
         while True:
-            run, chunks = state()
-            if run in {"3", "DONE"} and type(chunks) is int and chunks > 0:
+            if state == "COMPLETED" and type(chunks) is int and chunks > 0:
                 return
-            if run in {"4", "FAIL", "2", "CANCEL", "3", "DONE"}:
+            if state in {"FAILED", "STOPPED", "COMPLETED"}:
                 raise FormError("RAGFlow indexing ended without searchable chunks. Check the staged document.")
-            if run not in {"0", "UNSTART", "1", "RUNNING", "5", "SCHEDULE", "QUEUED"}:
+            if state not in {"UNSTART", "CREATED", "SCHEDULED", "RUNNING", "STOPPING"}:
                 raise FormError("RAGFlow returned an unknown indexing status. Check the staged document.")
             if time.monotonic() >= deadline:
                 raise FormError("RAGFlow is still indexing the uploaded document. Resume this review when indexing finishes.")
             time.sleep(2)
+            state, chunks = progress()
 
 
 def _values(record):
@@ -286,22 +291,30 @@ def _check_old(dataset, doc, expected):
         raise FormError("The RAGFlow document changed. Preview the changes again.")
 
 
-def _configure_staged(dataset, key, old, filename):
+def _configure_staged(dataset, key, config):
     doc = dataset.document(key)
     if str(doc.get("status")) != "0":
         dataset.edit(key, {"enabled": 0})
         if str(dataset.document(key).get("status")) != "0":
             raise FormError("RAGFlow did not disable the staged document.")
-    if PurePosixPath(old["name"]).suffix.lower() != PurePosixPath(filename).suffix.lower():
+    if config is None:
         return
-    config = {k: old.get(k) for k in ("pipeline_id", "chunk_method", "parser_config")}
-    if any(doc.get(k) != config[k] for k in ("pipeline_id", "chunk_method")):
+    current_parser = rag_parser_settings(doc)
+    if current_parser != config and (doc.get("chunk_count") or rag_ingestion_state(doc) != "UNSTART"):
+        raise FormError("The replacement has already started indexing with different parsing settings. "
+                        "The predecessor has been preserved.")
+    if any(current_parser.get(k) != config.get(k) for k in ("pipeline_id", "chunk_method", "pipeline_version_id")):
         setting = "pipeline_id" if config["pipeline_id"] else "chunk_method"
-        dataset.edit(key, {setting: config[setting]})
+        selection = {setting: config[setting]}
+        if setting == "pipeline_id" and "ingestion_status" in doc:
+            selection["parse_type"] = 2
+        if config.get("pipeline_version_id"):
+            selection["pipeline_version_id"] = config["pipeline_version_id"]
+        dataset.edit(key, selection)
     if dataset.document(key).get("parser_config") != config["parser_config"]:
         dataset.edit(key, {"parser_config": config["parser_config"]})
     current = dataset.document(key)
-    if str(current.get("status")) != "0" or any(current.get(k) != v for k, v in config.items()):
+    if str(current.get("status")) != "0" or rag_parser_settings(current) != config:
         raise FormError("RAGFlow did not preserve the predecessor’s parsing settings.")
 
 
@@ -332,11 +345,13 @@ def _write(dataset, row, rag, zotero, source):
     if kind not in {"add", "file"} or not source or not zotero.get("stored"):
         raise FormError("Choose a reviewed original file to transfer to RAGFlow.")
     filename, digest = zotero["filename"], zotero["sha256"]
+    same_type = kind == "file" and PurePosixPath(rag["filename"]).suffix.lower() == PurePosixPath(filename).suffix.lower()
+    parser = rag_parser_settings(old) if old and (same_type or old.get("pipeline_version_id")) else None
     if kind == "file":
         if old:
             _check_old(dataset, old, rag)
-            if (str(old.get("status")) not in {"0", "1"} or str(old["run"]).upper() in
-                    {"1", "5", "RUNNING", "SCHEDULE", "QUEUED"}):
+            if (str(old.get("status")) not in {"0", "1"}
+                    or rag_ingestion_state(old) not in {"UNSTART", "FAILED", "STOPPED", "COMPLETED"}):
                 raise FormError("The RAGFlow predecessor is busy or its availability is unknown.")
             if receipt.get("predecessor") and receipt["predecessor"] != _fingerprint(_settings(old)):
                 raise FormError("The RAGFlow predecessor changed during indexing. It has been preserved.")
@@ -349,7 +364,7 @@ def _write(dataset, row, rag, zotero, source):
         receipt["predecessor"] = _fingerprint(_settings(old))
         dataset.checkpoint()
     if old and not receipt.get("deleting"):
-        _configure_staged(dataset, key, old, filename)
+        _configure_staged(dataset, key, parser)
     dataset.index(key)
     if old:
         desired = old.get("meta_fields") or {}
@@ -372,9 +387,11 @@ def _write(dataset, row, rag, zotero, source):
             staged = dataset.document(key)
         if str(staged.get("status")) != str(old["status"]):
             raise FormError("RAGFlow did not confirm the replacement’s availability. The predecessor has been preserved.")
+        if parser is not None and rag_parser_settings(staged) != parser:
+            raise FormError("The replacement’s parsing settings changed. The predecessor has been preserved.")
         receipt["replacement"] = _replacement_settings(staged)
         dataset.remove(old_id)
-    if kind == "file" and PurePosixPath(rag["filename"]).suffix.lower() == PurePosixPath(filename).suffix.lower():
+    if same_type:
         filename = rag["filename"]
     current = dataset.document(key)
     if kind == "file" and _replacement_settings(current) != receipt.get("replacement"):

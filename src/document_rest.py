@@ -57,18 +57,25 @@ def _done(count, previous_total, total, batch):
     return count == total
 
 
+def rag_ingestion_state(doc):
+    """Return the document's ingestion lifecycle, independently of its enabled flag."""
+    state = str(doc.get("ingestion_status", doc.get("run", ""))).upper()
+    return {"0": "UNSTART", "1": "RUNNING", "2": "STOPPED", "CANCEL": "STOPPED",
+            "3": "COMPLETED", "DONE": "COMPLETED", "4": "FAILED", "FAIL": "FAILED",
+            "5": "SCHEDULED", "SCHEDULE": "SCHEDULED", "QUEUED": "SCHEDULED"}.get(state, state)
+
+
 def _ragflow_status(doc):
     if str(doc.get("status", "1")) == "0":
         return "Disabled"
-    run = str(doc.get("run", "")).upper()
-    if run in ("DONE", "3"):
+    state = rag_ingestion_state(doc)
+    if state == "COMPLETED":
         chunks = doc.get("chunk_count")
         if type(chunks) is int and chunks >= 0:
             return "Indexed" if chunks else "Completed without chunks"
         return "Completed"
-    return {"UNSTART": "Not indexed", "0": "Not indexed", "RUNNING": "Indexing", "1": "Indexing",
-            "CANCEL": "Cancelled", "2": "Cancelled", "FAIL": "Failed", "4": "Failed",
-            "SCHEDULE": "Queued", "5": "Queued", "QUEUED": "Queued"}.get(run, "Unknown")
+    return {"UNSTART": "Not indexed", "CREATED": "Queued", "SCHEDULED": "Queued", "RUNNING": "Indexing",
+            "STOPPING": "Stopping", "STOPPED": "Cancelled", "FAILED": "Failed"}.get(state, "Unknown")
 
 
 def _rag_marker(doc):

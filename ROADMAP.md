@@ -143,6 +143,17 @@ successful upload response. Retry recovered the document with its original
 Unicode filename and finished with one upload, one indexing request, one
 metadata write and no rename. The disposable dataset was removed.
 
+**RAGFlow 1.1.0 REST verification (2026-12-07).** The catalogue and sync now
+read the document's ingestion status on 1.1.0 and its existing `run` field
+on 0.27.2. A local 1.1.0 dataset indexed a synthetic Zotero PDF, including
+a resume after the first wait. One upload added the document, zero uploads
+updated its date, and one upload replaced its original. The final document
+had the expected SHA-256, filename and metadata. Repeating the comparison
+produced no changes. The test used a local Zotero attachment fixture.
+Replacement preserves a pinned parsing pipeline version. An isolated REST
+fixture verified that a version change during indexing keeps the predecessor.
+All 51 document workflow tests passed on macOS.
+
 **Delivery and ownership.** The desktop owns its REST clients, graph-specific
 connections and local sync workflow. Package builds, release CI and the
 installed app are independent of the optional LODEON RAGFlow service package.

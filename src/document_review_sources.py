@@ -17,9 +17,16 @@ BIBLIOGRAPHIC_FIELDS = {
 }
 
 
+def rag_parser_settings(doc):
+    settings = {key: doc.get(key) for key in ("chunk_method", "pipeline_id", "parser_config")}
+    if doc.get("pipeline_version_id"):
+        settings["pipeline_version_id"] = doc["pipeline_version_id"]
+    return settings
+
+
 def rag_settings_signature(doc):
     """Fingerprint the selected document’s settings and metadata outside the bibliography."""
-    settings = {key: doc.get(key) for key in ("status", "chunk_method", "pipeline_id", "parser_config", "location")}
+    settings = {**rag_parser_settings(doc), "status": doc.get("status"), "location": doc.get("location")}
     metadata = doc.get("meta_fields") or {}
     settings["meta_fields"] = {key: value for key, value in metadata.items() if key not in BIBLIOGRAPHIC_FIELDS}
     return hashlib.sha256(json.dumps(settings, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
