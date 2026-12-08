@@ -154,6 +154,18 @@ Replacement preserves a pinned parsing pipeline version. An isolated REST
 fixture verified that a version change during indexing keeps the predecessor.
 All 51 document workflow tests passed on macOS.
 
+A subsequent read-only check on RAGFlow 1.1.0 verified saving and browsing
+both datasets available to one key. The connection uses the document list’s
+total for pagination even when the dataset summary reports a different count.
+Sync still checks both totals before comparing missing records.
+
+**Reuploaded documents.** A verified original can reconnect a new RAGFlow
+document ID to the same Zotero attachment when the former ID is absent.
+The review compares the new document’s actual metadata. Applying the entry
+records the new ID and restores the selected fields. A local REST test
+verified one metadata update, no file upload and an empty subsequent review.
+The sync pauses if the former document reappears before applying the entry.
+
 **Delivery and ownership.** The desktop owns its REST clients, graph-specific
 connections and local sync workflow. Package builds, release CI and the
 installed app are independent of the optional LODEON RAGFlow service package.

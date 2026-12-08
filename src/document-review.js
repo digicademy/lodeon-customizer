@@ -240,6 +240,9 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
       const entry = element("li", "", "doc-review-item");
       entry.append(element("h3", row.recordTitle, "doc-entry-title"));
       if (row.filename && row.filename !== row.recordTitle) entry.append(element("small", row.filename, "kg-note"));
+      if (row.previousDocument) {
+        entry.append(element("p", "The reuploaded file matches the Zotero attachment. Apply this entry to link the new RAGFlow document.", "kg-note"));
+      }
       for (const index of indexes) {
         const change = reviewRows[index];
         entry.append(showRow(change, index, saved.get(decisionKey(change))));
@@ -268,7 +271,8 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
       });
     }
     const {signal} = session;
-    const checkedTitle = reviewRows[index].recordTitle;
+    const checkedRow = reviewRows[index];
+    const checkedTitle = checkedRow.recordTitle;
     busy = true;
     list.inert = true;
     apply.disabled = true;
@@ -278,8 +282,16 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
       const result = await send("verify", {revisions, reviewId, row: index}, signal);
       if (!signal.aborted && dialog.open) {
         showPreview(result, saved);
-        if (!result.progress) status.prepend("Original checked for “" + checkedTitle + "”. ");
-        status.focus();
+        const matched = reviewRows.findIndex(row => row.previousDocument && row.document === checkedRow.document);
+        if (matched >= 0) {
+          list.inert = false;
+          const entry = list.querySelector('[data-row="' + matched + '"]').closest("li");
+          entry.tabIndex = -1;
+          entry.focus();
+        } else {
+          if (!result.progress) status.prepend("Original checked for “" + checkedTitle + "”. ");
+          status.focus();
+        }
       }
     } catch (error) {
       if (!signal.aborted && dialog.open) {

@@ -204,6 +204,30 @@ def _sibling_conflicts(rows, docs):
                 row["detail"] += " · These attachments share one Zotero item. Choose at most one value for its field."
 
 
+def _verified_reuploads(docs, records, confirmed, matches, owners):
+    """Find a single live successor to an absent, previously verified document."""
+    contenders = defaultdict(set)
+    for docid, (possible, strong, _) in matches.items():
+        digest = docs[docid].get("sha256")
+        for key in possible:
+            if key in strong or not digest or digest == records.get(key, {}).get("sha256"):
+                contenders[key].add(docid)
+
+    replacements = {}
+    for old_id, prior in confirmed.items():
+        key = prior["attachment"]
+        record = records.get(key)
+        if (old_id in docs or not record or not record["inScope"] or not record.get("stored")
+                or _owner(record) != prior["item"] or not prior["sha256"]
+                or record["sha256"] != prior["sha256"] or len(contenders[key]) != 1):
+            continue
+        new_id, = contenders[key]
+        if (new_id not in confirmed and owners[key] == {old_id, new_id}
+                and matches[new_id] == ({key}, {key}, "") and docs[new_id]["sha256"] == prior["sha256"]):
+            replacements[new_id] = old_id
+    return replacements
+
+
 def compare_documents(ragflow, zotero, confirmed=None, *, zotero_writable=True):
     """Return review actions scoped by the caller to one graph, dataset and Zotero selection.
 
@@ -247,6 +271,8 @@ def compare_documents(ragflow, zotero, confirmed=None, *, zotero_writable=True):
             for child in children[prior["item"]]:
                 owners[child].add(doc)
 
+    reuploads = _verified_reuploads(docs, records, confirmed, matches, owners)
+    superseded = set(reuploads.values())
     # Reserve ambiguous candidates on both sides: neither may also be offered as a new record.
     held = set(owners)
     live_candidates = set()
@@ -278,7 +304,7 @@ def compare_documents(ragflow, zotero, confirmed=None, *, zotero_writable=True):
             continue
         key = next(iter(candidates)) if len(candidates) == 1 else None
         record = records.get(key)
-        if not problem and (not key or owners[key] != {docid}):
+        if not problem and docid not in reuploads and (not key or owners[key] != {docid}):
             problem = "Several records claim the same identity. Review the links and original files."
         if not problem and not record:
             if key in deleted and _can_remove(doc, prior):
@@ -302,10 +328,15 @@ def compare_documents(ragflow, zotero, confirmed=None, *, zotero_writable=True):
                 # Check this document only. Conflicting identities still require unique evidence afterwards.
                 rows[-1]["verify"] = bool(not record or record["inScope"])
         else:
-            rows.extend(_pair_rows(doc, record, prior))
+            changes = _pair_rows(doc, record, prior)
+            if docid in reuploads:
+                # The new document has its own metadata. Compare it as a fresh pair.
+                for change in changes:
+                    change["previousDocument"] = reuploads[docid]
+            rows.extend(changes)
 
     for docid, prior in confirmed.items():
-        if docid in docs:
+        if docid in docs or docid in superseded:
             continue
         target = prior["attachment"] or prior["item"]
         record = records.get(target)

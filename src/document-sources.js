@@ -187,8 +187,10 @@
         feedback(settings, tested ? (rag ? "Dataset list available." : "Library available.") : "No datasets are available to this key.");
       } catch (error) {
         if (!settings.open || stamp !== generation) return;
-        tested = false;
-        picker.hidden = true;
+        if (operation === "test") {
+          tested = false;
+          picker.hidden = true;
+        }
         feedback(settings, errorMessage(error), true);
       } finally {
         busy = false;

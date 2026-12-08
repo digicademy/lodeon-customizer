@@ -115,6 +115,8 @@ def _prepare(review, request):
             "zotero": catalogues["zotero"].get(ids["attachment"] or ids["item"]),
             "fields": {"ragflow": {}, "zotero": {}}, "receipt": {},
         })
+        if row.get("previousDocument"):
+            entry["previousDocument"] = row["previousDocument"]
         if row["kind"] == "field":
             field = row["field"]
             value = entry[source]["fields"][field]
@@ -137,12 +139,14 @@ def _prepare(review, request):
     for entry in entries.values():
         ids = entry["row"]
         rag, zotero = catalogues["ragflow"].get(ids["document"]), entry["zotero"]
+        previous = entry.pop("previousDocument", None)
         # A parent link alone does not identify a particular attachment.
         if (ids["document"] not in ticket["confirmed"] and rag and zotero
-                and zotero.get("ref") not in rag["refs"]
+                and (previous or zotero.get("ref") not in rag["refs"])
                 and rag.get("sha256") and rag["sha256"] == zotero.get("sha256")):
             entry["fileMatch"] = {"sha256": rag["sha256"], "ragflow": marker("ragflow", rag),
-                                  "zotero": marker("zotero", zotero), "snapshot": bool(zotero.get("snapshot"))}
+                                  "zotero": marker("zotero", zotero), "snapshot": bool(zotero.get("snapshot")),
+                                  "previousDocument": previous}
         for field, selected in entry["fields"]["zotero"].items():
             if shared.get((entry["row"]["item"], field), selected) != selected:
                 raise FormError("The chosen edits would replace the Zotero value used by another attachment.")
@@ -177,6 +181,14 @@ def _bound(rag, zotero, ids):
 
 
 def _bound_pair(review, ids, *, file_match=None, markers=False):
+    if file_match and (previous := file_match.get("previousDocument")):
+        history = review.confirmed()
+        # A retry may follow the atomic history write but precede its journal acknowledgement.
+        pair = history.get(previous, history.get(ids["document"], {}))
+        if (pair.get("attachment") != ids["attachment"] or pair.get("item") != ids["item"]
+                or pair.get("sha256") != file_match["sha256"]
+                or _one(review, "ragflow", {"document": previous})):
+            raise FormError("The previous RAGFlow document or its saved match changed. Open a new preview.")
     rag = _one(review, "ragflow", ids, markers=bool(file_match or markers))
     zotero = _one(review, "zotero", ids)
     _bound(rag, zotero, ids)
@@ -447,6 +459,9 @@ def _agreement(review, entry):
                         ragSize=rag.get("size"))
         elif entry.get("pair") and expected_rag.get("sha256"):
             raise FormError("The selected file agreement changed. Check the original again.")
+    previous = (entry.get("fileMatch") or {}).get("previousDocument")
+    if previous:
+        history.pop(previous, None)
     history[ids["document"]] = pair
     return history
 

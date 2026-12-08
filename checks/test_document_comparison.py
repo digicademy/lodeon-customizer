@@ -91,8 +91,31 @@ class DocumentComparisonTest(TestCase):
         self.assertEqual(compare_documents([], [a], prior)[0]["kind"], "remove")
         for survivor in ({**a, "parent": "new-parent"}, {**a, "inScope": False}):
             self.assertEqual(compare_documents([], [survivor], prior)[0]["kind"], "skip")
-        for new_doc in ({**doc, "id": "replacement"}, document("replacement", "Book", "other")):
-            self.assertTrue(all(r["kind"] == "skip" for r in compare_documents([new_doc], [a], prior)))
+        different = document("replacement", "Book", "other")
+        self.assertTrue(all(r["kind"] == "skip" for r in compare_documents([different], [a], prior)))
+
+    def test_reupload_needs_a_unique_original_and_the_previously_bound_attachment(self):
+        record = attachment("a", "Revised title", "same")
+        prior = {"old": bound(record)}
+        new = document("new", "Book", "same")
+        for case, documents, records, history in (
+                ("two live matches", [new, {**new, "id": "copy"}], [record], prior),
+                ("old ID still present", [new, {**new, "id": "old"}], [record], prior),
+                ("two prior owners", [new], [record], {**prior, "missing": bound(record)}),
+                ("different parent", [new], [{**record, "parent": "moved"}], prior),
+                ("outside collection", [new], [{**record, "inScope": False}], prior),
+                ("different from historical original", [new], [record],
+                 {"old": {**bound(record), "sha256": "old-bytes"}})):
+            with self.subTest(case=case):
+                rows = compare_documents(documents, records, history)
+                self.assertTrue(rows)
+                self.assertFalse(any(row["choices"] for row in rows), rows)
+
+    def test_equal_reupload_without_metadata_changes_offers_only_to_remember_the_match(self):
+        record = attachment("a", "Catalogue", "same")
+        rows = compare_documents([document("new", "Catalogue", "same")], [record], {"old": bound(record)})
+        self.assertEqual([(row["document"], row["kind"], row["default"]) for row in rows],
+                         [("new", "pair", "both")])
 
     def test_sibling_changes_to_the_same_parent_need_a_single_choice(self):
         a = attachment("a", "Book", "first")

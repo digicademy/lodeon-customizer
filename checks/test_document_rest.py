@@ -82,14 +82,16 @@ class DocumentRestTest(TestCase):
         self.addCleanup(self.endpoint.shutdown)
 
     def test_ragflow_documents_across_pages_and_empty_dataset(self):
-        datasets = [{"id": "scores", "name": "Scores", "document_count": 101}]
+        datasets = [{"id": "letters", "name": "Letters", "document_count": 18},
+                    {"id": "scores", "name": "Scores", "document_count": 110}]
         docs = [{"id": str(i), "name": f"{i}.pdf", **({"run": "DONE"} if i % 2 else {"ingestion_status": "COMPLETED"}),
                  "chunk_count": 1, "dataset_id": "scores",
                  "meta_fields": {"title": f"Score {i}"}} for i in range(101)]
 
         def reply(path, query):
             if path == "/ragflow/api/v1/datasets":
-                return 200, {}, {"code": 0, "data": datasets}
+                selected = [row for row in datasets if "id" not in query or row["id"] in query["id"]]
+                return 200, {}, {"code": 0, "data": selected}
             if path == "/ragflow/api/v1/datasets/scores/documents":
                 start = (int(query["page"][0]) - 1) * 100
                 return 200, {}, {"code": 0, "data": {"docs": docs[start:start + 100], "total": len(docs)}}
@@ -98,13 +100,14 @@ class DocumentRestTest(TestCase):
         self.endpoint.reply = reply
         server = self.address + "/ragflow"
         choices = document_connections._read("ragflow", server, "rag-key")
-        self.assertEqual([(row["id"], row["label"]) for row in choices], [("scores", "Scores")])
+        self.assertEqual([(row["id"], row["label"]) for row in choices], [("letters", "Letters"), ("scores", "Scores")])
         rows = document_connections._read("ragflow", server, "rag-key", target="scores")
         self.assertEqual(len(rows), len(docs))
         self.assertEqual({row["filename"] for row in rows}, {doc["name"] for doc in docs})
         self.assertTrue(all(row["status"] == "Indexed" for row in rows))
+        with self.assertRaisesRegex(FormError, "Sync requires a complete inventory"):
+            document_rest.read_review_source("ragflow", server, "rag-key", target="scores")
         docs.clear()
-        datasets[0]["document_count"] = 0
         self.assertEqual(document_connections._read("ragflow", server, "rag-key", target="scores"), [])
         for _, _, headers in self.endpoint.calls:
             self.assertEqual(headers["Authorization"], "Bearer rag-key")

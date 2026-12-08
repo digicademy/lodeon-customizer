@@ -160,13 +160,20 @@ def _ragflow(pool, address, key, target, review, only_ids=None, sink=None, origi
         if not isinstance(selected, list) or len(selected) != 1 or selected[0].get("id") != target:
             raise FormError("The selected RAGFlow dataset is unavailable. Test the connection and select a dataset again.")
         page = 1
-        total = selected[0].get("document_count")
+        # Browsing uses the list visible to this key. Sync also compares missing
+        # records, so keep its existing check against the dataset-wide count.
+        dataset_count = selected[0].get("document_count")
+        total = None
         while True:
             result = get(path, page=page, page_size=PAGE_SIZE, orderby="create_time", desc="false")
             batch = result["docs"]
             _add_page(rows, batch, "id")
             reported_total = result.get("total", result.get("total_datasets"))
-            if _done(len(rows), total, reported_total, batch):
+            complete = _done(len(rows), total, reported_total, batch)
+            if review and dataset_count is not None and dataset_count != reported_total:
+                raise FormError(f"RAGFlow reports {dataset_count} documents in this dataset and lists {reported_total} "
+                                "for this key. Sync requires a complete inventory to compare missing records.")
+            if complete:
                 break
             total = reported_total
             page += 1

@@ -1,4 +1,4 @@
-"""A metadata-only entry sync must never read or write an original file."""
+"""Metadata updates and explicit original verification through the local sync endpoints."""
 
 from contextlib import nullcontext
 from hashlib import md5, sha256
@@ -64,10 +64,10 @@ class DocumentEntrySyncTest(TestCase):
     def request(self, method, url, *, fields=None, **options):
         path = urlsplit(url).path
         if path == "/api/v1/datasets":
-            return Reply([{"id": "selected", "name": "Scores", "document_count": 1}])
+            return Reply([{"id": "selected", "name": "Scores", "document_count": len(self.dataset.docs)}])
         if path == "/api/v1/datasets/selected/documents" and method == "GET" and not fields.get("ids"):
             self.catalogues.append("ragflow")
-            return Reply({"docs": list(self.dataset.docs.values()), "total": 1})
+            return Reply({"docs": list(self.dataset.docs.values()), "total": len(self.dataset.docs)})
         if path == "/api/v1/datasets/selected/documents/score/chunks" and method == "GET":
             return Reply({"doc": {"id": "score", "dataset_id": "selected", "source_type": "local",
                                   "content_hash": self.marker}, "total": 1, "chunks": []})
@@ -148,3 +148,49 @@ class DocumentEntrySyncTest(TestCase):
         self.assertEqual(self.post("preview", revisions=self.revisions)["rows"], [])
         self.assertEqual(len(self.downloads), 2)
         self.assertEqual(yaml.safe_load(self.history.read_text())["score"]["ragMarker"], self.marker)
+
+    def review_reupload(self):
+        agreed = yaml.safe_load(self.history.read_text())["score"]
+        self.history.write_text(yaml.safe_dump({"removed-id": agreed}), encoding="utf-8")
+        self.dataset.docs["score"]["meta_fields"] = {"collection": "scores"}
+        # A reupload also needs fields that have stayed the same in Zotero since the last sync.
+        self.items[0]["data"]["date"] = self.common["date"]
+        preview = self.post("preview", revisions=self.revisions)
+        index, = [i for i, row in enumerate(preview["rows"]) if row.get("verify") and row["document"] == "score"]
+        checked = self.post("verify", reviewId=preview["reviewId"], revisions=self.revisions, row=index)
+        return agreed, checked
+
+    def test_check_reuploaded_original_restores_zotero_metadata_and_moves_confirmed_match(self):
+        agreed, checked = self.review_reupload()
+        expected = {**self.updated, "date": self.common["date"]}
+        self.assertEqual(yaml.safe_load(self.history.read_text()), {"removed-id": agreed})
+        self.assertEqual(self.dataset.writes, [])
+        self.assertEqual(self.downloads, ["/api/v1/datasets/selected/documents/score"])
+        self.assertCountEqual([row["field"] for row in checked["rows"]], expected.keys())
+        self.assertTrue(all(row["kind"] == "field" and row["default"] == "zotero" for row in checked["rows"]))
+
+        request = {"reviewId": checked["reviewId"], "revisions": self.revisions}
+        choices = [{"row": i, "source": "zotero"} for i in range(len(checked["rows"]))]
+        self.post("apply", **request, selections=choices)
+        result = self.post("continue", **request, position=0)["progress"]
+        self.assertEqual(result["state"], "complete", result)
+        self.assertEqual(self.dataset.docs["score"]["meta_fields"], {"collection": "scores", **expected})
+        history = yaml.safe_load(self.history.read_text())
+        self.assertEqual(set(history), {"score"})
+        self.assertEqual((history["score"]["item"], history["score"]["attachment"]), ("BOOK0001", "FILE0001"))
+        self.assertEqual(history["score"]["sha256"], self.original_sha256)
+        self.assertEqual(self.post("preview", revisions=self.revisions)["rows"], [])
+        self.assertEqual(self.dataset.writes, [("POST", "/metadata/update")])
+        self.assertEqual(self.downloads, ["/api/v1/datasets/selected/documents/score"])
+
+    def test_previous_document_reappearing_before_apply_keeps_history_and_metadata(self):
+        agreed, checked = self.review_reupload()
+        self.dataset.seed("removed-id", "score.pdf", self.dataset.blobs["score"])
+        request = {"reviewId": checked["reviewId"], "revisions": self.revisions}
+        title, = [i for i, row in enumerate(checked["rows"]) if row["field"] == "title"]
+        self.post("apply", **request, selections=[{"row": title, "source": "zotero"}])
+        result = self.post("continue", **request, position=0)["progress"]
+        self.assertEqual((result["state"], result["done"]), ("paused", 0), result)
+        self.assertIn("previous RAGFlow document", result["error"])
+        self.assertEqual(self.dataset.writes, [])
+        self.assertEqual(yaml.safe_load(self.history.read_text()), {"removed-id": agreed})
