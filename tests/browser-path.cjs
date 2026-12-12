@@ -43,6 +43,52 @@ async function checkPath(page, local) {
   const results = page.getByRole("table", { name: "Query results" }).locator("tbody tr");
   assert.equal(await results.count(), 100);
   assert.equal(await results.filter({ hasText: "https://example.test/archive/record-" }).count(), 100);
+
+  const act = name => page.getByRole("button", {name, exact: true});
+  const inspector = page.locator("[data-qbf-editor]");
+  await canvas.locator("[data-draw=node]").filter({hasText: "Record"}).click();
+  await act("Choose icon").click();
+  await page.getByRole("searchbox", {name: "Search icons"}).fill("book");
+  await act("Use book icon").click();
+  await act("Translations").click();
+  await inspector.getByLabel("Language code").fill("de");
+  await inspector.locator("[data-qbf-act=add-lang]").click();
+  await inspector.locator('[data-qbf-map=labels]').fill("Eintrag");
+  await inspector.locator("[data-qbf-act=close]").click();
+  await act("Path settings").click();
+  await act("Offered from").click();
+  await act("Translations").click();
+  await inspector.locator("[data-qbf-act=close]").click();
+  await act("All paths").click();
+  await act("Designer settings").click();
+  await act("Assistant guidance").click();
+  await inspector.locator('[data-qbf-key=guidance]').fill("Use recorded locations for this archive.");
+  await inspector.locator("[data-qbf-act=close]").click();
+  await act("Save Query Builder").click();
+  await page.getByText("Saved to this package.", {exact: true}).waitFor();
+  await page.reload();
+  await act("Designer settings").click();
+  await act("Assistant guidance").click();
+  assert.equal(await inspector.locator('[data-qbf-key=guidance]').inputValue(), "Use recorded locations for this archive.");
+  await inspector.locator("[data-qbf-act=close]").click();
+  await act("Edit path · Record to Place").click();
+  await canvas.locator("[data-draw=node]").filter({hasText: "Record"}).click();
+  await act("Translations").click();
+  assert.equal(await inspector.locator('[data-qbf-map=labels]').inputValue(), "Eintrag");
+  await inspector.locator("[data-qbf-act=close]").click();
+  await act("Delete path · Record to Place").click();
+  const confirm = page.locator("#qb-delete");
+  await confirm.getByRole("button", {name: "Cancel", exact: true}).click();
+  await canvas.getByText("Recorded at", {exact: true}).waitFor();
+  await act("All paths").click();
+  await act("Delete path · Record to Place").press("Enter");
+  await confirm.getByRole("button", {name: "Delete path", exact: true}).click();
+  await page.getByText("No paths yet.", {exact: true}).waitFor();
+  await act("Save Query Builder").click();
+  await page.getByText("Saved to this package.", {exact: true}).waitFor();
+  await page.reload();
+  await page.getByText("No paths yet.", {exact: true}).waitFor();
+
 }
 
 module.exports = { checkPath };

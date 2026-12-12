@@ -21,13 +21,24 @@ ex:preferredName rdfs:subPropertyOf rdfs:label .
 """
 
 
+# Explicit index postings let RDFLib evaluate the desktop's actual QLever SELECTs.
+EXPLORER_DATA = """@prefix ex: <https://example.test/archive/> .
+@prefix ql: <http://qlever.cs.uni-freiburg.de/builtin-functions/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+ex:first rdfs:label "Glass Harbour" ; ex:note "Harbour register 42" ; ex:next ex:second .
+ex:second rdfs:label "Harbour archive" ; ex:next ex:third .
+ex:third rdfs:label "Third record" .
+ex:posting ql:contains-word "Harbour" ; ql:contains-entity ex:first, ex:second .
+"""
+
+
 class FixtureEndpoint(ThreadingHTTPServer):
     rdf: Graph
     calls: list[str]
 
 
 @contextmanager
-def graph_fixture(package: Path) -> Iterator[None]:
+def graph_fixture(package: Path) -> Iterator[FixtureEndpoint]:
     """Provide an ontology and 105 matching records. The browser authors the actual path."""
     data = Graph().parse(data=ONTOLOGY, format="turtle")
     data.parse(
@@ -61,7 +72,7 @@ def graph_fixture(package: Path) -> Iterator[None]:
         server = Thread(target=endpoint.serve_forever)
         server.start()
         try:
-            yield
+            yield endpoint
         finally:
             endpoint.shutdown()
             server.join()

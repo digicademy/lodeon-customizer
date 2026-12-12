@@ -40,7 +40,7 @@ function storyConfirmation(reviewId, batch, selected, message, authors) {
     };
   }
   if (!storyAddsCommit(row)) return { path: "confirm-push", fields: { reviewId } };
-  const author = row.result.credentialId && authors.get(row.result.credentialId);
+  const author = [...authors.values()].find((item) => !item.form.disabled);
   if (!author) throw new Error("Enter a commit identity for this repository.");
   return { path: "confirm-push", fields: { reviewId, message, ...author.values() } };
 }

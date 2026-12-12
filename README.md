@@ -187,15 +187,15 @@ executable before setup and keep it set when running the tests.
 
 | Command after setup | What it checks |
 | --- | --- |
-| `all` | Runs the source quality checks, the installed-package tests with Python branch coverage and all three desktop browser workflows. |
+| `all` | Runs the source quality checks, the installed-package tests with Python branch coverage, then the desktop browser workflows with frontend coverage. |
 | `static` | Checks Python and frontend lint, formatting and the typed modules. Verifies Python dependencies and complexity and checks which scripts the installed app delivers together on each page. This last check opens a temporary loopback server. |
 | `unit --pattern test_transport.py` | Runs one test file. Omit the pattern to run all package tests without coverage. |
-| `browser` | Runs the instance connection and save-warning checks, model and broker editing, and Query Builder autocomplete and execution. Use `--case connection`, `--case models` or `--case path` to repeat one workflow. |
+| `browser` | Exercises the desktop controls with local fixtures. Use `browser --help` for the case names or, for example, `browser --case documents` for the interrupted document sync. An extracted app can run the workflows that do not require in-process provider fixtures with `browser --app PATH`. |
 
 Use the same `tests/run.py` command for each. A failed check exits with a
 nonzero status and names the tool, file or page involved. The static report
 in `build/qa/reports/static.json` records the two source revisions and the
-exit code of each group. Python coverage is in `build/qa/reports/coverage.json`.
+exit code of each group. Python branch coverage is in `build/qa/reports/coverage.json`. Frontend results, thresholds and uncovered lines per authored source are in `build/qa/reports/frontend-coverage.json`.
 The [test inventory](tests/README.md) lists the current typing scope,
 dependency rules and tested user workflows.
 

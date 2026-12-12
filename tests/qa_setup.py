@@ -37,7 +37,6 @@ def source_digest(core: Path) -> str:
                 "release/build_ui.py",
                 "release/build.py",
                 "release/compile-ui.mjs",
-                "release/compile-ui.mjs",
                 "tests/requirements-qa.txt",
                 "tests/package.json",
                 "tests/package-lock.json",

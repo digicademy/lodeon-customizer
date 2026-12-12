@@ -85,6 +85,60 @@ async function modelAndBrokerForms(page, {local, providerURL, apiKey}) {
       assert.equal(result.policy.tasks[task].model, workerTarget.profileId);
     }
     assert.equal(result.answer, "pong", "The model saved with its key must reach the local provider");
+    async function shareSampling() {
+      return editor.evaluate(async ({local, grant}) => {
+        const response = await fetch(local + "/v1/update", {
+          method: "POST", credentials: "omit",
+          headers: {"Content-Type": "application/json", Authorization: "Bearer " + grant},
+          body: JSON.stringify({models: [{id: "installed", label: "Instance worker", provider: "ollama",
+            sampling: {temperature: 0.7, topP: 0.9}}]}),
+        });
+        if (!response.ok) throw Error("Could not share the instance model: " + response.status);
+        return (await response.json()).modelSettings;
+      }, {local, grant: catalog.grant});
+    }
+    assert.deepEqual(await shareSampling(), {});
+    await nav.getByRole("link", {name: "Models", exact: true}).click();
+    const installed = page.getByRole("link", {name: /Instance worker.*Edit settings/});
+    await installed.click();
+    const temperature = page.getByLabel("Temperature", {exact: true});
+    assert.equal(await temperature.getAttribute("placeholder"), "0.7");
+    await temperature.fill("0");
+    await page.getByLabel("Top P", {exact: true}).fill("0.4");
+    await footer.getByRole("button", {name: "Save settings", exact: true}).click();
+    await installed.getByText("Customized", {exact: true}).waitFor();
+    assert.deepEqual(await shareSampling(), {installed: {temperature: 0, topP: 0.4}});
+    await installed.click();
+    assert.equal(await temperature.evaluate(input => input.valueAsNumber), 0);
+    await footer.getByRole("button", {name: "Reset settings", exact: true}).click();
+    await installed.getByText("Uses instance settings", {exact: true}).waitFor();
+    assert.deepEqual(await shareSampling(), {});
+    await nav.getByRole("link", {name: "Brokers", exact: true}).click();
+    await brokerLink.click();
+    await page.getByRole("checkbox", {name: "Instance worker", exact: true}).check();
+    const pool = page.locator("[data-pool]");
+    const instanceChip = pool.locator('button[data-model="installed"]');
+    await page.bringToFront();
+    await instanceChip.click();
+    await page.getByRole("button", {name: "Assign to router", exact: true}).click();
+    const wording = page.getByLabel("Router instructions (routing prompt)", {exact: true});
+    await wording.fill("Select one of {{candidates}} for this task.");
+    await query.getByRole("button", {name: "Routed", exact: true}).click();
+    await instanceChip.click();
+    await page.getByRole("button", {name: "Assign to query workers", exact: true}).click();
+    await page.locator('[data-zone="query-workers"]').getByRole("button", {name: "Move Instance worker", exact: true}).press("ArrowLeft");
+    await instanceChip.click();
+    await page.getByRole("button", {name: "Assign to answer fallbacks", exact: true}).click();
+    await save.click();
+    await brokerLink.click();
+    const ordered = await page.locator('[data-zone="query-workers"] [data-model]').allTextContents();
+    assert.deepEqual(ordered, ["Instance worker", modelName]);
+    assert.match(await wording.inputValue(), /\{\{candidates\}\}/);
+    assert.equal(await page.locator('[data-zone="answer-fallbacks"] [data-model]').count(), 1);
+    await page.getByRole("button", {name: "Remove Instance worker from answer fallbacks"}).click();
+    await save.click();
+    await brokerLink.click();
+    assert.equal(await page.locator('[data-zone="answer-fallbacks"] [data-model]').count(), 0);
     assert.equal(await disconnect(editor, local, catalog.grant), 204);
   } finally {
     await editor.close();

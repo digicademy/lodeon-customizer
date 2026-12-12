@@ -6,7 +6,7 @@
 
 ## Independent Customizer quality assurance
 
-**Steps 1 and 2 are accepted. Step 3 is implemented and ready for review.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
+**Steps 1–3 are accepted. Step 4 is implemented and ready for review.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
 
 The Customizer repository owns its test runner, tool versions, rules, fixtures, browser tests, CI jobs, reports and release decision. A developer must be able to reproduce its checks from a fresh Customizer checkout. The build already consumes the model runtime, resolver, resources and frontend inputs from a specific Core revision. The QA runner should accept these same inputs from an explicitly selected local checkout or a staged download with a recorded revision. The standard checks use temporary packages and local service fixtures. They require neither a running LODEON deployment nor personal credentials.
 
@@ -86,9 +86,29 @@ controls for saving and removing a definition.
 | Page composition | Thirty rendered pages, including instance views and the Sparnatural frame, account for all 48 classic scripts. Removing the shared draft helper from the graph connection page or loading the settings helper after Explorer startup failed the page check. The desktop shell preserves its hashed inline script when formatted. |
 | Installed app | On macOS ARM64, 178 installed-package tests and all three existing Chromium workflows passed. Python coverage with branch measurement was 80.64%. Verification used the Step 3 working tree on Customizer `aa3c865` and Core `3ee45f30`. |
 
-Step 4 covers the remaining user workflows and measures frontend runtime
-coverage. Binding release CI and native release acceptance are scheduled for
-step 7.
+### Step 4 · Feature regressions and coverage, 12 December 2026
+
+The [test inventory](tests/README.md#features-and-reproducible-evidence) lists the twelve browser cases and the observable result of each. They run against the installed desktop package with isolated model, RDF, Editor, Git and document-provider fixtures. The Path designer also has a browser component case for imported compound paths, reference renames and delayed model suggestions.
+
+- Package and KG authoring checks save and reopen the resulting files. The generated Assistant schema and Sparnatural Turtle are checked separately. Two-tab tests verify draft recovery and stale-write rejection. The approved prompt mockup supplies the day/night comparison.
+- A connected Editor peer reads the changed and reset model settings. Tests use saved brokers, resolve a name in Sparnatural, run a reference query, try a Gherkin scenario and inspect the node updated by the Graph Explorer.
+- The Story Git check caught a confirmation defect. A single-story review could reject the entered commit identity before a push. The desktop now takes the enabled identity from that review. The browser checks the reviewed contents, conflict, retry, chat opt-in and repository readback.
+- The document sync checks verify the two independent connections and recovery from an interrupted upload. The fixture records actual writes, so a second upload or parse for the same document fails the check.
+
+The package runner counts every shipped Python module and every authored frontend script. The pinned QA tools instrument a temporary copy of the desktop and attribute the theme to its TypeScript source before bundling. The coverage reports include code first reached in another tab or inside the sandboxed query builder. The [coverage gates](tests/README.md#coverage-gates) describe the denominators and thresholds.
+
+**Local verification.** A fresh `python3 tests/run.py all` on macOS ARM64 passed the static checks, all 180 installed-package tests and all 12 Chromium 160.0.8195.19 cases. This run used the Step 4 working tree on Customizer `30aa8001` with Core inputs `3ee45f30`.
+
+| Coverage measure | Observed | Required |
+| --- | ---: | ---: |
+| Python aggregate, 94 modules, including branches | 80.83% | 75% |
+| Graph requests / grants / credential handling | 95.33% / 90.13% / 83.53% | 85% / 90% / 83% |
+| Frontend statements, 49 sources | 8,098 / 9,595 (84.39%) | 84% |
+| Frontend branches | 5,284 / 7,276 (72.62%) | 71% |
+| Frontend functions | 1,446 / 1,649 (87.68%) | 83% |
+| Frontend lines | 7,312 / 8,282 (88.28%) | 85% |
+
+Step 5 covers credential boundaries, dependency advisories and the contents of the distributable package. The real Editor/API integration and native release checks remain scheduled for Steps 6 and 7.
 
 ## RAGFlow and Zotero document sync
 

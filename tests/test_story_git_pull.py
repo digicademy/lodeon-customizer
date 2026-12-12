@@ -20,7 +20,7 @@ from lodeon_customizer.story_outputs import ARCHIVE, story_outputs
 from test_story_outputs import PROJECT, snapshot, zipped
 
 
-def files_client(files):
+def files_client(files, *, head=None):
     """Provide one immutable Git tree and smart-protocol pack responses for selected object IDs."""
     hierarchy, objects, trees = {}, {}, []
     for path, content in files.items():
@@ -40,10 +40,12 @@ def files_client(files):
         return tree.id
 
     visit(hierarchy)
-    head = revision(trees[-1])
+    head = head or revision(trees[-1])
+    assert head.tree == trees[-1].id
     refs = {REF: head.id}
     client = Mock(dumb=False)
     client.wants = []
+    client.tree_objects = {**objects, **{tree.id: tree for tree in trees}}
     client.get_refs.return_value = SimpleNamespace(refs=refs)
 
     def fetch(path, want, walker, write, **args):

@@ -5,6 +5,7 @@ import json
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -12,11 +13,16 @@ from browser_qa import add_browser_options
 from qa_setup import ROOT, WORK, checkout_revision, core_revision, environment, prepare
 
 
-def static_checks(python: Path, env: dict[str, str], report: Path) -> None:
-    report.unlink(missing_ok=True)
+def qa_node(python: Path) -> str:
     node = shutil.which("node", path=str(python.parent))
     if node is None:
         raise ValueError("Node is missing from the QA environment. Run setup again.")
+    return node
+
+
+def static_checks(python: Path, env: dict[str, str], report: Path) -> None:
+    report.unlink(missing_ok=True)
+    node = qa_node(python)
     checks = {
         "python": [str(python), "tests/qa_python.py"],
         "frontend": [node, "tests/qa_frontend.cjs"],
@@ -38,9 +44,38 @@ def static_checks(python: Path, env: dict[str, str], report: Path) -> None:
     print(f"Static checks passed. Report: {report}", flush=True)
 
 
+def check_python_coverage(data: dict) -> None:
+    src = ROOT / "src"
+    shipped = {path.relative_to(src).as_posix() for path in src.rglob("*.py")}
+    measured = {}
+    for path, item in data["files"].items():
+        parts = Path(path).parts
+        name = Path(*parts[parts.index("lodeon_customizer") + 1 :]).as_posix()
+        measured[name] = item["summary"]
+    if shipped != measured.keys() or not data["meta"]["branch_coverage"]:
+        raise ValueError(
+            f"Incomplete Python branch coverage or inventory: {sorted(shipped ^ measured.keys())}"
+        )
+    scores = {"all": data["totals"]["percent_covered"]}
+    floors = {"all": 75, "graph_request.py": 85, "grants.py": 90, "local_credentials.py": 83}
+    scores.update({name: measured[name]["percent_covered"] for name in floors if name != "all"})
+    failures = [
+        f"{name} {scores[name]:.2f}% < {floor}%"
+        for name, floor in floors.items()
+        if scores[name] < floor
+    ]
+    if failures:
+        raise ValueError("Python coverage below minimum: " + ", ".join(failures))
+
+
 def run_checks(command: str, pattern: str, browser_args: list[str]) -> None:
-    python, env = environment()
     reports = WORK / "reports"
+    report = reports / "coverage.json"
+    frontend = reports / "frontend-coverage.json"
+    if command == "all":
+        for previous in [report, frontend, reports / "static.json"]:
+            previous.unlink(missing_ok=True)
+    python, env = environment()
     reports.mkdir(exist_ok=True)
     browser = [str(python), str(ROOT / "tests/browser_qa.py"), *browser_args]
     if command == "browser":
@@ -59,8 +94,6 @@ def run_checks(command: str, pattern: str, browser_args: list[str]) -> None:
         return
 
     print("Running installed-package tests with branch coverage", flush=True)
-    report = reports / "coverage.json"
-    report.unlink(missing_ok=True)
     env["COVERAGE_FILE"] = str(reports / ".coverage")
     coverage = [str(python), "-m", "coverage"]
     subprocess.run(
@@ -78,7 +111,17 @@ def run_checks(command: str, pattern: str, browser_args: list[str]) -> None:
         f"{totals['covered_branches']}/{totals['num_branches']} branches)."
     )
     print(f"QA reports: {reports}", flush=True)
-    subprocess.run(browser, cwd=ROOT, env=env, check=True)
+    check_python_coverage(data)
+    with TemporaryDirectory(prefix="browser-coverage-", dir=WORK) as captures:
+        subprocess.run(
+            browser, cwd=ROOT, env={**env, "CUSTOMIZER_COVERAGE_DIR": captures}, check=True
+        )
+        subprocess.run(
+            [qa_node(python), "tests/frontend-coverage.cjs", "report", captures, frontend],
+            cwd=ROOT,
+            env=env,
+            check=True,
+        )
 
 
 def main() -> int:
