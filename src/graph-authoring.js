@@ -2,17 +2,22 @@ function graphAuthoringPost(graphKey, getRevision, view = "query-builder") {
   const url = "/graphs/" + view + "/" + encodeURIComponent(graphKey);
   return async (action, fields = {}, options = {}) => {
     const response = await fetch(url, {
-      method: "POST", headers: {"Content-Type":"application/json"},
-      body: JSON.stringify({...fields, action, revision:getRevision()}), ...options
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...fields, action, revision: getRevision() }),
+      ...options
     });
     const value = await response.json();
-    if (!response.ok) throw Object.assign(new Error(value.message || "The operation could not be completed."), {status:response.status});
+    if (!response.ok)
+      throw Object.assign(new Error(value.message || "The operation could not be completed."), {
+        status: response.status
+      });
     return value;
   };
 }
 
 // One graph-scoped model choice and the same review for every authoring action.
-function createGraphAuthoring({state, post, onSelection}) {
+function createGraphAuthoring({ state, post, onSelection }) {
   const chooser = document.getElementById("author-model-dialog");
   const review = document.getElementById("author-input-dialog");
   const list = chooser.querySelector(".author-model-list");
@@ -30,8 +35,8 @@ function createGraphAuthoring({state, post, onSelection}) {
     node.textContent = text;
     return node;
   };
-  const choice = () => state.models.find(row => row.id === state.model);
-  const selected = () => choice()?.available === false ? null : choice() || null;
+  const choice = () => state.models.find((row) => row.id === state.model);
+  const selected = () => (choice()?.available === false ? null : choice() || null);
   const cancelled = () => new DOMException("Suggestion cancelled.", "AbortError");
 
   function sourceLabel(model) {
@@ -43,8 +48,9 @@ function createGraphAuthoring({state, post, onSelection}) {
   }
   function drawChoices() {
     list.replaceChildren();
-    if (!state.models.length) list.append(element("p", "Add a model under Models or connect a workbench that shares its models."));
-    for (const row of [...state.models, {id:"", label:"Manual editing"}]) {
+    if (!state.models.length)
+      list.append(element("p", "Add a model under Models or connect a workbench that shares its models."));
+    for (const row of [...state.models, { id: "", label: "Manual editing" }]) {
       const button = element("button", "");
       button.type = "button";
       button.className = "ui-list-row author-choice";
@@ -54,24 +60,31 @@ function createGraphAuthoring({state, post, onSelection}) {
       copy.className = "rowcopy";
       let detail = row.id ? sourceLabel(row) : "Draw and write directly";
       if (row.provider) detail += " · " + row.provider;
-      if (row.id && state.models.some(other => other.id !== row.id && other.label === row.label)) detail += " · " + (row.profileId || row.id);
+      if (row.id && state.models.some((other) => other.id !== row.id && other.label === row.label))
+        detail += " · " + (row.profileId || row.id);
       if (row.available === false) detail += " · Unavailable";
       copy.append(element("strong", row.label), element("small", detail));
       button.append(copy, element("span", row.id === state.model ? "✓" : ""));
       button.addEventListener("click", async () => {
         if (choosing) return;
-        if (row.id === state.model) { chooser.close(); return; }
+        if (row.id === state.model) {
+          chooser.close();
+          return;
+        }
         choosing = true;
         list.inert = true;
         try {
-          Object.assign(state, await post("choose-model", {model:row.id}));
+          Object.assign(state, await post("choose-model", { model: row.id }));
           chooserLabels();
           onSelection?.();
           if (chooser.open) chooser.close();
         } catch (error) {
           errorNote.textContent = error.message;
           errorNote.hidden = false;
-        } finally { choosing = false; list.inert = false; }
+        } finally {
+          choosing = false;
+          list.inert = false;
+        }
       });
       list.append(button);
     }
@@ -99,7 +112,7 @@ function createGraphAuthoring({state, post, onSelection}) {
   }
 
   function cancelTicket(task) {
-    if (task.requestId) post("cancel", {requestId:task.requestId}, {keepalive:true}).catch(() => {});
+    if (task.requestId) post("cancel", { requestId: task.requestId }, { keepalive: true }).catch(() => {});
   }
   function finish(task, result, error) {
     if (active !== task) return;
@@ -117,17 +130,24 @@ function createGraphAuthoring({state, post, onSelection}) {
   }
   function showInput(prepared) {
     const model = prepared.model;
-    recipient.textContent = "Send to " + model.label + " · " + sourceLabel(model) + (model.provider ? " · " + model.provider : "");
+    recipient.textContent =
+      "Send to " + model.label + " · " + sourceLabel(model) + (model.provider ? " · " + model.provider : "");
     const disclosure = review.querySelector("[data-author-instance]");
     disclosure.hidden = model.source !== "instance";
-    if (!disclosure.hidden) disclosure.textContent = "Your workbench at " + model.instance +
-      " will send these messages to its model provider. Its trace settings may record them.";
+    if (!disclosure.hidden)
+      disclosure.textContent =
+        "Your workbench at " +
+        model.instance +
+        " will send these messages to its model provider. Its trace settings may record them.";
     messages.replaceChildren();
     for (const [index, call] of prepared.calls.entries()) {
-      if (prepared.calls.length > 1) messages.append(element("h3", (index + 1) + ". " + call.label));
+      if (prepared.calls.length > 1) messages.append(element("h3", index + 1 + ". " + call.label));
       for (const message of call.messages) {
         const block = document.createElement("section");
-        const heading = element(prepared.calls.length > 1 ? "h4" : "h3", message.role === "system" ? "System instruction" : "User message");
+        const heading = element(
+          prepared.calls.length > 1 ? "h4" : "h3",
+          message.role === "system" ? "System instruction" : "User message"
+        );
         const content = element("pre", message.content);
         content.tabIndex = 0;
         content.setAttribute("aria-label", heading.textContent);
@@ -141,11 +161,16 @@ function createGraphAuthoring({state, post, onSelection}) {
   async function prepare(task, suggestion, fields) {
     try {
       // If the dialog closes during preparation, release the returned ticket.
-      const prepared = await post("prepare", {...fields, model:task.model.id, suggestion});
+      const prepared = await post("prepare", { ...fields, model: task.model.id, suggestion });
       task.requestId = prepared.requestId;
-      if (active !== task) { cancelTicket(task); return; }
+      if (active !== task) {
+        cancelTicket(task);
+        return;
+      }
       showInput(prepared);
-    } catch (error) { finish(task, null, error); }
+    } catch (error) {
+      finish(task, null, error);
+    }
   }
   function request(suggestion, fields) {
     const model = selected();
@@ -155,7 +180,7 @@ function createGraphAuthoring({state, post, onSelection}) {
     }
     if (active) return Promise.reject(new Error("Finish or cancel the current suggestion first."));
     return new Promise((resolve, reject) => {
-      const task = {model, resolve, reject, controller:new AbortController()};
+      const task = { model, resolve, reject, controller: new AbortController() };
       active = task;
       recipient.textContent = model.label + " · " + sourceLabel(model);
       review.querySelector("[data-author-instance]").hidden = true;
@@ -172,19 +197,30 @@ function createGraphAuthoring({state, post, onSelection}) {
     send.disabled = true;
     progress.textContent = "Waiting for " + task.model.label + "…";
     try {
-      const result = await post("generate", {requestId:task.requestId}, {signal:task.controller.signal});
+      const result = await post(
+        "generate",
+        { requestId: task.requestId },
+        { signal: task.controller.signal }
+      );
       finish(task, result);
-    } catch (error) { finish(task, null, error); }
+    } catch (error) {
+      finish(task, null, error);
+    }
   });
-  review.addEventListener("click", event => {
+  review.addEventListener("click", (event) => {
     if (event.target === review || event.target.closest("[data-dialog-close]")) cancel();
   });
-  review.addEventListener("cancel", event => { event.preventDefault(); cancel(); });
-  review.addEventListener("close", () => { if (!review.open) cancel(); });
+  review.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    cancel();
+  });
+  review.addEventListener("close", () => {
+    if (!review.open) cancel();
+  });
   window.addEventListener("pagehide", cancel);
-  document.addEventListener("click", event => {
+  document.addEventListener("click", (event) => {
     if (event.target.closest("[data-author-choose]")) choose();
   });
   chooserLabels();
-  return {choose, selected, request, cancel, sourceLabel};
+  return { choose, selected, request, cancel, sourceLabel };
 }

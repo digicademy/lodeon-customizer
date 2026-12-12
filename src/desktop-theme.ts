@@ -5,7 +5,16 @@ import { renderIcon } from "./ui/icons";
 
 const theme = initializeTheme();
 document.addEventListener("DOMContentLoaded", () => {
-  const icons = {book: BookOpen, check: Check, file: File, grid: LayoutGrid, bulb: Lightbulb, link: Link, route: ListTree, search: Search};
+  const icons = {
+    book: BookOpen,
+    check: Check,
+    file: File,
+    grid: LayoutGrid,
+    bulb: Lightbulb,
+    link: Link,
+    route: ListTree,
+    search: Search
+  };
   for (const mark of document.querySelectorAll<HTMLElement>("[data-kg-icon]")) {
     const glyph = icons[mark.dataset.kgIcon as keyof typeof icons];
     if (glyph) mark.innerHTML = renderIcon(glyph);
@@ -21,10 +30,12 @@ document.addEventListener("DOMContentLoaded", () => {
   helpButton.innerHTML = renderIcon(CircleHelp);
   helpButton.addEventListener("click", () => help.showModal());
   help.addEventListener("close", () => helpButton.focus());
-  help.addEventListener("click", event => { if (event.target === help) help.close(); });
+  help.addEventListener("click", (event) => {
+    if (event.target === help) help.close();
+  });
 
   const contextHelp = document.querySelector<HTMLDialogElement>("#context-help")!;
-  document.addEventListener("click", event => {
+  document.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>("button");
     if (!button) return;
@@ -55,7 +66,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
   for (const dialog of document.querySelectorAll<HTMLDialogElement>(".workspace-dialog")) {
-    dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
     const tips = dialog.querySelectorAll<HTMLElement>("[data-help-text]");
     for (const tip of tips) {
       tip.removeAttribute("aria-haspopup");
@@ -70,15 +83,19 @@ document.addEventListener("DOMContentLoaded", () => {
   for (const form of document.querySelectorAll<HTMLFormElement>("form[data-workspace-save]")) {
     const values = () => JSON.stringify(Array.from(new FormData(form).entries()));
     const saved = values();
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
     const check = () => {
-      if (form.hasAttribute("data-tab-draft") || values() === saved) window.removeEventListener("beforeunload", warn);
+      if (form.hasAttribute("data-tab-draft") || values() === saved)
+        window.removeEventListener("beforeunload", warn);
       else window.addEventListener("beforeunload", warn);
     };
     form.addEventListener("input", check);
     form.addEventListener("change", check);
     const allowLeave = () => window.removeEventListener("beforeunload", warn);
-    document.addEventListener("submit", event => {
+    document.addEventListener("submit", (event) => {
       if (event.target === form && !event.defaultPrevented) allowLeave();
     });
     form.addEventListener("workspace-leave", allowLeave);
@@ -103,7 +120,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const favicon = document.querySelector<HTMLLinkElement>("link[rel=icon]");
   if (favicon) {
     const sync = () => {
-      const url = document.documentElement.dataset.theme === "night" ? favicon.dataset.night : favicon.dataset.day;
+      const url =
+        document.documentElement.dataset.theme === "night" ? favicon.dataset.night : favicon.dataset.day;
       if (url) favicon.href = url;
     };
     sync();
@@ -154,25 +172,40 @@ document.addEventListener("DOMContentLoaded", () => {
     // Keep the help opener mounted, including when its dialog is already open.
     const rows = instanceGroup.querySelector(".overview-grid, .overview-empty")!;
     const focused = document.activeElement;
-    const href = focused instanceof HTMLAnchorElement && rows.contains(focused) ? focused.getAttribute("href") : null;
+    const href =
+      focused instanceof HTMLAnchorElement && rows.contains(focused) ? focused.getAttribute("href") : null;
     instanceGroup.querySelector("h2")!.replaceChildren(...updated.querySelector("h2")!.childNodes);
     rows.replaceWith(updated.querySelector(".overview-grid, .overview-empty")!);
     if (href) {
       const links = instanceGroup.querySelectorAll<HTMLAnchorElement>("a");
-      (Array.from(links).find(link => link.getAttribute("href") === href) || instanceGroup.querySelector("button"))?.focus();
+      (
+        Array.from(links).find((link) => link.getAttribute("href") === href) ||
+        instanceGroup.querySelector("button")
+      )?.focus();
     }
   }
   let pending = false;
   let refreshRoster = false;
-  async function localStatus(path: string) {
+  async function localStatus(path: "/connection-status" | "/stories/status") {
     const reply = await fetch(path, { mode: "same-origin", cache: "no-store" });
     if (!reply.ok) throw Error();
-    return reply.json();
+    const data: unknown = await reply.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("connected" in data) ||
+      typeof data.connected !== "boolean" ||
+      !("instance" in data) ||
+      typeof data.instance !== "string"
+    ) {
+      throw new Error("Invalid Customizer connection status.");
+    }
+    return { ...data, connected: data.connected, instance: data.instance };
   }
   async function refresh() {
     if (document.hidden || pending) return;
     pending = true;
-    let current: { connected: boolean, instance: string } | undefined;
+    let current: { connected: boolean; instance: string } | undefined;
     if (storyList) {
       try {
         const result = await localStatus("/stories/status");

@@ -11,14 +11,20 @@
   let selected = null;
   let dragged = null;
 
-  const zoneOf = el => el.closest("[data-zone]");
-  const values = zone => zone.querySelector("input").value.split(",").map(id => id.trim()).filter(Boolean);
-  const workerSlot = zone => zone.dataset.role === "workers";
-  const fixed = zone => workerSlot(zone) && zone.closest("[data-task]").querySelector('[name$="-strategy"]').value === "fixed";
-  const describe = zone => zone.dataset.zone.replace("-", " ");
+  const zoneOf = (el) => el.closest("[data-zone]");
+  const values = (zone) =>
+    zone
+      .querySelector("input")
+      .value.split(",")
+      .map((id) => id.trim())
+      .filter(Boolean);
+  const workerSlot = (zone) => zone.dataset.role === "workers";
+  const fixed = (zone) =>
+    workerSlot(zone) && zone.closest("[data-task]").querySelector('[name$="-strategy"]').value === "fixed";
+  const describe = (zone) => zone.dataset.zone.replace("-", " ");
   function notify(text) {
     status.textContent = text;
-    form.dispatchEvent(new Event("input", {bubbles: true}));
+    form.dispatchEvent(new Event("input", { bubbles: true }));
   }
   function chip(id, zone) {
     const button = document.createElement("button");
@@ -84,23 +90,35 @@
   }
   function place(model, zone, before) {
     if (!model || !members.has(model.id)) return;
-    const {id, source} = model;
+    const { id, source } = model;
     if (!zone && !source) return;
     if (zone && source === zone && before === id) return;
     if (zone) {
       const current = values(zone);
-      if (current.includes(id) && source !== zone) {
+      const next = brokerSlotAssignment(
+        current,
+        id,
+        source === zone,
+        zone.dataset.role === "router" || fixed(zone),
+        before
+      );
+      if (!next) {
         zone.querySelector(".broker-slot-message").textContent = "This model is already in that slot.";
         return;
       }
-      const list = current.filter(value => value !== id);
-      const at = list.indexOf(before);
-      list.splice(at < 0 ? list.length : at, 0, id);
-      update(zone, zone.dataset.role === "router" || fixed(zone) ? [id] : list);
+      update(zone, next);
     }
-    if (source && source !== zone) update(source, values(source).filter(value => value !== id));
+    if (source && source !== zone)
+      update(
+        source,
+        values(source).filter((value) => value !== id)
+      );
     select(null);
-    notify(zone ? "Assigned " + members.get(id) + " to " + describe(zone) + "." : "Removed " + members.get(id) + " from " + describe(source) + ".");
+    notify(
+      zone
+        ? "Assigned " + members.get(id) + " to " + describe(zone) + "."
+        : "Removed " + members.get(id) + " from " + describe(source) + "."
+    );
   }
   function refreshMembers() {
     members.clear();
@@ -123,17 +141,23 @@
       palette.append(empty);
     }
     pool.querySelector(".pool-tip").hidden = !members.size;
-    zones.forEach(zone => update(zone, values(zone).filter(id => members.has(id))));
+    zones.forEach((zone) =>
+      update(
+        zone,
+        values(zone).filter((id) => members.has(id))
+      )
+    );
     select(null);
   }
 
-  form.addEventListener("change", event => {
+  form.addEventListener("change", (event) => {
     if (event.target.matches("[data-model-name]")) {
-      if (!event.target.checked) event.target.closest(".member-card").querySelector(".member-hint input").value = "";
+      if (!event.target.checked)
+        event.target.closest(".member-card").querySelector(".member-hint input").value = "";
       refreshMembers();
     }
   });
-  form.addEventListener("click", event => {
+  form.addEventListener("click", (event) => {
     const target = event.target.closest("button");
     if (!target) return;
     const zone = zoneOf(target);
@@ -141,11 +165,11 @@
       const id = target.dataset.model;
       if (selected && zone && selected.source === zone && selected.id !== id) {
         place(selected, zone, id);
-        zone.querySelector(".slot-target").focus({preventScroll: true});
-      } else select(selected?.id === id && selected.source === zone ? null : {id, source: zone});
+        zone.querySelector(".slot-target").focus({ preventScroll: true });
+      } else select(selected?.id === id && selected.source === zone ? null : { id, source: zone });
     } else if (target.matches("[data-remove]")) {
-      place({id: target.dataset.remove, source: zone}, null);
-      zone.querySelector(".slot-target").focus({preventScroll: true});
+      place({ id: target.dataset.remove, source: zone }, null);
+      zone.querySelector(".slot-target").focus({ preventScroll: true });
     } else if (target.matches(".slot-target")) {
       if (!selected) zone.querySelector(".broker-slot-message").textContent = "Select a model first.";
       else place(selected, zone);
@@ -154,26 +178,28 @@
       const input = task.querySelector('[name$="-strategy"]');
       if (input.value === target.dataset.strategy) return;
       input.value = target.dataset.strategy;
-      for (const option of task.querySelectorAll("[data-strategy]")) option.setAttribute("aria-pressed", String(option === target));
+      for (const option of task.querySelectorAll("[data-strategy]"))
+        option.setAttribute("aria-pressed", String(option === target));
       const workers = task.querySelector('[data-role="workers"]');
       const ids = values(workers);
       const needsWorker = fixed(workers) && ids.length > 1;
       update(workers, needsWorker ? [] : ids);
-      if (needsWorker) workers.querySelector(".broker-slot-message").textContent =
-        "Choose one fixed worker for " + task.querySelector("h4").textContent + ".";
+      if (needsWorker)
+        workers.querySelector(".broker-slot-message").textContent =
+          "Choose one fixed worker for " + task.querySelector("h4").textContent + ".";
       select(null);
       notify(task.dataset.task + " now uses the " + input.value + " strategy.");
     }
   });
-  form.addEventListener("keydown", event => {
+  form.addEventListener("keydown", (event) => {
     const button = event.target.closest(".placed-name");
     if (!button || !["ArrowLeft", "ArrowRight", "Delete"].includes(event.key)) return;
     const zone = zoneOf(button);
     const id = button.dataset.model;
     event.preventDefault();
     if (event.key === "Delete") {
-      place({id, source: zone}, null);
-      zone.querySelector(".slot-target").focus({preventScroll: true});
+      place({ id, source: zone }, null);
+      zone.querySelector(".slot-target").focus({ preventScroll: true });
       return;
     }
     const ids = values(zone);
@@ -183,21 +209,23 @@
     [ids[old], ids[next]] = [ids[next], ids[old]];
     update(zone, ids);
     select(null);
-    zone.querySelector('[data-model="' + CSS.escape(id) + '"]').focus({preventScroll: true});
+    zone.querySelector('[data-model="' + CSS.escape(id) + '"]').focus({ preventScroll: true });
     notify(members.get(id) + " is now number " + (next + 1) + " in " + describe(zone) + ".");
   });
-  form.addEventListener("dragstart", event => {
+  form.addEventListener("dragstart", (event) => {
     const button = event.target.closest("[data-model]");
     if (!button) return;
-    dragged = {id: button.dataset.model, source: zoneOf(button)};
+    dragged = { id: button.dataset.model, source: zoneOf(button) };
     event.dataTransfer.effectAllowed = dragged.source ? "move" : "copy";
     event.dataTransfer.setData("text/plain", dragged.id);
   });
-  function clearHighlight() { form.querySelector(".over")?.classList.remove("over"); }
+  function clearHighlight() {
+    form.querySelector(".over")?.classList.remove("over");
+  }
   function dropTarget(event) {
     return dragged && (zoneOf(event.target) || (dragged.source && event.target.closest("[data-pool]")));
   }
-  form.addEventListener("dragover", event => {
+  form.addEventListener("dragover", (event) => {
     const target = dropTarget(event);
     clearHighlight();
     if (!target) return;
@@ -205,10 +233,10 @@
     event.dataTransfer.dropEffect = dragged.source ? "move" : "copy";
     target.classList.add("over");
   });
-  form.addEventListener("dragleave", event => {
+  form.addEventListener("dragleave", (event) => {
     if (!event.target.closest(".over")?.contains(event.relatedTarget)) clearHighlight();
   });
-  form.addEventListener("drop", event => {
+  form.addEventListener("drop", (event) => {
     const target = dropTarget(event);
     if (!target) return;
     event.preventDefault();
@@ -216,6 +244,9 @@
     place(dragged, target === pool ? null : target, event.target.closest("[data-before]")?.dataset.before);
     dragged = null;
   });
-  form.addEventListener("dragend", () => { clearHighlight(); dragged = null; });
+  form.addEventListener("dragend", () => {
+    clearHighlight();
+    dragged = null;
+  });
   refreshMembers();
 })();

@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
 from lodeon_customizer import document_connections, document_rest
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 
 
 class CatalogueEndpoint(BaseHTTPRequestHandler):

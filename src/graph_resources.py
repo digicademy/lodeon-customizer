@@ -13,13 +13,17 @@ from resolver.contracts import ValueProvenance
 from resolver.errors import ConfigResolverError
 from resolver.followup_actions import model_action
 from resolver.prompt_policy import compose_prompt_policy, validate_prompt_uses
-from resolver.resource_schemas import PROMPT_VARIABLE_PATTERN, validate_followup_registry, validate_prompt_registry
+from resolver.resource_schemas import (
+    PROMPT_VARIABLE_PATTERN,
+    validate_followup_registry,
+    validate_prompt_registry,
+)
 from ruamel.yaml import YAML
 
-from .broker_form import ID
+from .broker_policy import ID
 from .configuration import ConfigError, config_revision, read_manifest, resource_paths
 from .import_source import local_path, mapping, resource_name
-from .model_form import FormError
+from .errors import FormError
 from .package_import import REGISTRIES
 from .package_write import save_files
 
@@ -47,7 +51,9 @@ def scenarios_in(content, path):
         rules = parse_followup_rules(content, source_path=path)
         actions = [action for rule in rules for action in rule.actions]
         for action in actions:
-            if action.template and not resource_name(action.template, (".sparql",)).startswith("queries/"):
+            if action.template and not resource_name(action.template, (".sparql",)).startswith(
+                "queries/"
+            ):
                 raise FormError(f"A query template in {path} is outside its queries folder.")
         return rules
     except FollowupError as error:
@@ -65,9 +71,11 @@ def detached_scenarios(resources):
     raw = path.read_bytes() if path.is_file() else None
     try:
         records = json.loads(raw) if raw is not None else {}
-        if not isinstance(records, dict) or not all(isinstance(row, dict)
-                and all(isinstance(row.get(field), str) for field in ("file", "scenario"))
-                for row in records.values()):
+        if not isinstance(records, dict) or not all(
+            isinstance(row, dict)
+            and all(isinstance(row.get(field), str) for field in ("file", "scenario"))
+            for row in records.values()
+        ):
             raise ValueError()
     except (ValueError, UnicodeError):
         raise FormError(f"Check the local scenario references in .data/{name}.") from None
@@ -75,7 +83,9 @@ def detached_scenarios(resources):
 
 
 class GraphResources:
-    def __init__(self, root, key, *, pending=None, registration=None, instance_rule_references=False):
+    def __init__(
+        self, root, key, *, pending=None, registration=None, instance_rule_references=False
+    ):
         self.pending = pending or {}
         self.instance_rule_references = instance_rule_references
         self.root = root
@@ -95,7 +105,9 @@ class GraphResources:
         self.graph = self.profiles[key]
         if registration:
             self.graph.update(registration)
-        self.defaults = mapping(core_config.read_bytes(), "Core config.yml")["assistant"] | config.get("assistant", {})
+        self.defaults = mapping(core_config.read_bytes(), "Core config.yml")[
+            "assistant"
+        ] | config.get("assistant", {})
         self.files = {}
         self.items = {"prompts": {}, "rules": {}, "queries": {}}
         self.issues = []
@@ -122,11 +134,28 @@ class GraphResources:
         """Map active and retained scenario instructions to their editing context."""
         owners = {}
         for policy in (self.instance_prompts or {}, self.graph_prompts):
-            owners.update({row["prompt"]: scenario for scenario, row in policy.get("rulePrompts", {}).items() if row})
-        owners.update({pid: row["scenario"] for pid, row in self.detached.items()
-                       if pid in self.items["prompts"] and self.items["prompts"][pid].path == row["file"]})
-        editorial = {self.system_prompt, *(row["prompt"] for rows in self.steps.values() for row in rows)}
-        editorial.update(broker.get("router", {}).get("prompt") for broker in self.defaults.get("modelBrokers", {}).values())
+            owners.update(
+                {
+                    row["prompt"]: scenario
+                    for scenario, row in policy.get("rulePrompts", {}).items()
+                    if row
+                }
+            )
+        owners.update(
+            {
+                pid: row["scenario"]
+                for pid, row in self.detached.items()
+                if pid in self.items["prompts"] and self.items["prompts"][pid].path == row["file"]
+            }
+        )
+        editorial = {
+            self.system_prompt,
+            *(row["prompt"] for rows in self.steps.values() for row in rows),
+        }
+        editorial.update(
+            broker.get("router", {}).get("prompt")
+            for broker in self.defaults.get("modelBrokers", {}).values()
+        )
         for pid in editorial:
             owners.pop(pid, None)
         owners.update({row["prompt"]: scenario for scenario, row in self.rule_prompts.items()})
@@ -140,15 +169,22 @@ class GraphResources:
     def layers(self, path, *, track=True):
         if path not in self.files:
             bundled = None
-            if (path.startswith(("runtime/prompts/", "runtime/followups/"))
-                    and not any(path == name or path.startswith(name + "/") for name in self.removals)):
+            if path.startswith(("runtime/prompts/", "runtime/followups/")) and not any(
+                path == name or path.startswith(name + "/") for name in self.removals
+            ):
                 core_file = local_path(self.core, path)
                 if core_file.is_file():
                     bundled = core_file.read_bytes()
             file = local_path(self.root, path)
-            local = self.pending[path] if path in self.pending else (file.read_bytes() if file.is_file() else None)
+            local = (
+                self.pending[path]
+                if path in self.pending
+                else (file.read_bytes() if file.is_file() else None)
+            )
             if track:
-                self.digest.update(path.encode() + b"\0" + (sha256(local).digest() if local is not None else b"-"))
+                self.digest.update(
+                    path.encode() + b"\0" + (sha256(local).digest() if local is not None else b"-")
+                )
             self.files[path] = bundled, local
         return self.files[path]
 
@@ -164,7 +200,9 @@ class GraphResources:
             else:
                 raise FormError(f"{item.path} is missing from the open package and bundled Core.")
         except (FormError, UnicodeDecodeError, OSError) as error:
-            item.problem = str(error) if isinstance(error, FormError) else f"Cannot read {item.path} as UTF-8."
+            item.problem = (
+                str(error) if isinstance(error, FormError) else f"Cannot read {item.path} as UTF-8."
+            )
             self.issues.append(f"{item.key} · {item.problem}")
 
     def load_registries(self, setting, kind, suffix):
@@ -182,8 +220,12 @@ class GraphResources:
                 bundled, local = self.layers(resource_name(name, (".yml", ".yaml")))
                 if bundled is None and local is None:
                     raise FormError(f"{name} is missing from the open package and bundled Core.")
-                merged = merge_configuration_layer(mapping(bundled, name), {}, mapping(local, name),
-                    source=ValueProvenance(PACKAGE, self.root, name))
+                merged = merge_configuration_layer(
+                    mapping(bundled, name),
+                    {},
+                    mapping(local, name),
+                    source=ValueProvenance(PACKAGE, self.root, name),
+                )
                 active = merged.values
                 if kind == "prompts":
                     validate_prompt_registry(active, overlay=overlay, path=name)
@@ -196,7 +238,9 @@ class GraphResources:
                     if self.instance_rule_references and isinstance(active.get("chain"), list):
                         # The instance resolves its own file IDs. Only local definitions
                         # get read here, and unresolved IDs never acquire local contents.
-                        inherited |= frozenset(key for key in active["chain"] if isinstance(key, str))
+                        inherited |= frozenset(
+                            key for key in active["chain"] if isinstance(key, str)
+                        )
                     validate_followup_registry(active, inherited_rule_ids=inherited)
                     self.chain = active["chain"]
                 for key, entry in active.get(kind, {}).items():
@@ -207,14 +251,20 @@ class GraphResources:
                         self.instance_paths[kind].add(item.path)
                         if kind == "rules":
                             self.instance_rules[key] = item
-                    if (kind == "prompts" and item.text is not None
-                            and set(PROMPT_VARIABLE_PATTERN.findall(item.text)) != set(entry.get("variables", []))):
+                    if (
+                        kind == "prompts"
+                        and item.text is not None
+                        and set(PROMPT_VARIABLE_PATTERN.findall(item.text))
+                        != set(entry.get("variables", []))
+                    ):
                         item.problem = f"The variables in {item.path} differ from its registration."
                         self.issues.append(item.problem)
                     records[key] = item
             except ConfigResolverError as error:
                 valid = False
-                self.issues.append(f"{name} · {error.variables.get('path')} ({error.variables.get('reason')}).")
+                self.issues.append(
+                    f"{name} · {error.variables.get('path')} ({error.variables.get('reason')})."
+                )
             except (FormError, OSError, UnicodeError) as error:
                 valid = False
                 self.issues.append(f"Cannot resolve the {kind} for this graph. {error}")
@@ -239,12 +289,19 @@ class GraphResources:
                 location = key, index, scenario.scenario_name
                 if key in self.chain:
                     if scenario.id in scenarios:
-                        self.issues.append(f"Duplicate scenario in the follow-up order: {scenario.id}.")
+                        self.issues.append(
+                            f"Duplicate scenario in the follow-up order: {scenario.id}."
+                        )
                     self.scenario_locations[scenario.id] = location
                     owners[scenario.id] = rule
                     scenarios[scenario.id] = tuple(
-                        recipient[0] for action in scenario.actions
-                        if (recipient := model_action(lines[action.line - 1].strip().split(maxsplit=1)[1]))
+                        recipient[0]
+                        for action in scenario.actions
+                        if (
+                            recipient := model_action(
+                                lines[action.line - 1].strip().split(maxsplit=1)[1]
+                            )
+                        )
                     )
                 else:
                     self.inactive_scenario_locations.setdefault(scenario.id, []).append(location)
@@ -253,7 +310,9 @@ class GraphResources:
                     if not query or ("queries", query) in rule.references:
                         continue
                     if query not in self.items["queries"]:
-                        item = Resource(query, graph_registry or runtime, rule.registration, {"file": query})
+                        item = Resource(
+                            query, graph_registry or runtime, rule.registration, {"file": query}
+                        )
                         self.read_text(item, ".sparql")
                         self.items["queries"][query] = item
                     self.items["queries"][query].uses.append(f"Follow-up rule · {key}")
@@ -270,21 +329,39 @@ class GraphResources:
             return
         instance, graph = self.instance_prompts, self.graph_prompts
         policy = compose_prompt_policy(instance, graph, scenario_ids=scenarios)
-        self.system_prompt, self.steps, self.rule_prompts = policy["systemPrompt"], policy["steps"], policy["rulePrompts"]
+        self.system_prompt, self.steps, self.rule_prompts = (
+            policy["systemPrompt"],
+            policy["steps"],
+            policy["rulePrompts"],
+        )
         # Inherited bindings can be inactive when a graph replaces the follow-up order.
-        explicit = graph if self.graph.get("promptRegistryFile") or self.graph.get("followupRegistryFile") else instance
+        explicit = (
+            graph
+            if self.graph.get("promptRegistryFile") or self.graph.get("followupRegistryFile")
+            else instance
+        )
         for scenario in explicit.get("rulePrompts", {}):
             if scenario not in scenarios:
-                self.policy_issues.append(f"The prompt registry references an unknown scenario: {scenario}.")
+                self.policy_issues.append(
+                    f"The prompt registry references an unknown scenario: {scenario}."
+                )
         routers = {
-            key: broker["router"]["prompt"] for key, broker in self.defaults.get("modelBrokers", {}).items()
+            key: broker["router"]["prompt"]
+            for key, broker in self.defaults.get("modelBrokers", {}).items()
             if broker.get("router", {}).get("prompt")
             and any(task.get("strategy") == "routed" for task in broker.get("tasks", {}).values())
         }
         try:
-            validate_prompt_uses(policy, scenarios, routers, self.graph.get("promptRegistryFile") or self.defaults["promptRegistryFile"])
+            validate_prompt_uses(
+                policy,
+                scenarios,
+                routers,
+                self.graph.get("promptRegistryFile") or self.defaults["promptRegistryFile"],
+            )
         except ConfigResolverError as error:
-            self.policy_issues.append(f"{error.variables.get('path')} ({error.variables.get('reason')}).")
+            self.policy_issues.append(
+                f"{error.variables.get('path')} ({error.variables.get('reason')})."
+            )
         for key in {self.system_prompt, *routers.values()}:
             if key in prompts and prompts[key].text is not None and not prompts[key].text.strip():
                 self.policy_issues.append(f"The selected prompt {key} is empty.")
@@ -308,22 +385,32 @@ class GraphResources:
                 prompts[key].uses.append(f"Broker router · {broker}")
 
     def shared_registry(self, setting, name, runtime):
-        return name == runtime or any(graph.get(setting) == name for key, graph in self.profiles.items() if key != self.key)
+        return name == runtime or any(
+            graph.get(setting) == name for key, graph in self.profiles.items() if key != self.key
+        )
 
     def can_customize(self, kind, item):
         if kind == "queries" or item.text is None or item.problem:
             return False
         return self.registries[kind][-1]
 
-    def save(self, kind, key, revision, content, identity, *, create=False, workflow=None, preview=False):
+    def save(
+        self, kind, key, revision, content, identity, *, create=False, workflow=None, preview=False
+    ):
         if revision != self.digest.hexdigest():
             raise ConfigError("config_changed")
         if kind not in ("prompts", "rules") or not ID.fullmatch(key) or not content.strip():
             raise FormError("Choose an instruction or rule ID and enter its text.")
         setting, runtime, graph_registry, effective, valid = self.registries[kind]
         item = self.items[kind].get(key)
-        if not valid or (create and item is not None) or (not create and (item is None or not self.can_customize(kind, item))):
-            raise FormError("Choose a unique ID for a new resource or edit the registered resource.")
+        if (
+            not valid
+            or (create and item is not None)
+            or (not create and (item is None or not self.can_customize(kind, item)))
+        ):
+            raise FormError(
+                "Choose a unique ID for a new resource or edit the registered resource."
+            )
         entry = dict(item.entry) if item else {}
         if kind == "prompts":
             variables = set(PROMPT_VARIABLE_PATTERN.findall(content))
@@ -343,10 +430,14 @@ class GraphResources:
             target = PurePosixPath("profiles", self.key, "prompts", "registry.yml")
         name = str(target)
         if self.shared_registry(setting, name, runtime):
-            raise FormError(f"Another graph or the runtime uses {name}. Choose a separate graph registry.")
+            raise FormError(
+                f"Another graph or the runtime uses {name}. Choose a separate graph registry."
+            )
         bundled, old = self.layers(name, track=False)
         if name != graph_registry and (old is not None or bundled is not None):
-            raise FormError(f"A file already exists at {name}. Check the graph registry before saving.")
+            raise FormError(
+                f"A file already exists at {name}. Check the graph registry before saving."
+            )
         yaml = YAML()
         yaml.preserve_quotes = True
         if graph_registry and name == graph_registry:
@@ -356,25 +447,38 @@ class GraphResources:
         elif kind == "prompts":
             registry = {"schemaVersion": 1}
         else:
-            registry = {"schemaVersion": 1, "rules": {}, "chain": effective["chain"], "limits": effective["limits"]}
+            registry = {
+                "schemaVersion": 1,
+                "rules": {},
+                "chain": effective["chain"],
+                "limits": effective["limits"],
+            }
         relative = f"overrides/{self.key}/{key}{REGISTRIES[setting][1]}"
         shared_file = False
         if item and item.origin == PACKAGE and item.registry == name:
             shared_file = item.path in self.instance_paths[kind] or any(
-                resource.key != key and resource.path == item.path for resource in self.items[kind].values()
+                resource.key != key and resource.path == item.path
+                for resource in self.items[kind].values()
             )
             for other, graph in self.profiles.items():
                 if other == self.key or not graph.get(setting) or shared_file:
                     continue
                 if PurePosixPath(item.path).is_relative_to(PurePosixPath(graph[setting]).parent):
                     sibling = GraphResources(self.root, other)
-                    shared_file = bool(sibling.issues) or any(resource.path == item.path for resource in sibling.items[kind].values())
+                    shared_file = bool(sibling.issues) or any(
+                        resource.path == item.path for resource in sibling.items[kind].values()
+                    )
             if not shared_file and not name.startswith("runtime/"):
                 relative = item.entry["file"]
         path = str(target.parent / resource_name(relative, (REGISTRIES[setting][1],)))
         bundled_file, old_file = self.layers(path, track=False)
         if (bundled_file is not None or old_file is not None) and not (
-                item and item.path == path and item.registry == name and item.origin == PACKAGE and not shared_file):
+            item
+            and item.path == path
+            and item.registry == name
+            and item.origin == PACKAGE
+            and not shared_file
+        ):
             raise FormError(f"A file already exists at {path}. Your change has not been saved.")
         registry.setdefault(kind, {})[key] = {**entry, "file": relative}
         if create and kind == "rules":
@@ -383,7 +487,13 @@ class GraphResources:
             step_id, role, condition = (workflow.get(k) for k in ("step", "role", "when"))
             sequence = list(self.steps.get(step_id, []))
             position = workflow.get("position")
-            if kind != "prompts" or not create or step_id not in self.steps or type(position) is not int or not 0 <= position <= len(sequence):
+            if (
+                kind != "prompts"
+                or not create
+                or step_id not in self.steps
+                or type(position) is not int
+                or not 0 <= position <= len(sequence)
+            ):
                 raise FormError("Choose a workflow and a position within it.")
             step = {"prompt": key, "role": role}
             if condition:
@@ -396,16 +506,25 @@ class GraphResources:
             else:
                 validate_followup_registry(registry, inherited_rule_ids=frozenset(self.items[kind]))
         except ConfigResolverError as error:
-            raise FormError(f"Check the {kind} registration ({error.variables.get('path')}).") from None
+            raise FormError(
+                f"Check the {kind} registration ({error.variables.get('path')})."
+            ) from None
         buffer = StringIO()
         yaml.dump(registry, buffer)
 
         def register(doc):
             doc["knowledgeGraph"]["profiles"][self.key][setting] = name
 
-        files = {path: (old_file, content.encode("utf-8")), name: (old, buffer.getvalue().encode("utf-8"))}
-        proposed = GraphResources(self.root, self.key, pending={p: new for p, (_, new) in files.items()},
-                                  registration={setting: name})
+        files = {
+            path: (old_file, content.encode("utf-8")),
+            name: (old, buffer.getvalue().encode("utf-8")),
+        }
+        proposed = GraphResources(
+            self.root,
+            self.key,
+            pending={p: new for p, (_, new) in files.items()},
+            registration={setting: name},
+        )
         new_issues = [issue for issue in proposed.issues if issue not in self.issues]
         if new_issues:
             raise FormError(new_issues[0])
@@ -414,5 +533,11 @@ class GraphResources:
         detached = self.detached.copy()
         if kind == "prompts" and item and key in detached and detached[key]["file"] == item.path:
             detached[key] = {**detached[key], "file": path}
-        save_files(self.root / "config.yml", self.config_revision, files, register, identity,
-                   private_files=self.detached_changes(detached))
+        save_files(
+            self.root / "config.yml",
+            self.config_revision,
+            files,
+            register,
+            identity,
+            private_files=self.detached_changes(detached),
+        )

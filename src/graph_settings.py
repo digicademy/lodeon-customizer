@@ -2,7 +2,7 @@
 
 from .configuration import config_revision, package_settings
 from .import_source import local_path
-from .model_form import FormError
+from .errors import FormError
 
 
 def graph_settings_config(root, key):

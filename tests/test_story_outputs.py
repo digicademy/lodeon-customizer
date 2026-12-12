@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 from lodeon_customizer.story_outputs import ARCHIVE, MARKDOWN, PROJECT, output_digest, story_outputs
 
 

@@ -9,7 +9,7 @@ from .authoring_ui import authoring_dialogs, model_control
 from .desktop import send_editor
 from .graph_authoring_page import handle_graph_page
 from .graph_layout import graph_layout
-from .model_form import FormError
+from .errors import FormError
 from .prompt_wording import prepare_prompt_wording
 from .prompt_workbench import prompt_state, save_prompts
 from .workspace_ui import help_button, workspace_dialog, workspace_footer
@@ -21,20 +21,46 @@ def screen(handler, root, key, state):
     if selected in state["items"]:
         data["initialPrompt"] = selected
     encoded = escape(json.dumps(data, ensure_ascii=False, separators=(",", ":")), quote=True)
-    save_context = '' if state["readOnly"] else ' data-tab-draft data-workspace-save="Save prompts"'
-    body = (f'<section class="kg-page" id="prompt-workbench" data-state="{encoded}"><div id="pw-screen"></div>'
-            f'<template id="pw-model-control">{model_control()}</template>'
-            f'<form id="pw-save"{save_context}><input type="hidden" name="changes" value=""></form>'
-            + workspace_dialog("pw-dialog", "Prompts", '<div data-pw-dialog-body></div>',
-                               '<span data-pw-dialog-actions></span>') + authoring_dialogs() + '</section>')
-    actions = ('<span class="pw-help-label"><button form="pw-save" type="submit" class="kg-primary" disabled>'
-               'Save prompts</button>' + help_button("Save prompts",
-               "Write the edited Markdown and prompt registry to the open package for this graph.") + '</span>')
+    save_context = "" if state["readOnly"] else ' data-tab-draft data-workspace-save="Save prompts"'
+    body = (
+        f'<section class="kg-page" id="prompt-workbench" data-state="{encoded}"><div id="pw-screen"></div>'
+        f'<template id="pw-model-control">{model_control()}</template>'
+        f'<form id="pw-save"{save_context}><input type="hidden" name="changes" value=""></form>'
+        + workspace_dialog(
+            "pw-dialog",
+            "Prompts",
+            "<div data-pw-dialog-body></div>",
+            "<span data-pw-dialog-actions></span>",
+        )
+        + authoring_dialogs()
+        + "</section>"
+    )
+    actions = (
+        '<span class="pw-help-label"><button form="pw-save" type="submit" class="kg-primary" disabled>'
+        "Save prompts</button>"
+        + help_button(
+            "Save prompts",
+            "Write the edited Markdown and prompt registry to the open package for this graph.",
+        )
+        + "</span>"
+    )
     footer = workspace_footer("Edits apply to this graph", actions)
     frame = graph_layout(key, state["label"], body, "prompts", server=handler.server, footer=footer)
-    return send_editor(handler, frame, 200, title="Prompts", area=None,
-                       scripts=("graph-authoring.js", "prompt-wording.js", "prompt-workbench-variables.js",
-                                "prompt-workbench-library.js", "prompt-workbench-view.js", "prompt-workbench-page.js"))
+    return send_editor(
+        handler,
+        frame,
+        200,
+        title="Prompts",
+        area=None,
+        scripts=(
+            "graph-authoring.js",
+            "prompt-wording.js",
+            "prompt-workbench-variables.js",
+            "prompt-workbench-library.js",
+            "prompt-workbench-view.js",
+            "prompt-workbench-page.js",
+        ),
+    )
 
 
 def edit(server, root, key, state, fields):
@@ -51,4 +77,6 @@ def prepare(root, state, fields):
 
 
 def handle(handler):
-    return handle_graph_page(handler, title="Prompts", snapshot=prompt_state, screen=screen, edit=edit, prepare=prepare)
+    return handle_graph_page(
+        handler, title="Prompts", snapshot=prompt_state, screen=screen, edit=edit, prepare=prepare
+    )

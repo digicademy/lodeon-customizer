@@ -173,7 +173,7 @@ py -3.12 tests/run.py all
 With the project's usual `uv` installation, the equivalent Python command on
 all three platforms is `uv run --no-project --python 3.12 python`.
 
-Setup installs the dependencies, Playwright and its matching Chromium under
+Setup installs the locked QA tools, Playwright and its matching Chromium under
 `build/qa/`, compiles the desktop assets and installs the staged package.
 Rerun setup after changing installed sources or switching Core inputs.
 Subsequent checks can run offline. Each browser workflow opens its own temporary
@@ -187,17 +187,17 @@ executable before setup and keep it set when running the tests.
 
 | Command after setup | What it checks |
 | --- | --- |
-| `all` | Runs the source measurements, the installed-package tests with Python branch coverage and all three desktop browser workflows. |
-| `static` | Measures Python lint, formatting, strict typing and import cycles, inventories the shipped sources and checks JavaScript syntax. |
+| `all` | Runs the source quality checks, the installed-package tests with Python branch coverage and all three desktop browser workflows. |
+| `static` | Checks Python and frontend lint, formatting and the typed modules. Verifies Python dependencies and complexity and checks which scripts the installed app delivers together on each page. This last check opens a temporary loopback server. |
 | `unit --pattern test_transport.py` | Runs one test file. Omit the pattern to run all package tests without coverage. |
 | `browser` | Runs the instance connection and save-warning checks, model and broker editing, and Query Builder autocomplete and execution. Use `--case connection`, `--case models` or `--case path` to repeat one workflow. |
 
-Use the same `tests/run.py` command for each. The baseline reports are in
-`build/qa/reports/static.json` and `build/qa/reports/coverage.json`. A tool
-failure or failing test exits with an error. Existing lint and type findings
-are recorded for review. Frontend runtime coverage and the real Editor integration
-check have their own implementation steps. The [test inventory](tests/README.md)
-shows which user outcomes currently have an automated check.
+Use the same `tests/run.py` command for each. A failed check exits with a
+nonzero status and names the tool, file or page involved. The static report
+in `build/qa/reports/static.json` records the two source revisions and the
+exit code of each group. Python coverage is in `build/qa/reports/coverage.json`.
+The [test inventory](tests/README.md) lists the current typing scope,
+dependency rules and tested user workflows.
 
 ## Test a development build
 

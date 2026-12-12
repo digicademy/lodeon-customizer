@@ -12,7 +12,7 @@ from rdflib import Graph, Namespace
 from lodeon_customizer.configuration import ConfigError, config_revision, initialize
 from lodeon_customizer.graph_editorial import read_editorial
 from lodeon_customizer.graph_form import save_graph
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 from lodeon_customizer.model_review import evaluate_drafts
 from lodeon_customizer.profile_compiler import compile_profile, new_source
 from lodeon_customizer.profile_discovery import ontology_terms

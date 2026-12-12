@@ -9,7 +9,7 @@ import yaml
 from resolver.contract_validation import parse_lodeon_package_manifest
 from resolver.contracts import PACKAGE_MANIFEST_NAME
 
-from .model_form import FormError
+from .errors import FormError
 from .package_inventory import public_name
 
 
@@ -17,11 +17,21 @@ ZIP_READ_LIMIT = 64 * 1024 * 1024
 
 
 def relative_name(name, suffixes=()):
-    if not isinstance(name, str) or not name or (suffixes and PurePosixPath(name).suffix.lower() not in suffixes):
+    if (
+        not isinstance(name, str)
+        or not name
+        or (suffixes and PurePosixPath(name).suffix.lower() not in suffixes)
+    ):
         raise FormError("A resource has an invalid package path or file type.")
     for part in name.split("/"):
-        if (not part or part.startswith(".") or not public_name(part) or part.endswith((" ", "."))
-                or PureWindowsPath(part).is_reserved() or any(c in '<>:"\\|?*' or ord(c) < 32 for c in part)):
+        if (
+            not part
+            or part.startswith(".")
+            or not public_name(part)
+            or part.endswith((" ", "."))
+            or PureWindowsPath(part).is_reserved()
+            or any(c in '<>:"\\|?*' or ord(c) < 32 for c in part)
+        ):
             raise FormError("A resource path must stay inside the public package.")
     return name
 
@@ -35,8 +45,12 @@ def resource_name(name, suffixes):
 
 def local_path(root, name):
     path = root / relative_name(name)
-    if (path.resolve() != root.resolve() / name or path.is_symlink() or (path.exists() and not path.is_file())
-            or any(parent.exists() and not parent.is_dir() for parent in path.parents if parent != root)):
+    if (
+        path.resolve() != root.resolve() / name
+        or path.is_symlink()
+        or (path.exists() and not path.is_file())
+        or any(parent.exists() and not parent.is_dir() for parent in path.parents if parent != root)
+    ):
         raise FormError(f"Expected a regular package file at {name}.")
     return path
 
@@ -59,11 +73,18 @@ class PackageSource:
         self.archive = archive
         self.prefix = ""
         if archive:
-            manifests = [n for n in archive.namelist() if n.endswith("/" + PACKAGE_MANIFEST_NAME)
-                         and n.count("/") == 1 and not n.startswith("__MACOSX/")]
+            manifests = [
+                n
+                for n in archive.namelist()
+                if n.endswith("/" + PACKAGE_MANIFEST_NAME)
+                and n.count("/") == 1
+                and not n.startswith("__MACOSX/")
+            ]
             if PACKAGE_MANIFEST_NAME not in archive.NameToInfo:
                 if len(manifests) != 1:
-                    raise FormError("Choose a ZIP containing one package at its root or in one enclosing folder.")
+                    raise FormError(
+                        "Choose a ZIP containing one package at its root or in one enclosing folder."
+                    )
                 self.prefix = relative_name(manifests[0]).rsplit("/", 1)[0] + "/"
             self.duplicates = set()
             seen = set()
@@ -74,7 +95,9 @@ class PackageSource:
         self.bytes_read = 0
         self.cache = {}
         data = mapping(self.read(PACKAGE_MANIFEST_NAME), PACKAGE_MANIFEST_NAME)
-        self.manifest = parse_lodeon_package_manifest(data, root=path, source=path / PACKAGE_MANIFEST_NAME)
+        self.manifest = parse_lodeon_package_manifest(
+            data, root=path, source=path / PACKAGE_MANIFEST_NAME
+        )
         self.config = mapping(self.read("config.yml", optional=True), "config.yml")
 
     def contains(self, name):
@@ -91,7 +114,10 @@ class PackageSource:
             member = self.prefix + name
             info = self.archive.NameToInfo.get(member)
             if info is not None:
-                if member in self.duplicates or stat.S_IFMT(info.external_attr >> 16) not in (0, stat.S_IFREG):
+                if member in self.duplicates or stat.S_IFMT(info.external_attr >> 16) not in (
+                    0,
+                    stat.S_IFREG,
+                ):
                     raise FormError(f"Ambiguous or non-regular ZIP entry at {name}.")
                 size = info.file_size
         else:
@@ -109,7 +135,9 @@ class PackageSource:
         try:
             content = self.archive.read(info) if self.archive else path.read_bytes()
         except (BadZipFile, NotImplementedError, RuntimeError):
-            raise FormError(f"Cannot read ZIP entry {name}. Choose a valid, unencrypted ZIP.") from None
+            raise FormError(
+                f"Cannot read ZIP entry {name}. Choose a valid, unencrypted ZIP."
+            ) from None
         self.cache[name] = content
         return content
 
@@ -129,6 +157,8 @@ def open_source(value, destination):
             with ZipFile(path) as archive:
                 yield PackageSource(path, archive)
         except BadZipFile:
-            raise FormError("Cannot read this ZIP. Choose a valid, unencrypted package ZIP.") from None
+            raise FormError(
+                "Cannot read this ZIP. Choose a valid, unencrypted package ZIP."
+            ) from None
     else:
         raise FormError("Choose an existing package folder or ZIP.")

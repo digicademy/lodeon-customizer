@@ -21,7 +21,7 @@ from lodeon_customizer.graph_execution import execute_tool, graph_action
 from lodeon_customizer.graph_offers import SOURCES
 from lodeon_customizer.graph_request import PREVIEW_MAX_BYTES, certificate_context
 from lodeon_customizer.http_service import ModelService
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 from lodeon_customizer.profile_discovery import query_endpoint
 from lodeon_customizer.profiles import LocalModels
 from test_explorer_workspace import QueryService

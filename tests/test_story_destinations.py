@@ -9,7 +9,7 @@ from unittest.mock import patch
 import yaml
 
 from lodeon_customizer.configuration import ConfigError
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 from lodeon_customizer.story_destinations import StoryDestinations
 
 

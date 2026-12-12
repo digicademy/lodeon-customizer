@@ -16,7 +16,7 @@ import yaml
 from lodeon_customizer.configuration import ConfigError
 from lodeon_customizer.explorer_page import edit, save_settings, snapshot
 from lodeon_customizer.folders import load_folder
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 
 
 class QueryService(BaseHTTPRequestHandler):

@@ -12,7 +12,7 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from lodeon_customizer import document_write_rag as writer
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 
 
 class Reply:

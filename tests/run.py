@@ -2,13 +2,40 @@
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 from browser_qa import add_browser_options
-from qa_setup import ROOT, WORK, environment, prepare
+from qa_setup import ROOT, WORK, checkout_revision, core_revision, environment, prepare
+
+
+def static_checks(python: Path, env: dict[str, str], report: Path) -> None:
+    report.unlink(missing_ok=True)
+    node = shutil.which("node", path=str(python.parent))
+    if node is None:
+        raise ValueError("Node is missing from the QA environment. Run setup again.")
+    checks = {
+        "python": [str(python), "tests/qa_python.py"],
+        "frontend": [node, "tests/qa_frontend.cjs"],
+        "architecture": [str(python), "tests/qa_architecture.py"],
+    }
+    results: dict[str, int] = {}
+    for name, command in checks.items():
+        print(f"Checking {name}", flush=True)
+        results[name] = subprocess.run(command, cwd=ROOT, env=env).returncode
+    data = {
+        "customizerRevision": checkout_revision(ROOT),
+        "coreRevision": core_revision(Path(env["LODEON_CORE_ROOT"])),
+        "exitCodes": results,
+    }
+    report.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    failed = [name for name, code in results.items() if code]
+    if failed:
+        raise ValueError(f"Static checks failed: {', '.join(failed)}. See output above.")
+    print(f"Static checks passed. Report: {report}", flush=True)
 
 
 def run_checks(command: str, pattern: str, browser_args: list[str]) -> None:
@@ -20,15 +47,7 @@ def run_checks(command: str, pattern: str, browser_args: list[str]) -> None:
         subprocess.run(browser, env=env, check=True)
         return
     if command in {"all", "static"}:
-        print("Measuring source quality", flush=True)
-        static_report = reports / "static.json"
-        static_report.unlink(missing_ok=True)
-        subprocess.run(
-            [python, ROOT / "tests/qa_baseline.py", "--output", static_report],
-            cwd=ROOT,
-            env=env,
-            check=True,
-        )
+        static_checks(python, env, reports / "static.json")
     if command == "static":
         return
 
@@ -58,7 +77,7 @@ def run_checks(command: str, pattern: str, browser_args: list[str]) -> None:
         f"({totals['covered_lines']}/{totals['num_statements']} statements, "
         f"{totals['covered_branches']}/{totals['num_branches']} branches)."
     )
-    print(f"Baseline reports: {reports}", flush=True)
+    print(f"QA reports: {reports}", flush=True)
     subprocess.run(browser, cwd=ROOT, env=env, check=True)
 
 
@@ -74,9 +93,9 @@ def main() -> int:
     )
     commands.add_parser(
         "all",
-        help="Run the static baseline, installed-package tests with coverage and browser workflows.",
+        help="Run source quality checks, installed-package tests with coverage and browser workflows.",
     )
-    commands.add_parser("static", help="Measure the static baseline only.")
+    commands.add_parser("static", help="Check source quality, types and architecture.")
     unit = commands.add_parser("unit", help="Run installed-package tests without coverage.")
     unit.add_argument("--pattern", default="test_*.py", help="Test filename pattern inside tests/.")
     browser = commands.add_parser("browser", help="Run the desktop browser workflows.")

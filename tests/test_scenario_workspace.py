@@ -11,7 +11,7 @@ from lodeon_customizer.configuration import ConfigError, resource_paths
 from lodeon_customizer.files_catalog import catalog
 from lodeon_customizer.folders import load_folder
 from lodeon_customizer.graph_resources import GraphResources
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 from lodeon_customizer.prompt_workbench import prompt_state, save_prompts
 from lodeon_customizer.scenario_workspace import save_scenarios, scenario_state
 

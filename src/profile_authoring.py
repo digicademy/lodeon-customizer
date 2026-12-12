@@ -3,7 +3,7 @@
 import json
 
 from .authoring_model import AuthoringTask
-from .model_form import FormError
+from .errors import FormError
 from .model_review import evaluate_drafts
 
 
@@ -18,16 +18,27 @@ def prepare_question_authoring(fields):
         ids = {row["id"] for row in entries}
 
         def decode(replies):
-            answer, = replies
+            (answer,) = replies
             try:
-                value = json.loads(answer.strip().removeprefix("```json").removeprefix("```").removesuffix("```"), strict=False)
+                value = json.loads(
+                    answer.strip().removeprefix("```json").removeprefix("```").removesuffix("```"),
+                    strict=False,
+                )
                 steps, label, explanation = value["steps"], value["label"], value["guidance"]
-                if (not isinstance(steps, list) or not steps or not all(isinstance(s, str) and s in ids for s in steps)
-                        or not isinstance(label, str) or not label.strip()
-                        or not isinstance(explanation, str) or not explanation.strip()):
+                if (
+                    not isinstance(steps, list)
+                    or not steps
+                    or not all(isinstance(s, str) and s in ids for s in steps)
+                    or not isinstance(label, str)
+                    or not label.strip()
+                    or not isinstance(explanation, str)
+                    or not explanation.strip()
+                ):
                     raise ValueError()
             except (KeyError, TypeError, ValueError):
-                raise FormError("The model could not identify a path from these entries. Choose a connection or revise the question.") from None
+                raise FormError(
+                    "The model could not identify a path from these entries. Choose a connection or revise the question."
+                ) from None
             return {"steps": steps, "label": label.strip(), "explanation": explanation.strip()}
 
         return AuthoringTask(prompt=action, inputs=[("Suggest a connection", text)], decode=decode)
@@ -45,5 +56,11 @@ def prepare_question_authoring(fields):
             drafts["evaluation"] = evaluate_drafts(records, reference, drafts)
         return drafts
 
-    return AuthoringTask(prompt=action, inputs=[("Without additional guidance", text),
-                                                ("With revised guidance", text + "\n\nGuidance:\n" + guidance)], decode=compare)
+    return AuthoringTask(
+        prompt=action,
+        inputs=[
+            ("Without additional guidance", text),
+            ("With revised guidance", text + "\n\nGuidance:\n" + guidance),
+        ],
+        decode=compare,
+    )

@@ -36,6 +36,19 @@ from .grants import Grants
 from .graph_offers import deployment, graph_offers
 
 
+DESKTOP_GRAPH_PAGES = (
+    ("/graphs/query-builder/", handle_query_builder),
+    ("/graphs/prompts/", handle_prompts),
+    ("/graphs/questions/", handle_questions),
+    ("/graphs/scenarios/", handle_scenarios),
+    ("/graphs/search/", handle_search),
+    ("/graphs/explorer/", handle_explorer),
+    (("/graphs/tools/", "/instance-graphs/tools/"), handle_external_tools),
+    ("/graphs/sparnatural/", handle_sparnatural),
+    ("/graphs/resources/", handle_graph_resources),
+    ("/graphs/ontologies/", handle_ontologies),
+    (("/graphs/design/", "/graphs/details/"), handle_profile_designer),
+)
 ROUTES = {
     "connect": "POST",
     "update": "POST",
@@ -53,7 +66,19 @@ ROUTES = {
     "cancel": "POST",
     "disconnect": "POST",
 }
-BODY = {"connect", "changes", "graph", "update", "stories/snapshot", "stories/pull", "graph-authoring/next", "graph-authoring/result", "broker", "invoke", "cancel"}
+BODY = {
+    "connect",
+    "changes",
+    "graph",
+    "update",
+    "stories/snapshot",
+    "stories/pull",
+    "graph-authoring/next",
+    "graph-authoring/result",
+    "broker",
+    "invoke",
+    "cancel",
+}
 JSON_BODY_LIMIT = 2_097_152
 SNAPSHOT_BODY_LIMIT = ZIP_READ_LIMIT + JSON_BODY_LIMIT
 STATUS = {
@@ -173,7 +198,11 @@ class ModelHandler(BaseHTTPRequestHandler):
 
     def _reply(self, status, value=None, *, origin=None, extra=()):
         binary = isinstance(value, bytes)
-        body = value if binary else (b"" if value is None else json.dumps(value, allow_nan=False).encode())
+        body = (
+            value
+            if binary
+            else (b"" if value is None else json.dumps(value, allow_nan=False).encode())
+        )
         self.send_response(status)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Vary", "Origin")
@@ -185,8 +214,12 @@ class ModelHandler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
-        if (status >= 400 and self.close_connection and self.command == "POST"
-                and self.headers.get("Content-Length", "0") != "0"):
+        if (
+            status >= 400
+            and self.close_connection
+            and self.command == "POST"
+            and self.headers.get("Content-Length", "0") != "0"
+        ):
             self._finish_rejected_upload()
 
     def _finish_rejected_upload(self):
@@ -221,6 +254,111 @@ class ModelHandler(BaseHTTPRequestHandler):
             raise ValueError("invalid_request")
         return json.loads(self.rfile.read(size).decode("utf-8"))
 
+    def _serve_desktop(self) -> bool:
+        """Dispatch local page requests. The page handlers validate form submissions."""
+        if self.command == "GET":
+            if "Origin" in self.headers:
+                return False
+        elif self.command != "POST":
+            return False
+
+        if (self.command == "POST" and self.path in STORY_ACTIONS) or (
+            self.command == "GET" and self.path == "/stories/settings"
+        ):
+            handle_story_settings(self)
+        elif self.path in ("/import/graphs", "/import/models", "/import/brokers"):
+            handle_import(self)
+        elif self.path.partition("?")[0] == "/files":
+            files_page(self)
+        elif self.command == "GET" and self.path == "/assets/query-builder/icons.css":
+            handle_sparnatural(self)
+        else:
+            for prefixes, handler in DESKTOP_GRAPH_PAGES:
+                if self.path.startswith(prefixes):
+                    handler(self)
+                    return True
+            if self.command == "GET":
+                with self.server.settings_lock:
+                    return self._serve_desktop_get()
+            if self.path in {"/graphs/add", "/graphs/save", "/graphs/test", "/graphs/remove"}:
+                if self.headers.get_all("Origin") != ["http://" + self.headers["Host"]]:
+                    raise ValueError("denied")
+                if self.server.folder_warning:
+                    page(self, status=409)
+                else:
+                    graph_post(self)
+            elif self.path in (
+                "/instance",
+                "/package",
+                "/model",
+                "/folder",
+                "/quit",
+                "/broker",
+                "/instance-model",
+                "/models/remove",
+                "/brokers/remove",
+            ):
+                local_action(self)
+            else:
+                return False
+        return True
+
+    def _serve_desktop_get(self) -> bool:
+        """Render a local page or status while holding the current package settings lock."""
+        route, _, result = self.path.partition("?")
+        updates = {
+            ("/models", "saved"): "Model saved.",
+            ("/models", "saved=settings"): "Instance model settings saved.",
+            ("/models", "reset"): "Instance settings restored.",
+            ("/brokers", "saved"): "Broker saved.",
+        }
+        if route in ("/models", "/brokers", "/graphs") and (
+            result in ("", "removed", "imported") or (route, result) in updates
+        ):
+            area = route[1:]
+            note = updates.get((route, result), "")
+            if result == "imported":
+                note = "Imported into the open package."
+            elif result == "removed":
+                note = (
+                    "Graph removed from the package."
+                    if area == "graphs"
+                    else f"Personal {area[:-1]} removed."
+                )
+            page(self, note, area=area)
+        elif self.path == "/connection-status":
+            self._reply(
+                200,
+                {
+                    "connected": self.server.grants.connected(),
+                    "instance": self.server.models.instance,
+                },
+            )
+        elif self.path == "/stories/status":
+            self._reply(
+                200,
+                {**self.server.grants.visible_stories(), "instance": self.server.models.instance},
+            )
+        elif self.path.startswith(("/graphs/edit/", "/instance-graphs/edit/")):
+            if self.server.folder_warning:
+                page(self, status=409)
+            else:
+                graph_get(self)
+        elif self.path == "/":
+            page(self)
+        elif self.path in ("/stories", "/stories/git-sync"):
+            stories_page(self)
+        elif self.path.startswith(("/models/", "/brokers/", "/instance-models/")):
+            try:
+                model_get(self)
+            except (AttributeError, OSError, TypeError, ValueError, yaml.YAMLError):
+                page(
+                    self, "Check the model and broker definitions in the package’s config.yml.", 400
+                )
+        else:
+            return False
+        return True
+
     def _handle(self):
         origin = None
         try:
@@ -229,92 +367,14 @@ class ModelHandler(BaseHTTPRequestHandler):
                 or self.headers["Host"] not in self.server.hosts
             ):
                 raise ValueError("denied")
-            desktop_request = self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
-            if ((self.command == "POST" and self.path in STORY_ACTIONS)
-                    or (self.command == "GET" and self.path == "/stories/settings" and "Origin" not in self.headers)):
-                return handle_story_settings(self)
-            if self.path.startswith("/graphs/query-builder/") and desktop_request:
-                return handle_query_builder(self)
-            if self.path.startswith("/graphs/prompts/") and desktop_request:
-                return handle_prompts(self)
-            if self.path.startswith("/graphs/questions/") and desktop_request:
-                return handle_questions(self)
-            if self.path.startswith("/graphs/scenarios/") and desktop_request:
-                return handle_scenarios(self)
-            if self.path.startswith("/graphs/search/") and desktop_request:
-                return handle_search(self)
-            if self.path.startswith("/graphs/explorer/") and desktop_request:
-                return handle_explorer(self)
-            if self.path.startswith(("/graphs/tools/", "/instance-graphs/tools/")) and desktop_request:
-                return handle_external_tools(self)
-            if desktop_request and (self.path.startswith("/graphs/sparnatural/")
-                                    or self.command == "GET" and self.path == "/assets/query-builder/icons.css"):
-                return handle_sparnatural(self)
-            if self.path.startswith("/graphs/resources/") and (
-                self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
-            ):
-                return handle_graph_resources(self)
-            if self.path in ("/import/graphs", "/import/models", "/import/brokers") and (
-                self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
-            ):
-                return handle_import(self)
-            if self.path.startswith("/graphs/ontologies/") and (
-                self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
-            ):
-                return handle_ontologies(self)
-            if self.path.startswith(("/graphs/design/", "/graphs/details/")) and (
-                self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
-            ):
-                return handle_profile_designer(self)
-            if self.path.partition("?")[0] == "/files" and (
-                self.command == "POST" or self.command == "GET" and "Origin" not in self.headers
-            ):
-                return files_page(self)
-            if self.command == "GET" and "Origin" not in self.headers:
-                with self.server.settings_lock:
-                    route, _, result = self.path.partition("?")
-                    updates = {
-                        ("/models", "saved"): "Model saved.",
-                        ("/models", "saved=settings"): "Instance model settings saved.",
-                        ("/models", "reset"): "Instance settings restored.",
-                        ("/brokers", "saved"): "Broker saved.",
-                    }
-                    if route in ("/models", "/brokers", "/graphs") and (result in ("", "removed", "imported") or (route, result) in updates):
-                        area = route[1:]
-                        note = updates.get((route, result), "")
-                        if result == "imported":
-                            note = "Imported into the open package."
-                        elif result == "removed":
-                            note = ("Graph removed from the package." if area == "graphs" else
-                                    f"Personal {area[:-1]} removed.")
-                        return page(self, note, area=area)
-                    if self.path == "/connection-status":
-                        return self._reply(200, {"connected": self.server.grants.connected(), "instance": self.server.models.instance})
-                    if self.path == "/stories/status":
-                        return self._reply(200, {**self.server.grants.visible_stories(), "instance": self.server.models.instance})
-                    if self.path.startswith(("/graphs/edit/", "/instance-graphs/edit/")):
-                        return page(self, status=409) if self.server.folder_warning else graph_get(self)
-                    if self.path == "/":
-                        return page(self)
-                    if self.path in ("/stories", "/stories/git-sync"):
-                        return stories_page(self)
-                    if self.path.startswith(("/models/", "/brokers/", "/instance-models/")):
-                        try:
-                            return model_get(self)
-                        except (AttributeError, OSError, TypeError, ValueError, yaml.YAMLError):
-                            return page(self, "Check the model and broker definitions in the package’s config.yml.", 400)
-            if self.command == "POST" and self.path in {"/graphs/add", "/graphs/save", "/graphs/test", "/graphs/remove"}:
-                if self.headers.get_all("Origin") != ["http://" + self.headers["Host"]]:
-                    raise ValueError("denied")
-                return page(self, status=409) if self.server.folder_warning else graph_post(self)
-            if self.command == "POST" and self.path in ("/instance", "/package", "/model", "/folder", "/quit", "/broker", "/instance-model", "/models/remove", "/brokers/remove"):
-                return local_action(self)
+            if self._serve_desktop():
+                return
             with self.server.settings_lock:
                 grants, models = self.server.grants, self.server.models
             origin_header = self.headers.get("Origin")
-            if len(
-                self.headers.get_all("Origin", [])
-            ) != 1 or not grants.permits_origin(origin_header):
+            if len(self.headers.get_all("Origin", [])) != 1 or not grants.permits_origin(
+                origin_header
+            ):
                 raise ValueError("denied")
             origin = origin_header
             route = self.path.removeprefix("/v1/")
@@ -332,7 +392,8 @@ class ModelHandler(BaseHTTPRequestHandler):
                     if v.strip()
                 }
                 if (
-                    self.headers.get("Access-Control-Request-Method") not in ROUTES[route].split(", ")
+                    self.headers.get("Access-Control-Request-Method")
+                    not in ROUTES[route].split(", ")
                     or requested - allowed_headers
                 ):
                     raise ValueError("denied")
@@ -350,13 +411,21 @@ class ModelHandler(BaseHTTPRequestHandler):
             if route == "connect":
                 body = self._body(route)
                 _closed(body, {"instance", "models", "knowledgeGraphs"})
-                if not isinstance(body["models"], bool) or not isinstance(body["knowledgeGraphs"], bool):
+                if not isinstance(body["models"], bool) or not isinstance(
+                    body["knowledgeGraphs"], bool
+                ):
                     raise ValueError("invalid_request")
                 if deployment(body["instance"]) != deployment(models.instance):
                     raise ValueError("denied")
-                return self._reply(200, grants.connect(origin, models=body["models"], graphs=body["knowledgeGraphs"]), origin=origin)
+                return self._reply(
+                    200,
+                    grants.connect(origin, models=body["models"], graphs=body["knowledgeGraphs"]),
+                    origin=origin,
+                )
             auth = self.headers.get("Authorization", "")
-            if len(self.headers.get_all("Authorization", [])) != 1 or not auth.startswith("Bearer "):
+            if len(self.headers.get_all("Authorization", [])) != 1 or not auth.startswith(
+                "Bearer "
+            ):
                 raise ValueError("denied")
             token = auth[7:]
             grant = grants.get(origin, token)
@@ -367,11 +436,16 @@ class ModelHandler(BaseHTTPRequestHandler):
                 if len(ids) != 1:
                     raise ValueError("invalid_request")
                 body = self._body(route)
-                archive = grants.story_pull_reply(origin, token, ids[0], body=body, download=self.command == "GET")
+                archive = grants.story_pull_reply(
+                    origin, token, ids[0], body=body, download=self.command == "GET"
+                )
                 return self._reply(204 if archive is None else 200, archive, origin=origin)
             if route in {"graphs", "graph"} and not grant.graphs_allowed:
                 raise ValueError("denied")
-            if route not in {"disconnect", "changes", "graphs", "graph", "update"} and not grant.models_allowed:
+            if (
+                route not in {"disconnect", "changes", "graphs", "graph", "update"}
+                and not grant.models_allowed
+            ):
                 raise ValueError("denied")
             body = self._body(route)
             if route == "changes":
@@ -385,8 +459,12 @@ class ModelHandler(BaseHTTPRequestHandler):
                     grant = grants.get(origin, token)
                     if route == "graphs":
                         try:
-                            result = graph_offers(self.server.data, current, grant.instance_graphs or {},
-                                                  cache=self.server.graph_revisions)
+                            result = graph_offers(
+                                self.server.data,
+                                current,
+                                grant.instance_graphs or {},
+                                cache=self.server.graph_revisions,
+                            )
                         except (OSError, ValueError, AttributeError, yaml.YAMLError):
                             raise ValueError("conflict") from None
                     elif route == "targets":
@@ -438,8 +516,13 @@ class ModelHandler(BaseHTTPRequestHandler):
                 grants.story_reply(origin, token, request_id, error=body["error"])
                 return self._reply(204, origin=origin)
             lengths = self.headers.get_all("Content-Length", [])
-            if ("Transfer-Encoding" in self.headers or self.headers.get_content_type() != "application/zip"
-                    or len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdecimal()):
+            if (
+                "Transfer-Encoding" in self.headers
+                or self.headers.get_content_type() != "application/zip"
+                or len(lengths) != 1
+                or not lengths[0].isascii()
+                or not lengths[0].isdecimal()
+            ):
                 raise ValueError("invalid_request")
             remaining = int(lengths[0])
             if remaining <= 0:

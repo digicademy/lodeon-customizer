@@ -17,7 +17,7 @@ from dulwich.objects import Blob
 from lodeon_customizer import story_batch, story_git_pull, story_git_push, story_sync
 from lodeon_customizer.configuration import ConfigError
 from lodeon_customizer.grants import Grants
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 from lodeon_customizer.story_destinations import StoryDestinations
 from lodeon_customizer.story_outputs import PROJECT, output_digest
 from test_story_git_pull import files_client

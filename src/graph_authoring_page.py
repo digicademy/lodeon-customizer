@@ -7,7 +7,7 @@ from .authoring_selection import active_model, authoring_state, choose_model
 from .configuration import ConfigError
 from .desktop import page
 from .desktop_submission import submission
-from .model_form import FormError
+from .errors import FormError
 
 
 def cancel_review(server, token):
@@ -27,15 +27,29 @@ def handle_graph_page(handler, *, title, snapshot, screen, edit, prepare=None):
                 raise FormError("Choose a local package first.")
             root = server.data
             action = fields.get("action") if fields is not None else None
-            if prepare is None and action in {"authoring-models", "choose-model", "prepare", "generate", "cancel"}:
+            if prepare is None and action in {
+                "authoring-models",
+                "choose-model",
+                "prepare",
+                "generate",
+                "cancel",
+            }:
                 raise FormError("This page edits graph settings.")
             if action in {"generate", "cancel"}:
                 token = fields.get("requestId")
-                if set(fields) != {"action", "revision", "requestId"} or not isinstance(token, str) or not token:
+                if (
+                    set(fields) != {"action", "revision", "requestId"}
+                    or not isinstance(token, str)
+                    or not token
+                ):
                     raise FormError("Choose a reviewed authoring request.")
                 if action == "cancel":
                     request = server.authoring_requests.get(token)
-                    if request and request.scope[:3] == (root, key, fields["revision"]) and request.scope[-1] == title:
+                    if (
+                        request
+                        and request.scope[:3] == (root, key, fields["revision"])
+                        and request.scope[-1] == title
+                    ):
                         cancel_review(server, token)
                     return handler._reply(200, {"cancelled": True})
             state = snapshot(root, key)
@@ -58,17 +72,25 @@ def handle_graph_page(handler, *, title, snapshot, screen, edit, prepare=None):
             if action == "prepare":
                 model = active_model(server, root, key)
                 if not model or fields.get("model") != model["id"]:
-                    raise FormError("This model is unavailable. Open Authoring model to choose an available model.")
+                    raise FormError(
+                        "This model is unavailable. Open Authoring model to choose an available model."
+                    )
                 task = prepare(root, state, fields)
-                return handler._reply(200, prepare_review(server.authoring_requests, scope, model, task))
+                return handler._reply(
+                    200, prepare_review(server.authoring_requests, scope, model, task)
+                )
             if action == "generate":
                 model = active_model(server, root, key)
                 request = claim_review(server.authoring_requests, scope, token, model)
                 grants = server.grants
             else:
                 result = edit(server, root, key, state, fields)
-                if (action == "save" and isinstance(result, dict) and "revision" in result
-                        and result["revision"] != state["revision"]):
+                if (
+                    action == "save"
+                    and isinstance(result, dict)
+                    and "revision" in result
+                    and result["revision"] != state["revision"]
+                ):
                     server.grants.catalog_changed(graphs=True)
 
         if action != "generate":
@@ -77,16 +99,24 @@ def handle_graph_page(handler, *, title, snapshot, screen, edit, prepare=None):
 
         def check_current():
             with server.settings_lock:
-                if (server.folder_warning or server.data != root or server.models is not models
-                        or snapshot(root, key)["revision"] != state["revision"]):
+                if (
+                    server.folder_warning
+                    or server.data != root
+                    or server.models is not models
+                    or snapshot(root, key)["revision"] != state["revision"]
+                ):
                     raise ConfigError("config_changed")
-                if (server.authoring_requests.get(token) is not request
-                        or active_model(server, root, key) != request.model):
+                if (
+                    server.authoring_requests.get(token) is not request
+                    or active_model(server, root, key) != request.model
+                ):
                     raise FormError("The authoring request was cancelled. The draft was preserved.")
 
         def invoke(messages):
             if model["source"] == "instance":
-                return grants.invoke_authoring(model["connectionId"], model["profileId"], messages, token, request.cancelled)
+                return grants.invoke_authoring(
+                    model["connectionId"], model["profileId"], messages, token, request.cancelled
+                )
             return invoke_personal(models, model["id"], messages, token)
 
         try:
@@ -99,8 +129,13 @@ def handle_graph_page(handler, *, title, snapshot, screen, edit, prepare=None):
         return
     except (ConfigError, ValueError, TypeError, KeyError, AttributeError, OSError) as error:
         stale = isinstance(error, ConfigError) and str(error) == "config_changed"
-        message = (f"The package changed. Reopen {title} to load its current settings." if stale else
-                   str(error) if isinstance(error, FormError) else f"Could not read the {title} settings.")
+        message = (
+            f"The package changed. Reopen {title} to load its current settings."
+            if stale
+            else str(error)
+            if isinstance(error, FormError)
+            else f"Could not read the {title} settings."
+        )
         if fields is None:
             return page(handler, message, 409 if stale else 400, area="graphs")
         try:

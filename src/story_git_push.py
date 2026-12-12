@@ -7,13 +7,18 @@ from tempfile import SpooledTemporaryFile
 from time import time
 
 from dulwich.object_format import DEFAULT_OBJECT_FORMAT
-from dulwich.object_store import MemoryObjectStore, ObjectStoreGraphWalker, OverlayObjectStore, commit_tree_changes
+from dulwich.object_store import (
+    MemoryObjectStore,
+    ObjectStoreGraphWalker,
+    OverlayObjectStore,
+    commit_tree_changes,
+)
 from dulwich.objects import Blob, Commit, Tree
 from dulwich.pack import PACK_SPOOL_FILE_MAX_SIZE, PackData, PackInflater, full_unpacked_object
 from dulwich.refs import check_ref_format
 
 from .configuration import ConfigError
-from .model_form import FormError
+from .errors import FormError
 from .story_destinations import commit_author
 from .story_git_access import git_client, repository_url
 
@@ -50,13 +55,22 @@ def _received_pack(client, ref, want, *, depth=None, filter_spec=None, max_bytes
     """Verify one smart HTTPS response without creating a checkout or object database."""
     walker = ObjectStoreGraphWalker([], lambda _: [])
     with SpooledTemporaryFile(max_size=PACK_SPOOL_FILE_MAX_SIZE) as incoming:
+
         def receive(chunk):
             if max_bytes is not None and incoming.tell() + len(chunk) > max_bytes:
                 raise FormError("The Git response exceeds the local story reader’s size budget.")
             incoming.write(chunk)
 
-        result = client.fetch_pack("", want, walker, receive, depth=depth, filter_spec=filter_spec,
-                                   protocol_version=2, ref_prefix=[ref])
+        result = client.fetch_pack(
+            "",
+            want,
+            walker,
+            receive,
+            depth=depth,
+            filter_spec=filter_spec,
+            protocol_version=2,
+            ref_prefix=[ref],
+        )
         size = incoming.tell()
         incoming.seek(0)
         with PackData.from_file(incoming, DEFAULT_OBJECT_FORMAT, size) as pack:
@@ -75,8 +89,13 @@ def _read_branch(client, ref, *, history=False):
         return [refs[ref]]
 
     store = MemoryObjectStore()
-    with _received_pack(client, ref, want, depth=None if history else 1,
-                        filter_spec=b"tree:0" if history else b"blob:none") as (result, pack):
+    with _received_pack(
+        client,
+        ref,
+        want,
+        depth=None if history else 1,
+        filter_spec=b"tree:0" if history else b"blob:none",
+    ) as (result, pack):
         for obj in PackInflater.for_pack_data(pack):
             if isinstance(obj, (Tree, Commit)):
                 store.add_object(obj)
@@ -85,8 +104,11 @@ def _read_branch(client, ref, *, history=False):
 
 def _parts(path):
     parts = path.split("/")
-    if (any(part.casefold() in {"", ".", "..", ".git"} for part in parts) or "\\" in path
-            or any(ord(char) < 32 or ord(char) == 127 for char in path)):
+    if (
+        any(part.casefold() in {"", ".", "..", ".git"} for part in parts)
+        or "\\" in path
+        or any(ord(char) < 32 or ord(char) == 127 for char in path)
+    ):
         raise FormError("The story contains an invalid repository path.")
     return [part.encode("utf-8") for part in parts]
 
@@ -118,7 +140,9 @@ class GitPushPlan:
     outgoing: tuple = field(repr=False)
 
 
-def _plan(url, ref, folder, head, store, files, digests, previous, *, projected=False, withheld_zip=None):
+def _plan(
+    url, ref, folder, head, store, files, digests, previous, *, projected=False, withheld_zip=None
+):
     root = store[head].tree
     prefix = [] if folder == "." else _parts(folder)
     location = _entry(store, root, prefix)
@@ -133,22 +157,35 @@ def _plan(url, ref, folder, head, store, files, digests, previous, *, projected=
     for path, hashes in previous.items():
         if path == "project.lodeon.json" or path.startswith("assets/"):
             entry = _entry(store, root, prefix + _parts(path))
-            if entry is None or entry[0] not in {0o100644, 0o100755} or entry[1] != hashes["oid"].encode("ascii"):
+            if (
+                entry is None
+                or entry[0] not in {0o100644, 0o100755}
+                or entry[1] != hashes["oid"].encode("ascii")
+            ):
                 raise RemoteStoryChanged("The editable story files changed in Git.")
     changes = {"add": [], "update": [], "remove": []}
     manifest, edits = {}, []
     added = MemoryObjectStore()
     objects = OverlayObjectStore([added, store], add_store=added)
     for path in sorted(previous.keys() | files.keys()):
-        if (path not in {"project.lodeon.json", "story.md", "story.lodeon.zip"}
-                and not path.startswith(("assets/", "chats/", "site/"))):
+        if path not in {
+            "project.lodeon.json",
+            "story.md",
+            "story.lodeon.zip",
+        } and not path.startswith(("assets/", "chats/", "site/")):
             raise FormError("The destination contains an invalid story file reference.")
         parts = prefix + _parts(path)
         existing = _entry(store, root, parts)
         old = previous.get(path)
-        if projected and (path == "project.lodeon.json" or path.startswith("chats/")
-                          or path == "story.lodeon.zip" and path in files and existing
-                          and existing[0] in {0o100644, 0o100755} and existing[1].decode() == withheld_zip):
+        if projected and (
+            path == "project.lodeon.json"
+            or path.startswith("chats/")
+            or path == "story.lodeon.zip"
+            and path in files
+            and existing
+            and existing[0] in {0o100644, 0o100755}
+            and existing[1].decode() == withheld_zip
+        ):
             continue
         if old is not None and existing is None and path not in files:
             continue
@@ -157,12 +194,18 @@ def _plan(url, ref, folder, head, store, files, digests, previous, *, projected=
         if not verified and (old is not None or existing is not None):
             # A pulled story can already have an independently generated
             # export with the exact bytes that the Editor would send.
-            if ("project.lodeon.json" in previous and path in files and regular
-                    and Blob.from_string(files[path]).id == existing[1]):
+            if (
+                "project.lodeon.json" in previous
+                and path in files
+                and regular
+                and Blob.from_string(files[path]).id == existing[1]
+            ):
                 manifest[path] = {"oid": existing[1].decode("ascii"), "digest": digests[path]}
                 continue
             if old is not None:
-                raise FormError("A story file changed in Git. Review the remote changes before pushing.")
+                raise FormError(
+                    "A story file changed in Git. Review the remote changes before pushing."
+                )
             raise FormError(_COLLISION)
         key = b"/".join(parts)
         if path not in files:
@@ -184,22 +227,53 @@ def _plan(url, ref, folder, head, store, files, digests, previous, *, projected=
         # pass every ownership check, including the ZIP that would be replaced.
         return _plan(url, ref, folder, head, store, files, digests, previous)
     tree = commit_tree_changes(objects, root, edits) if edits else root
-    return GitPushPlan(url, ref, folder, head.decode("ascii"), manifest, changes, tree,
-                       tuple(added[oid] for oid in added))
+    return GitPushPlan(
+        url,
+        ref,
+        folder,
+        head.decode("ascii"),
+        manifest,
+        changes,
+        tree,
+        tuple(added[oid] for oid in added),
+    )
 
 
-def prepare_push(url, token, branch, folder, files, digests, previous, *, expected_head=None, projected=False,
-                 withheld_zip=None):
+def prepare_push(
+    url,
+    token,
+    branch,
+    folder,
+    files,
+    digests,
+    previous,
+    *,
+    expected_head=None,
+    projected=False,
+    withheld_zip=None,
+):
     """Compare projected story files to their last successful revision on the selected branch."""
     url = repository_url(url)
     ref = _branch_ref(branch)
-    with _remote_errors("Could not read the selected GitLab branch. Check the connection and token access."):
+    with _remote_errors(
+        "Could not read the selected GitLab branch. Check the connection and token access."
+    ):
         with git_client(url, token, scoped_read=True) as client:
             head, store = _read_branch(client, ref)
         if expected_head is not None and head.decode("ascii") != expected_head:
             raise FormError(_STALE)
-        return _plan(url, ref, folder, head, store, files, digests, previous or {},
-                     projected=projected, withheld_zip=withheld_zip)
+        return _plan(
+            url,
+            ref,
+            folder,
+            head,
+            store,
+            files,
+            digests,
+            previous or {},
+            projected=projected,
+            withheld_zip=withheld_zip,
+        )
 
 
 def _commit(plan, name, email, message):
@@ -236,7 +310,9 @@ def push_reviewed(plan, token, message, name, email, before_send=None):
         outgoing = (*plan.outgoing, commit)
         return len(outgoing), (full_unpacked_object(obj) for obj in outgoing)
 
-    with _remote_errors("GitLab could not confirm the push. Check the connection and your permission to push to the branch."):
+    with _remote_errors(
+        "GitLab could not confirm the push. Check the connection and your permission to push to the branch."
+    ):
         with git_client(plan.url, token) as client:
             result = client.send_pack("", update_refs, pack)
             if result.ref_status and result.ref_status.get(plan.ref):

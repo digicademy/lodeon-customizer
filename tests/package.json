@@ -2,6 +2,12 @@
   "name": "lodeon-customizer-tests",
   "private": true,
   "devDependencies": {
-    "playwright-core": "1.66.0"
+    "@eslint/js": "9.39.1",
+    "@typescript-eslint/parser": "8.74.0",
+    "eslint": "9.39.1",
+    "globals": "14.0.0",
+    "playwright-core": "1.66.0",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
   }
 }

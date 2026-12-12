@@ -6,7 +6,7 @@
 
 ## Independent Customizer quality assurance
 
-**Step 1 is accepted. Step 2 is implemented and ready for review.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
+**Steps 1 and 2 are accepted. Step 3 is implemented and ready for review.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
 
 The Customizer repository owns its test runner, tool versions, rules, fixtures, browser tests, CI jobs, reports and release decision. A developer must be able to reproduce its checks from a fresh Customizer checkout. The build already consumes the model runtime, resolver, resources and frontend inputs from a specific Core revision. The QA runner should accept these same inputs from an explicitly selected local checkout or a staged download with a recorded revision. The standard checks use temporary packages and local service fixtures. They require neither a running LODEON deployment nor personal credentials.
 
@@ -63,6 +63,32 @@ The [package runner](README.md#run-the-customizer-checks) now includes three Chr
 The connection regression exposed a desktop defect on the Step 1 revision. Submitting the form cleared its leave warning before the asynchronous save returned HTTP 400. The desktop now releases that warning after the save succeeds or the user explicitly discards the draft. Separate runs against the affected implementations from `aa61d75` reproduced the missing key field, the rejected fixed-broker save and the missing autocomplete result. With the old path compiler the browser could still draw and reopen the path, then failed when it looked for the place by name.
 
 **Verification.** On macOS ARM64, `tests/run.py all` passed 178 installed-package tests and all three browser workflows in Chromium 160.0.8195.19, with 80.50% Python coverage. The run used Step 2 working changes on Customizer `ddc06e6` and Core `3ee45f30`. A controlled browser peer exercised the public model protocol. The real Editor Assistant turn and complete SPARQL node result remain scheduled for Step 6.
+
+### Step 3 · Enforced source quality, 12 December 2026
+
+The package's `static` and `all` commands now fail on lint, formatting,
+typing or architecture violations. Ruff covers 94 application modules and
+four release helpers. ESLint covers 49 shipped scripts. Prettier checks 78
+authored scripts, stylesheets and HTML templates. The first strict typing
+groups comprise seven Python modules and six frontend sources. Their scope
+and dependency directions are recorded in the [test inventory](tests/README.md#source-checks).
+
+The HTTP handler now dispatches local desktop requests separately from the
+connected Editor protocol. Domain modules share a small validation exception.
+Graph execution and the desktop Graph Explorer share settings and traversal
+without importing a screen. Personal model and broker editors share the
+controls for saving and removing a definition.
+
+| Acceptance check | Evidence |
+| --- | --- |
+| Python architecture | 408 internal import edges and zero cycles. Ten reviewed functions have individual complexity limits. An acyclic import from document originals into a view failed, as did a deliberately introduced cycle and one additional branch in the HTTP dispatcher. |
+| Types | Substituting text for a SPARQL ASK boolean failed mypy. Returning a number as a broker member ID failed TypeScript. |
+| Page composition | Thirty rendered pages, including instance views and the Sparnatural frame, account for all 48 classic scripts. Removing the shared draft helper from the graph connection page or loading the settings helper after Explorer startup failed the page check. The desktop shell preserves its hashed inline script when formatted. |
+| Installed app | On macOS ARM64, 178 installed-package tests and all three existing Chromium workflows passed. Python coverage with branch measurement was 80.64%. Verification used the Step 3 working tree on Customizer `aa3c865` and Core `3ee45f30`. |
+
+Step 4 covers the remaining user workflows and measures frontend runtime
+coverage. Binding release CI and native release acceptance are scheduled for
+step 7.
 
 ## RAGFlow and Zotero document sync
 

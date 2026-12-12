@@ -11,15 +11,23 @@ function mountSparnaturalPreview() {
   const lifetime = new AbortController();
   let configuration = "";
   let active = null;
-  const send = (type, value) => frame.contentWindow.postMessage({owner: "sparnatural-desktop", type, value}, "*");
+  const send = (type, value) =>
+    frame.contentWindow.postMessage({ owner: "sparnatural-desktop", type, value }, "*");
 
   function theme() {
     const style = getComputedStyle(document.documentElement);
-    send("theme", {panel: style.getPropertyValue("--lodeon-panel"), text: style.getPropertyValue("--lodeon-text")});
+    send("theme", {
+      panel: style.getPropertyValue("--lodeon-panel"),
+      text: style.getPropertyValue("--lodeon-text")
+    });
   }
   async function execute(query, signal) {
-    const reply = await fetch(frame.dataset.src, {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({query, configuration}), signal});
+    const reply = await fetch(frame.dataset.src, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, configuration }),
+      signal
+    });
     const result = await reply.json();
     if (!reply.ok) throw Error(result.message || "Could not query the saved endpoint.");
     return result;
@@ -36,55 +44,75 @@ function mountSparnaturalPreview() {
     delete status.dataset.error;
     results.replaceChildren();
   }
-  window.addEventListener("message", async event => {
-    if (!frame.isConnected || event.source !== frame.contentWindow || event.origin !== "null" || event.data?.owner !== "sparnatural") return;
-    const {type, value} = event.data;
-    if (type === "ready") {
-      configuration = value;
-      notice.hidden = true;
-      frame.dataset.ready = "true";
-      theme();
-    } else if (type === "height" && Number.isFinite(value)) {
-      frame.style.height = Math.min(620, Math.max(92, value)) + "px";
-    } else if (type === "query" && typeof value === "string") {
-      showQuery(value);
-    } else if (type === "error") {
-      showQuery("");
-      notice.textContent = value;
-      notice.hidden = false;
-    } else if (type === "lookup" && value.configuration === configuration) {
-      try {
-        const result = await execute(value.query, lifetime.signal);
-        if (lifetime.signal.aborted) return;
+  window.addEventListener(
+    "message",
+    async (event) => {
+      if (
+        !frame.isConnected ||
+        event.source !== frame.contentWindow ||
+        event.origin !== "null" ||
+        event.data?.owner !== "sparnatural"
+      )
+        return;
+      const { type, value } = event.data;
+      if (type === "ready") {
+        configuration = value;
         notice.hidden = true;
-        send("lookup", {id: value.id, result});
-      } catch (error) {
-        if (lifetime.signal.aborted) return;
-        send("lookup", {id: value.id, error: error.message});
-        notice.textContent = error.message;
+        frame.dataset.ready = "true";
+        theme();
+      } else if (type === "height" && Number.isFinite(value)) {
+        frame.style.height = Math.min(620, Math.max(92, value)) + "px";
+      } else if (type === "query" && typeof value === "string") {
+        showQuery(value);
+      } else if (type === "error") {
+        showQuery("");
+        notice.textContent = value;
         notice.hidden = false;
+      } else if (type === "lookup" && value.configuration === configuration) {
+        try {
+          const result = await execute(value.query, lifetime.signal);
+          if (lifetime.signal.aborted) return;
+          notice.hidden = true;
+          send("lookup", { id: value.id, result });
+        } catch (error) {
+          if (lifetime.signal.aborted) return;
+          send("lookup", { id: value.id, error: error.message });
+          notice.textContent = error.message;
+          notice.hidden = false;
+        }
       }
-    }
-  }, {signal: lifetime.signal});
-  run.addEventListener("click", async () => {
-    if (active || !configuration || !source.textContent.trim()) return;
-    const request = new AbortController();
-    active = request;
-    run.disabled = true;
-    delete status.dataset.error;
-    results.replaceChildren();
-    status.textContent = "Running query…";
-    try {
-      const result = await execute(source.textContent, request.signal);
-      if (active === request) status.textContent = renderQueryResults(results, result);
-    } catch (error) {
-      if (active === request) { status.textContent = error.message; status.dataset.error = "true"; }
-    } finally {
-      if (active === request) { active = null; run.disabled = false; }
-    }
-  }, {signal: lifetime.signal});
+    },
+    { signal: lifetime.signal }
+  );
+  run.addEventListener(
+    "click",
+    async () => {
+      if (active || !configuration || !source.textContent.trim()) return;
+      const request = new AbortController();
+      active = request;
+      run.disabled = true;
+      delete status.dataset.error;
+      results.replaceChildren();
+      status.textContent = "Running query…";
+      try {
+        const result = await execute(source.textContent, request.signal);
+        if (active === request) status.textContent = renderQueryResults(results, result);
+      } catch (error) {
+        if (active === request) {
+          status.textContent = error.message;
+          status.dataset.error = "true";
+        }
+      } finally {
+        if (active === request) {
+          active = null;
+          run.disabled = false;
+        }
+      }
+    },
+    { signal: lifetime.signal }
+  );
   const colors = new MutationObserver(theme);
-  colors.observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
+  colors.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   frame.src = frame.dataset.src;
   return () => {
     active?.abort();

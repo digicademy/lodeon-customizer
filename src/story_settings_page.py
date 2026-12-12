@@ -4,17 +4,25 @@ from uuid import uuid4
 
 from .configuration import ConfigError
 from .desktop_submission import submission
-from .model_form import FormError
+from .errors import FormError
 from .story_destinations import StoryDestinations, workspace_base
 from .story_git_access import discover_branches, repository_origin, repository_url
 from . import story_batch, story_sync
 
 
 STORY_ACTIONS = {
-    "/stories/test-repository", "/stories/save-repository", "/stories/remove-repository",
-    "/stories/save-destination", "/stories/unlink", "/stories/review-sync", "/stories/review-open",
-    "/stories/confirm-push", "/stories/confirm-pull", "/stories/cancel-review",
-    "/stories/review-all", "/stories/confirm-all",
+    "/stories/test-repository",
+    "/stories/save-repository",
+    "/stories/remove-repository",
+    "/stories/save-destination",
+    "/stories/unlink",
+    "/stories/review-sync",
+    "/stories/review-open",
+    "/stories/confirm-push",
+    "/stories/confirm-pull",
+    "/stories/cancel-review",
+    "/stories/review-all",
+    "/stories/confirm-all",
 }
 
 
@@ -32,18 +40,26 @@ def _view(server, snapshot):
     server.grants.prune_story_reviews(revision=snapshot["revision"])
     with server.grants.lock:
         visible = _visible_ids(server)
-        workspace = server.grants.story_workspace(server.grants.story_connection()) if visible else None
+        workspace = (
+            server.grants.story_workspace(server.grants.story_connection()) if visible else None
+        )
     destinations = {}
     for key, target in snapshot["destinations"].items():
         if key in visible:
-            row = {name: target[name] for name in ("repo", "branch", "folder", "chats", "html", "zip")}
+            row = {
+                name: target[name] for name in ("repo", "branch", "folder", "chats", "html", "zip")
+            }
             if receipt := workspace_base(target, workspace):
                 row["lastCommit"] = receipt["commit"]
             if "pendingPush" in target:
                 row["pending"] = True
             destinations[key] = row
-    return {"revision": snapshot["revision"], "repositories": snapshot["repositories"],
-            "instance": server.models.instance, "destinations": destinations}
+    return {
+        "revision": snapshot["revision"],
+        "repositories": snapshot["repositories"],
+        "instance": server.models.instance,
+        "destinations": destinations,
+    }
 
 
 def _check_revision(snapshot, fields):
@@ -67,7 +83,9 @@ def _connection(fields, rows):
         raise FormError("Check the local Git credential.")
     if credential:
         for row in rows:
-            if row["credentialId"] == credential and repository_origin(row["url"]) == repository_origin(url):
+            if row["credentialId"] == credential and repository_origin(
+                row["url"]
+            ) == repository_origin(url):
                 return url, credential, row["credentialName"], token, remember
         raise FormError("Choose a credential for this GitLab host.")
     name = fields.get("credentialName")
@@ -95,14 +113,22 @@ def _edit_repository(server, action, fields):
 
     # Leave the Editor connection and model calls available while GitLab or the
     # operating system's credential dialog is responding.
-    rename_only = (action == "save-repository" and old and old["url"] == url
-                   and old["credentialId"] == credential and old["name"] != fields.get("name") and not supplied)
+    rename_only = (
+        action == "save-repository"
+        and old
+        and old["url"] == url
+        and old["credentialId"] == credential
+        and old["name"] != fields.get("name")
+        and not supplied
+    )
     branches = None
     if not rename_only:
         if supplied and fields.get("credentialId"):
             previous = credentials.resolve(url, credential)
             if previous and previous != supplied:
-                raise FormError("Choose Add a local credential to use a different token or account.")
+                raise FormError(
+                    "Choose Add a local credential to use a different token or account."
+                )
             if not previous:
                 # The previous identity cannot be verified after a session-only
                 # token expires. Reconnect just this repository on save.
@@ -118,9 +144,15 @@ def _edit_repository(server, action, fields):
             raise ConfigError("config_changed")
         if action == "test-repository":
             return {"branches": branches}
-        current.save_repository(fields["revision"], repository_id=old["id"] if old else None,
-                                name=fields.get("name"), url=url, credential_id=credential,
-                                credential_name=label, branches=branches)
+        current.save_repository(
+            fields["revision"],
+            repository_id=old["id"] if old else None,
+            name=fields.get("name"),
+            url=url,
+            credential_id=credential,
+            credential_name=label,
+            branches=branches,
+        )
         saved = current.snapshot()
         result = _view(server, saved)
     if supplied:
@@ -152,10 +184,17 @@ def _edit_settings(server, action, fields):
             if action == "unlink":
                 settings.unlink(fields["revision"], story)
             else:
-                settings.save_destination(fields["revision"], story, repo=fields.get("repo"),
-                                          branch=fields.get("branch"), folder=fields.get("folder"),
-                                          chats=fields.get("chats", False), html=fields.get("html", False),
-                                          zip=fields.get("zip", False), consent=fields.get("consent"))
+                settings.save_destination(
+                    fields["revision"],
+                    story,
+                    repo=fields.get("repo"),
+                    branch=fields.get("branch"),
+                    folder=fields.get("folder"),
+                    chats=fields.get("chats", False),
+                    html=fields.get("html", False),
+                    zip=fields.get("zip", False),
+                    consent=fields.get("consent"),
+                )
         saved = settings.snapshot()
         result = _view(server, saved)
     if action == "remove-repository":
@@ -208,8 +247,12 @@ def handle_story_settings(handler):
                     result = _edit_settings(server, action, fields)
     except ConfigError as error:
         if str(error) == "config_changed":
-            return handler._reply(409, {"error": "Story sync settings changed. Reload the settings before saving."})
-        return handler._reply(400, {"error": "Check the open package’s private story sync settings."})
+            return handler._reply(
+                409, {"error": "Story sync settings changed. Reload the settings before saving."}
+            )
+        return handler._reply(
+            400, {"error": "Check the open package’s private story sync settings."}
+        )
     except FormError as error:
         return handler._reply(400, {"error": str(error)})
     except (ValueError, KeyError, TypeError, OSError):

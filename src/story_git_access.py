@@ -10,21 +10,30 @@ from urllib3 import PoolManager
 from urllib3.util import parse_url
 
 from .local_credentials import LocalCredentials
-from .model_form import FormError
+from .errors import FormError
 
 
-_REPOSITORY_ERROR = "Enter the GitLab repository’s HTTPS clone URL, without credentials, parameters or a fragment."
+_REPOSITORY_ERROR = (
+    "Enter the GitLab repository’s HTTPS clone URL, without credentials, parameters or a fragment."
+)
 
 
 def repository_url(value):
     if not isinstance(value, str):
         raise FormError(_REPOSITORY_ERROR)
     value = value.strip(" ")
-    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value) or any(ch in value for ch in "\\?#;"):
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value) or any(
+        ch in value for ch in "\\?#;"
+    ):
         raise FormError(_REPOSITORY_ERROR)
     try:
         parts = urlsplit(value)
-        if parts.scheme != "https" or not parts.hostname or parts.username is not None or "%" in parts.netloc:
+        if (
+            parts.scheme != "https"
+            or not parts.hostname
+            or parts.username is not None
+            or "%" in parts.netloc
+        ):
             raise ValueError()
         port = parts.port
         if ":" in parts.hostname:
@@ -41,12 +50,18 @@ def repository_url(value):
         if port == 0:
             raise ValueError()
         authority = host if port in (None, 443) else f"{host}:{port}"
-        path = [unquote(segment, errors="strict") for segment in parts.path.removesuffix("/").split("/")[1:]]
+        path = [
+            unquote(segment, errors="strict")
+            for segment in parts.path.removesuffix("/").split("/")[1:]
+        ]
         if len(path) < 2:
             raise ValueError()
         if path[-1].lower().endswith(".git"):
             path[-1] = path[-1][:-4]
-        if any(not re.fullmatch(r"[A-Za-z0-9_.-]+", segment) or segment in (".", "..") for segment in path):
+        if any(
+            not re.fullmatch(r"[A-Za-z0-9_.-]+", segment) or segment in (".", "..")
+            for segment in path
+        ):
             raise ValueError()
     except (ValueError, UnicodeError):
         raise FormError(_REPOSITORY_ERROR) from None
@@ -67,8 +82,14 @@ class _GitLabPool(PoolManager):
 
     def urlopen(self, method, url, **options):
         target = parse_url(url)
-        if target.scheme != "https" or target.auth or (target.host, target.port or 443) != self.destination:
-            raise FormError("GitLab requested a different host. Check the repository’s HTTPS address.")
+        if (
+            target.scheme != "https"
+            or target.auth
+            or (target.host, target.port or 443) != self.destination
+        ):
+            raise FormError(
+                "GitLab requested a different host. Check the repository’s HTTPS address."
+            )
         return super().urlopen(method, url, **options)
 
 
@@ -76,7 +97,9 @@ class _ScopedReadClient(Urllib3HttpGitClient):
     @staticmethod
     def _warn_filter_objects():
         # Dulwich normally falls back to fetching the entire branch.
-        raise FormError("This Git server cannot read a single story without downloading unrelated files.")
+        raise FormError(
+            "This Git server cannot read a single story without downloading unrelated files."
+        )
 
 
 @contextmanager
@@ -94,8 +117,13 @@ def git_client(url, token, *, scoped_read=False):
     retry = Retry(total=0, redirect=0, raise_on_redirect=False)
     with _GitLabPool(url, ssl_context=certificate_context(), retries=retry) as pool:
         client = _ScopedReadClient if scoped_read else Urllib3HttpGitClient
-        yield client(url, pool_manager=pool, username="git" if token else None,
-                     password=token or None, timeout=15)
+        yield client(
+            url,
+            pool_manager=pool,
+            username="git" if token else None,
+            password=token or None,
+            timeout=15,
+        )
 
 
 def discover_branches(url, token=""):
@@ -110,13 +138,20 @@ def discover_branches(url, token=""):
             refs = client.get_refs("", protocol_version=1, ref_prefix=[prefix]).refs
             if client.dumb:
                 raise ValueError()
-            return sorted(ref[len(prefix):].decode("utf-8") for ref in refs
-                          if ref.startswith(prefix) and check_ref_format(ref))
+            return sorted(
+                ref[len(prefix) :].decode("utf-8")
+                for ref in refs
+                if ref.startswith(prefix) and check_ref_format(ref)
+            )
         except (HTTPUnauthorized, NotGitRepository):
-            raise FormError("GitLab could not grant read access. Check the repository URL and token scope.") from None
+            raise FormError(
+                "GitLab could not grant read access. Check the repository URL and token scope."
+            ) from None
         except Exception:
             # Provider and transport exceptions may contain arbitrary response data.
-            raise FormError("Could not read branches. Check the HTTPS clone URL, certificate, network and token access.") from None
+            raise FormError(
+                "Could not read branches. Check the HTTPS clone URL, certificate, network and token access."
+            ) from None
 
 
 class GitCredentials(LocalCredentials):

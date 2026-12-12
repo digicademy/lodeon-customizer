@@ -11,7 +11,7 @@ from urllib.parse import parse_qs
 from urllib3 import HTTPResponse
 
 from lodeon_customizer import document_write_zotero as writer
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 
 
 def reply(status, data=None):

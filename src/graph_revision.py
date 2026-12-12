@@ -19,8 +19,13 @@ def file_stamps(root, names):
 
 
 def graph_revision(root, key, graph, nodes, assistant, instance, cache):
-    node_profiles = {name: nodes.get(name, {}).get("profiles", {}).get(key) for name in ("sparql", "graphExplorer")}
-    registry_paths = [assistant.get(name) for name in ("promptRegistryFile", "followupRegistryFile")]
+    node_profiles = {
+        name: nodes.get(name, {}).get("profiles", {}).get(key)
+        for name in ("sparql", "graphExplorer")
+    }
+    registry_paths = [
+        assistant.get(name) for name in ("promptRegistryFile", "followupRegistryFile")
+    ]
     # A model-only config.yml edit does not invalidate a graph-only grant.
     inputs = json.dumps([key, instance, graph, node_profiles, registry_paths], sort_keys=True)
     cached = cache.get(key)
@@ -34,9 +39,11 @@ def graph_revision(root, key, graph, nodes, assistant, instance, cache):
     context = graph.get("contextFiles", {})
     for path in context.get("ontologies", []):
         names.add(resource_name(path, (".ttl", ".rdf", ".owl")))
-    for path, suffix in ((context.get("assistantSchema"), ".json"),
-                         (graph.get("competencyQuestionsFile"), ".md"),
-                         (nodes.get("sparql", {}).get("profiles", {}).get(key, {}).get("configFile"), ".ttl")):
+    for path, suffix in (
+        (context.get("assistantSchema"), ".json"),
+        (graph.get("competencyQuestionsFile"), ".md"),
+        (nodes.get("sparql", {}).get("profiles", {}).get(key, {}).get("configFile"), ".ttl"),
+    ):
         if path:
             names.add(resource_name(path, (suffix,)))
     ordered = tuple(sorted(names))

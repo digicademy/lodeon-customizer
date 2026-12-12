@@ -12,18 +12,29 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
 from zlib import error as ZlibError
 
 from .import_source import ZIP_READ_LIMIT, relative_name
-from .model_form import FormError
+from .errors import FormError
 from .portable_story import portable_site
 
 
 PROJECT = "project.lodeon.json"
 MARKDOWN = "story.md"
 ARCHIVE = "story.lodeon.zip"
-_INVALID = "The Editor returned an incomplete or invalid story archive. Refresh the story and try again."
-_MEDIA = {"image/jpeg": {"jpg", "jpeg"}, "image/png": {"png"}, "image/gif": {"gif"},
-          "image/webp": {"webp"}, "audio/mpeg": {"mp3"}, "audio/mp4": {"m4a", "mp4"},
-          "audio/ogg": {"ogg"}, "audio/wav": {"wav"}, "audio/webm": {"webm"},
-          "video/mp4": {"mp4"}, "video/webm": {"webm"}}
+_INVALID = (
+    "The Editor returned an incomplete or invalid story archive. Refresh the story and try again."
+)
+_MEDIA = {
+    "image/jpeg": {"jpg", "jpeg"},
+    "image/png": {"png"},
+    "image/gif": {"gif"},
+    "image/webp": {"webp"},
+    "audio/mpeg": {"mp3"},
+    "audio/mp4": {"m4a", "mp4"},
+    "audio/ogg": {"ogg"},
+    "audio/wav": {"wav"},
+    "audio/webm": {"webm"},
+    "video/mp4": {"mp4"},
+    "video/webm": {"webm"},
+}
 
 
 @dataclass(frozen=True)
@@ -48,9 +59,13 @@ def _read_archive(data):
             name = relative_name(entry.filename.removesuffix("/"))
             key = unicodedata.normalize("NFC", name).casefold()
             mode = stat.S_IFMT(entry.external_attr >> 16)
-            if (entry.orig_filename != entry.filename or key in names or entry.flag_bits & 1
-                    or entry.compress_type not in (ZIP_STORED, ZIP_DEFLATED)
-                    or mode not in (0, stat.S_IFDIR if directory else stat.S_IFREG)):
+            if (
+                entry.orig_filename != entry.filename
+                or key in names
+                or entry.flag_bits & 1
+                or entry.compress_type not in (ZIP_STORED, ZIP_DEFLATED)
+                or mode not in (0, stat.S_IFDIR if directory else stat.S_IFREG)
+            ):
                 raise FormError(_INVALID)
             names.add(key)
             parents.update(str(parent) for parent in PurePosixPath(key).parents)
@@ -67,11 +82,20 @@ def _read_archive(data):
 
 def _envelope(data):
     envelope = json.loads(data.decode("utf-8"))
-    if not isinstance(envelope, dict) or envelope.get("format") != "lodeon-project-package" or envelope.get("version") != 1:
+    if (
+        not isinstance(envelope, dict)
+        or envelope.get("format") != "lodeon-project-package"
+        or envelope.get("version") != 1
+    ):
         raise FormError(_INVALID)
     project = envelope["project"]
-    if (project["format"] != "lodeon-datastory" or project["version"] != 1 or project["canonical"] != "prosemirror"
-            or project["document"]["type"] != "doc" or not isinstance(project["id"], str)):
+    if (
+        project["format"] != "lodeon-datastory"
+        or project["version"] != 1
+        or project["canonical"] != "prosemirror"
+        or project["document"]["type"] != "doc"
+        or not isinstance(project["id"], str)
+    ):
         raise FormError(_INVALID)
     return envelope
 
@@ -88,16 +112,27 @@ def _file_manifest(project, files, allow_chats):
     if not isinstance(chats, list) or type(assistant["keepChatsEnabled"]) is not bool:
         raise FormError(_INVALID)
     if (not allow_chats and assistant["keepChatsEnabled"]) or (
-        not (allow_chats and assistant["keepChatsEnabled"]) and (chats or assistant.get("toolTrace") or assistant.get("activeChatId"))
+        not (allow_chats and assistant["keepChatsEnabled"])
+        and (chats or assistant.get("toolTrace") or assistant.get("activeChatId"))
     ):
-        raise FormError("This snapshot contains chat data outside the destination’s saved chat choice.")
+        raise FormError(
+            "This snapshot contains chat data outside the destination’s saved chat choice."
+        )
     expected = {PROJECT, MARKDOWN, *chat_paths(chats)}
     asset_ids = set()
     for asset in project["assets"]:
         name, asset_id, mime = asset["path"], asset["assetId"], asset["mimeType"]
-        if (not name.startswith("assets/") or name in expected or not asset_id or asset_id in asset_ids
-                or mime.split("/")[0] != asset["kind"] or name.rpartition(".")[2].lower() not in _MEDIA.get(mime, ())
-                or name not in files or type(asset["size"]) is not int or len(files[name]) != asset["size"]):
+        if (
+            not name.startswith("assets/")
+            or name in expected
+            or not asset_id
+            or asset_id in asset_ids
+            or mime.split("/")[0] != asset["kind"]
+            or name.rpartition(".")[2].lower() not in _MEDIA.get(mime, ())
+            or name not in files
+            or type(asset["size"]) is not int
+            or len(files[name]) != asset["size"]
+        ):
             raise FormError(_INVALID)
         asset_ids.add(asset_id)
         expected.add(name)
@@ -110,7 +145,9 @@ def _file_manifest(project, files, allow_chats):
 
 
 def _combined(digests):
-    ordered = json.dumps(digests, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ordered = json.dumps(digests, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8"
+    )
     return hashlib.sha256(ordered).hexdigest()
 
 
@@ -131,7 +168,7 @@ def _stable_markdown(data):
         elif in_lodeon and not line.startswith(b"    "):
             in_jsonld = line == b"  jsonLd:"
         if line == b"updatedAt: " + stamp or in_jsonld and line == b"    dateModified: " + stamp:
-            lines[index] = line[:-len(stamp)]
+            lines[index] = line[: -len(stamp)]
     return b"---\n" + b"\n".join(lines) + end + body
 
 
@@ -146,15 +183,29 @@ def output_digest(path: str, data: bytes) -> str:
         if path == ARCHIVE:
             files = _read_archive(data)
             _file_manifest(_envelope(files[PROJECT])["project"], files, True)
-            return _combined({name: output_digest(name, content) for name, content in files.items()})
+            return _combined(
+                {name: output_digest(name, content) for name, content in files.items()}
+            )
         if path == MARKDOWN:
             data = _stable_markdown(data)
         return hashlib.sha256(data).hexdigest()
-    except (ValueError, KeyError, TypeError, AttributeError, BadZipFile, ZlibError, RuntimeError, EOFError, RecursionError):
+    except (
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        BadZipFile,
+        ZlibError,
+        RuntimeError,
+        EOFError,
+        RecursionError,
+    ):
         raise FormError(_INVALID) from None
 
 
-def story_outputs(archive: bytes, story_id: str, *, chats: bool, html: bool, zip: bool) -> StoryOutputs:
+def story_outputs(
+    archive: bytes, story_id: str, *, chats: bool, html: bool, zip: bool
+) -> StoryOutputs:
     """Return exact editable files, selected outputs, and their content identities."""
     try:
         files = _read_archive(archive)
@@ -173,5 +224,15 @@ def story_outputs(archive: bytes, story_id: str, *, chats: bool, html: bool, zip
         return StoryOutputs(files, digests, _combined(digests), count)
     except FormError:
         raise
-    except (ValueError, KeyError, TypeError, AttributeError, BadZipFile, ZlibError, RuntimeError, EOFError, RecursionError):
+    except (
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        BadZipFile,
+        ZlibError,
+        RuntimeError,
+        EOFError,
+        RecursionError,
+    ):
         raise FormError(_INVALID) from None

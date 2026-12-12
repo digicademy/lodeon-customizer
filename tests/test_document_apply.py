@@ -13,7 +13,7 @@ import yaml
 
 from lodeon_customizer import document_connections as documents, document_sync
 from lodeon_customizer.configuration import initialize
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 
 
 def doc(uid, text):

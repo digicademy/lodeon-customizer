@@ -37,6 +37,7 @@ def source_digest(core: Path) -> str:
                 "release/build_ui.py",
                 "release/build.py",
                 "release/compile-ui.mjs",
+                "release/compile-ui.mjs",
                 "tests/requirements-qa.txt",
                 "tests/package.json",
                 "tests/package-lock.json",
@@ -66,8 +67,8 @@ def core_revision(core: Path) -> str:
     )
 
 
-def prepare_browser(env: dict[str, str]) -> None:
-    """Keep Playwright and its matching Chromium in this checkout's QA environment."""
+def prepare_frontend_tools(env: dict[str, str]) -> None:
+    """Install the package's locked frontend checks, Playwright and its matching Chromium."""
     directory = WORK / "browser"
     directory.mkdir(exist_ok=True)
     for name in ("package.json", "package-lock.json"):
@@ -140,7 +141,7 @@ def prepare(core: Path) -> None:
         )
         subprocess.run([PYTHON, "-m", "pip", "check"], env=env, check=True)
         shutil.copytree(public, WORK / "public", dirs_exist_ok=True)
-    prepare_browser(env)
+    prepare_frontend_tools(env)
     STAMP.write_text(json.dumps({"core": str(core), "digest": signature}), encoding="utf-8")
 
 

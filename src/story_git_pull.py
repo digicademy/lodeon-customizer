@@ -12,12 +12,29 @@ from dulwich.objects import Blob
 from dulwich.pack import DELTA_TYPES, _decode_object_header, take_msb_bytes_at, unpack_object_at
 
 from .import_source import ZIP_READ_LIMIT, relative_name
-from .model_form import FormError
+from .errors import FormError
 from .story_destinations import _folder
 from .story_git_access import git_client
-from .story_git_push import _branch_ref, _entry, _parts, _read_branch, _received_pack, _remote_errors
+from .story_git_push import (
+    _branch_ref,
+    _entry,
+    _parts,
+    _read_branch,
+    _received_pack,
+    _remote_errors,
+)
 from .portable_story import portable_site
-from .story_outputs import ARCHIVE, MARKDOWN, PROJECT, _MEDIA, _combined, _envelope, _read_archive, chat_paths, output_digest
+from .story_outputs import (
+    ARCHIVE,
+    MARKDOWN,
+    PROJECT,
+    _MEDIA,
+    _combined,
+    _envelope,
+    _read_archive,
+    chat_paths,
+    output_digest,
+)
 
 
 _INVALID = "The selected Git folder contains an invalid or incomplete LODEON project."
@@ -101,7 +118,10 @@ def _file_id(trees, root, parts):
 
 def verify_story_head(url, token, branch, head):
     ref = _branch_ref(branch)
-    with _remote_errors("Could not verify the selected GitLab branch."), git_client(url, token) as client:
+    with (
+        _remote_errors("Could not verify the selected GitLab branch."),
+        git_client(url, token) as client,
+    ):
         if client.get_refs("", ref_prefix=[ref]).refs.get(ref) != head.encode("ascii"):
             raise FormError(_STALE)
 
@@ -115,9 +135,18 @@ def _assets(project):
         path = relative_name(asset["path"])
         folded = unicodedata.normalize("NFC", path).casefold()
         identity, mime, size = asset["assetId"], asset["mimeType"], asset["size"]
-        if (not path.startswith("assets/") or folded in names or not isinstance(identity, str)
-                or not identity or identity in ids or mime not in _MEDIA or mime.split("/")[0] != asset["kind"]
-                or path.rpartition(".")[2].lower() not in _MEDIA[mime] or type(size) is not int or size < 0):
+        if (
+            not path.startswith("assets/")
+            or folded in names
+            or not isinstance(identity, str)
+            or not identity
+            or identity in ids
+            or mime not in _MEDIA
+            or mime.split("/")[0] != asset["kind"]
+            or path.rpartition(".")[2].lower() not in _MEDIA[mime]
+            or type(size) is not int
+            or size < 0
+        ):
             raise FormError(_INVALID)
         names.add(folded)
         ids.add(identity)
@@ -131,15 +160,23 @@ def _project(raw, expected_story, include_chats):
     except (ValueError, KeyError, TypeError, RecursionError):
         raise FormError(_INVALID) from None
     project = envelope["project"]
-    if not project["id"] or not isinstance(project.get("title"), str) or not project["title"].strip():
+    if (
+        not project["id"]
+        or not isinstance(project.get("title"), str)
+        or not project["title"].strip()
+    ):
         raise FormError(_INVALID)
     if expected_story is not None and project["id"] != expected_story:
         raise FormError("The Git folder belongs to a different story. Check the destination.")
     if "assistant" not in project:
         return project, raw, 0, False, []
     assistant = project["assistant"]
-    if (not isinstance(assistant, dict) or type(assistant.get("keepChatsEnabled", False)) is not bool
-            or not isinstance(assistant.get("chats", []), list) or not isinstance(assistant.get("toolTrace", []), list)):
+    if (
+        not isinstance(assistant, dict)
+        or type(assistant.get("keepChatsEnabled", False)) is not bool
+        or not isinstance(assistant.get("chats", []), list)
+        or not isinstance(assistant.get("toolTrace", []), list)
+    ):
         raise FormError(_INVALID)
     count = len(assistant.get("chats", []))
     retained = assistant.get("keepChatsEnabled", False)
@@ -149,12 +186,29 @@ def _project(raw, expected_story, include_chats):
     if not include_chats:
         assistant.update(keepChatsEnabled=False, chats=[], toolTrace=[])
         assistant.pop("activeChatId", None)
-        raw = json.dumps(envelope, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        raw = json.dumps(
+            envelope, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        ).encode("utf-8")
     return project, raw, count, retained, transcripts
 
 
-def _verified_outputs(client, ref, head, trees, prefix, project, raw, media, exports, transcripts, *, html, zip,
-                      withheld_chats, known):
+def _verified_outputs(
+    client,
+    ref,
+    head,
+    trees,
+    prefix,
+    project,
+    raw,
+    media,
+    exports,
+    transcripts,
+    *,
+    html,
+    zip,
+    withheld_chats,
+    known,
+):
     """Prove an optional output belongs to the reviewed Git story before claiming its path."""
     root = trees[head].tree
 
@@ -179,7 +233,10 @@ def _verified_outputs(client, ref, head, trees, prefix, project, raw, media, exp
                     for path, content in site.items():
                         oid = Blob.from_string(content).id
                         if oid == file_oid(path):
-                            verified[path] = {"oid": oid.decode(), "digest": output_digest(path, content)}
+                            verified[path] = {
+                                "oid": oid.decode(),
+                                "digest": output_digest(path, content),
+                            }
         except (FormError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
             pass
     archive_oid = file_oid(ARCHIVE) if zip else None
@@ -191,35 +248,75 @@ def _verified_outputs(client, ref, head, trees, prefix, project, raw, media, exp
             data = _blobs(client, ref, head, {archive_oid}, remaining)[archive_oid]
             members = _read_archive(data)
             expected = {PROJECT, MARKDOWN, *transcripts, *media}
-            if (members.keys() == expected and output_digest(PROJECT, members[PROJECT]) == output_digest(PROJECT, raw)
-                    and MARKDOWN in verified and output_digest(MARKDOWN, members[MARKDOWN]) == verified[MARKDOWN]["digest"]
-                    and all(Blob.from_string(members[path]).id == file_oid(path) for path in expected - {PROJECT, MARKDOWN})):
-                verified[ARCHIVE] = {"oid": archive_oid.decode(), "digest": _combined(
-                    {path: output_digest(path, content) for path, content in members.items()})}
-        except (FormError, ValueError, TypeError, KeyError, BadZipFile, RuntimeError, EOFError, ZlibError, RecursionError):
+            if (
+                members.keys() == expected
+                and output_digest(PROJECT, members[PROJECT]) == output_digest(PROJECT, raw)
+                and MARKDOWN in verified
+                and output_digest(MARKDOWN, members[MARKDOWN]) == verified[MARKDOWN]["digest"]
+                and all(
+                    Blob.from_string(members[path]).id == file_oid(path)
+                    for path in expected - {PROJECT, MARKDOWN}
+                )
+            ):
+                verified[ARCHIVE] = {
+                    "oid": archive_oid.decode(),
+                    "digest": _combined(
+                        {path: output_digest(path, content) for path, content in members.items()}
+                    ),
+                }
+        except (
+            FormError,
+            ValueError,
+            TypeError,
+            KeyError,
+            BadZipFile,
+            RuntimeError,
+            EOFError,
+            ZlibError,
+            RecursionError,
+        ):
             pass
     return verified, None
 
 
-def read_story(url, token, branch, folder, *, chats=False, expected_story=None, html=False, zip=False, known=None,
-               inspect_story=None, withhold_output_chats=False):
+def read_story(
+    url,
+    token,
+    branch,
+    folder,
+    *,
+    chats=False,
+    expected_story=None,
+    html=False,
+    zip=False,
+    known=None,
+    inspect_story=None,
+    withhold_output_chats=False,
+):
     """Read project JSON and declared media, projecting chats before creating the Editor archive."""
     ref = _branch_ref(branch)
     folder = _folder(folder)
     prefix = [] if folder == "." else _parts(folder)
-    with _remote_errors("Could not read the selected story from GitLab. Check its folder and read access."):
+    with _remote_errors(
+        "Could not read the selected story from GitLab. Check its folder and read access."
+    ):
         with git_client(url, token, scoped_read=True) as client:
             head, trees = _read_branch(client, ref)
             root = trees[head].tree
             oid = _file_id(trees, root, prefix + [PROJECT.encode()])
             raw = _blobs(client, ref, head, {oid}, ZIP_READ_LIMIT)[oid]
-            project, projected, count, retained, transcripts = _project(raw, expected_story, chats is True)
+            project, projected, count, retained, transcripts = _project(
+                raw, expected_story, chats is True
+            )
             # Only the standard Markdown and transcripts named by this project
             # belong to its regular export. An optional website or ZIP at the
             # same location can have a different owner. Do not fetch chat text.
             exports = {}
             chat_folder = _entry(trees, root, prefix + [b"chats"])
-            for name in [MARKDOWN, *(transcripts if chat_folder and chat_folder[0] == 0o40000 else [])]:
+            for name in [
+                MARKDOWN,
+                *(transcripts if chat_folder and chat_folder[0] == 0o40000 else []),
+            ]:
                 entry = _entry(trees, root, prefix + _parts(name))
                 if entry and entry[0] in {0o100644, 0o100755}:
                     exports[name] = {"oid": entry[1].decode(), "digest": None}
@@ -231,9 +328,22 @@ def read_story(url, token, branch, folder, *, chats=False, expected_story=None, 
             files = _blobs(client, ref, head, set(ids.values()), sum(sizes.values()))
             withheld_zip = None
             if expected_story is not None or project["id"] == inspect_story:
-                verified, withheld_zip = _verified_outputs(client, ref, head, trees, prefix, project, raw,
-                    {path: files[oid] for path, oid in ids.items()}, exports, transcripts, html=html, zip=zip,
-                    withheld_chats=retained and (not chats or withhold_output_chats), known=known or {})
+                verified, withheld_zip = _verified_outputs(
+                    client,
+                    ref,
+                    head,
+                    trees,
+                    prefix,
+                    project,
+                    raw,
+                    {path: files[oid] for path, oid in ids.items()},
+                    exports,
+                    transcripts,
+                    html=html,
+                    zip=zip,
+                    withheld_chats=retained and (not chats or withhold_output_chats),
+                    known=known or {},
+                )
                 exports.update(verified)
         manifest = {PROJECT: {"oid": oid.decode(), "digest": output_digest(PROJECT, raw)}}
         packed = BytesIO()
@@ -245,6 +355,19 @@ def read_story(url, token, branch, folder, *, chats=False, expected_story=None, 
                     raise FormError(_INVALID)
                 manifest[path] = {"oid": oid.decode(), "digest": output_digest(path, data)}
                 archive.writestr(path, data)
-        digest = manifest[PROJECT]["digest"] if raw is projected else output_digest(PROJECT, projected)
-        return PulledStory(head.decode(), project["id"], project["title"], packed.getvalue(),
-                           manifest, count if chats is True else 0, count, digest, retained, exports, withheld_zip)
+        digest = (
+            manifest[PROJECT]["digest"] if raw is projected else output_digest(PROJECT, projected)
+        )
+        return PulledStory(
+            head.decode(),
+            project["id"],
+            project["title"],
+            packed.getvalue(),
+            manifest,
+            count if chats is True else 0,
+            count,
+            digest,
+            retained,
+            exports,
+            withheld_zip,
+        )

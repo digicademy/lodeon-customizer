@@ -22,3 +22,31 @@ package-dir = {lodeon_customizer = "src"}
 
 [tool.setuptools.package-data]
 lodeon_customizer = ["*.html", "desktop.css", "sparnatural/*", "*.js", "build-info.json", "scenario-grammar.json", "authoring-prompts/*.md", "authoring-prompts/registry.yml"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+cache-dir = "build/qa/ruff-cache"
+
+[tool.ruff.lint]
+select = ["C90", "E4", "E7", "E9", "F"]
+mccabe.max-complexity = 70
+
+[tool.ruff.format]
+line-ending = "auto"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+follow_imports = "silent"
+warn_unused_configs = true
+cache_dir = "build/qa/mypy-cache"
+files = [
+    "src/errors.py",
+    "src/grants.py",
+    "src/profiles.py",
+    "src/broker_policy.py",
+    "src/graph_request.py",
+    "src/story_pull_exchange.py",
+    "src/document_originals.py",
+]

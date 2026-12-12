@@ -13,15 +13,28 @@ from mcp.knowledge_graph.tool_registry import call_tool
 from resolver.configuration_schema import _graph_explorer_profile, validate_graph_fulltext_settings
 
 from .configuration import package_settings
-from .explorer_page import complete_settings, expand_request, fill_missing
+from .explorer_runtime import complete_settings, expand_request, fill_missing
 from .graph_offers import graph_offers
 from .graph_scenarios import editorial_capabilities, scenario_contribution
 from .import_source import local_path, resource_name
 from .profile_discovery import query_endpoint
 
 
-EXPLORER_INPUT = {"direction", "depth", "maxNodes", "maxEdgesPerNode", "includeLiterals", "includeBlankNodes"}
-HYBRID_TOOLS = {"get_predicates", "get_class_profile", "search_entities", "search_literals", "search_identifiers"}
+EXPLORER_INPUT = {
+    "direction",
+    "depth",
+    "maxNodes",
+    "maxEdgesPerNode",
+    "includeLiterals",
+    "includeBlankNodes",
+}
+HYBRID_TOOLS = {
+    "get_predicates",
+    "get_class_profile",
+    "search_entities",
+    "search_literals",
+    "search_identifiers",
+}
 SEARCH_TOOLS = {"search_entities", "search_literals"}
 
 
@@ -45,7 +58,11 @@ def query(connection, text):
 
 
 def execute_tool(name, arguments, inherited_prefixes):
-    token = active_query.set(QueryContext({"prefixes": inherited_prefixes})) if inherited_prefixes is not None else None
+    token = (
+        active_query.set(QueryContext({"prefixes": inherited_prefixes}))
+        if inherited_prefixes is not None
+        else None
+    )
     try:
         result = call_tool(name, arguments)
     except CodedMcpError as error:
@@ -57,27 +74,42 @@ def execute_tool(name, arguments, inherited_prefixes):
 
 
 def tool_request(root, graph, connection, data, overlay):
-    fields(data, {"name", "arguments", "maxResponseBytes"}, {"schemaPrefixes"} if overlay else set())
+    fields(
+        data, {"name", "arguments", "maxResponseBytes"}, {"schemaPrefixes"} if overlay else set()
+    )
     name, args, maximum = data["name"], data["arguments"], data["maxResponseBytes"]
-    if (not isinstance(name, str) or not isinstance(args, dict)
-            or any(k.startswith("__") or k == "endpoint" for k in args)
-            or type(maximum) is not int or maximum <= 0):
+    if (
+        not isinstance(name, str)
+        or not isinstance(args, dict)
+        or any(k.startswith("__") or k == "endpoint" for k in args)
+        or type(maximum) is not int
+        or maximum <= 0
+    ):
         raise ValueError("invalid_request")
     arguments = {**args, "__maxResponseBytes": maximum}
     if connection:
-        arguments.update(__serverEndpoint=connection["endpoint"], __sparqlMethod=connection["method"])
+        arguments.update(
+            __serverEndpoint=connection["endpoint"], __sparqlMethod=connection["method"]
+        )
     context = graph.get("contextFiles", {})
     prefixes = data.get("schemaPrefixes")
     if "schemaPrefixes" in data and (
-        name not in ONTOLOGY_PREFIX_TOOLS or "assistantSchema" in context or not context.get("ontologies")
+        name not in ONTOLOGY_PREFIX_TOOLS
+        or "assistantSchema" in context
+        or not context.get("ontologies")
         or not isinstance(prefixes, dict)
-        or any(not isinstance(key, str) or not isinstance(value, str) for key, value in prefixes.items())
+        or any(
+            not isinstance(key, str) or not isinstance(value, str)
+            for key, value in prefixes.items()
+        )
     ):
         raise ValueError("invalid_request")
     if schema := context.get("assistantSchema"):
         arguments["__assistantSchemaPath"] = str(registered_path(root, schema, (".json",)))
-    arguments["__ontologyPaths"] = [str(registered_path(root, path, (".ttl", ".rdf", ".owl")))
-                                    for path in context.get("ontologies", [])]
+    arguments["__ontologyPaths"] = [
+        str(registered_path(root, path, (".ttl", ".rdf", ".owl")))
+        for path in context.get("ontologies", [])
+    ]
     if fulltext := graph.get("search", {}).get("fullText"):
         arguments["__fulltextSearch"] = fulltext
     return partial(execute_tool, name, arguments, prefixes)
@@ -86,8 +118,11 @@ def tool_request(root, graph, connection, data, overlay):
 def tool_inputs(root, graph, data):
     fields(data, {"name", "arguments"})
     name, args = data["name"], data["arguments"]
-    if not isinstance(name, str) or name not in HYBRID_TOOLS | ONTOLOGY_PREFIX_TOOLS or not isinstance(args, dict) or any(
-        k.startswith("__") or k == "endpoint" for k in args
+    if (
+        not isinstance(name, str)
+        or name not in HYBRID_TOOLS | ONTOLOGY_PREFIX_TOOLS
+        or not isinstance(args, dict)
+        or any(k.startswith("__") or k == "endpoint" for k in args)
     ):
         raise ValueError("invalid_request")
     result = {}
@@ -108,8 +143,13 @@ def external_tools(assignments):
     for entry in assignments:
         row = {"server": entry["server"], "tool": entry["tool"]}
         if "fixedArguments" in entry:
-            data = json.dumps(entry["fixedArguments"], separators=(",", ":"), sort_keys=True,
-                              ensure_ascii=False, allow_nan=False).encode()
+            data = json.dumps(
+                entry["fixedArguments"],
+                separators=(",", ":"),
+                sort_keys=True,
+                ensure_ascii=False,
+                allow_nan=False,
+            ).encode()
             row["fixedArgumentsHash"] = sha256(data).hexdigest()
         allowed.append(row)
     return allowed
@@ -127,7 +167,11 @@ def graph_action(root, offer, config, action, data, base_method=None):
     needs_method = local and not connection.get("method")
     if needs_method and base_method:
         connection["method"] = base_method
-    if local and action in {"query", "tool", "expand"} and connection.get("method") not in ("GET", "POST"):
+    if (
+        local
+        and action in {"query", "tool", "expand"}
+        and connection.get("method") not in ("GET", "POST")
+    ):
         raise ValueError("graph_resource_unavailable")
     nodes = config.get("nodes", {})
     turtle = nodes.get("sparql", {}).get("profiles", {}).get(key, {}).get("configFile")
@@ -135,8 +179,15 @@ def graph_action(root, offer, config, action, data, base_method=None):
 
     if action == "settings":
         fields(data, set())
-        return {"connection": "personal" if local else "instance", **method_only, "hasTurtle": bool(turtle), "sparql": {},
-                "graphExplorer": (explorer if overlay else complete_settings(explorer)) if explorer is not None else {}}
+        return {
+            "connection": "personal" if local else "instance",
+            **method_only,
+            "hasTurtle": bool(turtle),
+            "sparql": {},
+            "graphExplorer": (explorer if overlay else complete_settings(explorer))
+            if explorer is not None
+            else {},
+        }
     if action == "turtle":
         fields(data, set())
         if not turtle:
@@ -158,7 +209,13 @@ def graph_action(root, offer, config, action, data, base_method=None):
             fill_missing(settings, base)
         settings = complete_settings(settings)
         _graph_explorer_profile(settings, "graphExplorer")
-        return partial(expand_request, key, settings, connection, {k: v for k, v in data.items() if k != "baseSettings"})
+        return partial(
+            expand_request,
+            key,
+            settings,
+            connection,
+            {k: v for k, v in data.items() if k != "baseSettings"},
+        )
     if action == "tool":
         return tool_request(root, graph, connection if local else None, data, overlay)
     if action == "tool-inputs" and overlay:
@@ -180,6 +237,7 @@ def graph_action(root, offer, config, action, data, base_method=None):
         return result
     if action in {"prompt-step", "question-list", "question-reference"}:
         from .graph_editorial import read_editorial
+
         return read_editorial(root, key, action, data)
     if action in {"scenarios", "scenario-query"}:
         return scenario_contribution(root, key, action, data)
@@ -194,8 +252,14 @@ def authorize(server, grants, origin, token, body):
         raise ValueError("invalid_request")
     root = server.data
     config = package_settings(local_path(root, "config.yml"))
-    catalog = graph_offers(root, server.models, grant.instance_graphs or {}, config=config,
-                           cache=server.graph_revisions, only=body["target"]["profileId"])
+    catalog = graph_offers(
+        root,
+        server.models,
+        grant.instance_graphs or {},
+        config=config,
+        cache=server.graph_revisions,
+        only=body["target"]["profileId"],
+    )
     offer = next((row for row in catalog["graphs"] if row["target"] == body["target"]), None)
     if offer is None:
         raise ValueError("denied")
@@ -211,7 +275,9 @@ def run(server, grants, origin, token, body):
     try:
         with server.settings_lock:
             root, offer, config = authorize(server, grants, origin, token, body)
-            result = graph_action(root, offer, config, body["action"], body["input"], body.get("baseMethod"))
+            result = graph_action(
+                root, offer, config, body["action"], body["input"], body.get("baseMethod")
+            )
         # A slow endpoint must not block a package save, change of folder or disconnect.
         if callable(result):
             result = result()

@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from .configuration import ConfigError
 from .desktop import layout, notice_html, page, redirect, send_html
 from .graph_resources import GraphResources
-from .model_form import FormError
+from .errors import FormError
 
 from .graph_layout import graph_layout
 from .graph_resource_views import listing, resource_view
@@ -30,12 +30,20 @@ def handle(handler):
         if handler.headers.get_all("Origin") != ["http://" + handler.headers["Host"]]:
             raise ValueError("denied")
         lengths = handler.headers.get_all("Content-Length", [])
-        if ("Transfer-Encoding" in handler.headers or len(lengths) != 1 or not lengths[0].isdecimal()
-                or not 0 < int(lengths[0]) <= 2_097_152
-                or handler.headers.get_content_type() != "application/x-www-form-urlencoded"):
+        if (
+            "Transfer-Encoding" in handler.headers
+            or len(lengths) != 1
+            or not lengths[0].isdecimal()
+            or not 0 < int(lengths[0]) <= 2_097_152
+            or handler.headers.get_content_type() != "application/x-www-form-urlencoded"
+        ):
             raise ValueError("invalid_request")
-        submitted = parse_qs(handler.rfile.read(int(lengths[0])).decode(), keep_blank_values=True,
-                             strict_parsing=True, max_num_fields=2)
+        submitted = parse_qs(
+            handler.rfile.read(int(lengths[0])).decode(),
+            keep_blank_values=True,
+            strict_parsing=True,
+            max_num_fields=2,
+        )
         if set(submitted) != {"content", "revision"} or not edit or not selected:
             raise ValueError("invalid_request")
     with handler.server.settings_lock:
@@ -51,13 +59,17 @@ def handle(handler):
             if selected is not None:
                 item = state.items.get(kind, {}).get(selected)
                 if item is None:
-                    raise FormError("This resource is unavailable. Reopen the graph’s instructions and rules.")
+                    raise FormError(
+                        "This resource is unavailable. Reopen the graph’s instructions and rules."
+                    )
 
                 draft = None
                 if submitted is not None:
                     draft = submitted["content"][0].replace("\r\n", "\n")
                     try:
-                        state.save(kind, selected, submitted["revision"][0], draft, handler.server.identity)
+                        state.save(
+                            kind, selected, submitted["revision"][0], draft, handler.server.identity
+                        )
                     except FormError as error:
                         status, notice = 400, str(error)
                     else:
@@ -72,19 +84,40 @@ def handle(handler):
             else:
                 body = listing(state)
             if state.issues:
-                issues = "".join(f"<li>{escape(issue)}</li>" for issue in dict.fromkeys(state.issues))
-                body = body + f'<details class="kg-issues"><summary>Unresolved resources</summary><ul>{issues}</ul></details>'
+                issues = "".join(
+                    f"<li>{escape(issue)}</li>" for issue in dict.fromkeys(state.issues)
+                )
+                body = (
+                    body
+                    + f'<details class="kg-issues"><summary>Unresolved resources</summary><ul>{issues}</ul></details>'
+                )
         except ConfigError as error:
             stale = str(error) == "config_changed"
             status = 409 if stale else 400
-            notice = ("The package changed while you were editing. Reopen the resource before saving." if stale else
-                      "Check the selected package configuration.")
+            notice = (
+                "The package changed while you were editing. Reopen the resource before saving."
+                if stale
+                else "Check the selected package configuration."
+            )
         except (KeyError, TypeError, AttributeError, ValueError, OSError) as error:
             status = 400
-            notice = str(error) if isinstance(error, FormError) else "Cannot read the selected package resource."
+            notice = (
+                str(error)
+                if isinstance(error, FormError)
+                else "Cannot read the selected package resource."
+            )
         active = "scenarios" if kind == "queries" else "prompts"
-        content = f'<div id="resource-screen" data-kind="{escape(kind)}" data-id="{escape(selected or "")}" data-create="{int(create)}">' + notice_html(notice,status) + body + '</div>'
+        content = (
+            f'<div id="resource-screen" data-kind="{escape(kind)}" data-id="{escape(selected or "")}" data-create="{int(create)}">'
+            + notice_html(notice, status)
+            + body
+            + "</div>"
+        )
         script = Path(__file__).with_name("resource-editor.js").read_text(encoding="utf-8")
         frame = graph_layout(key, label, content, active, server=handler.server)
-        return send_html(handler, layout(frame + f"<script>{script}</script>", server=handler.server), status,
-                         script_hash=b64encode(sha256(script.encode()).digest()).decode())
+        return send_html(
+            handler,
+            layout(frame + f"<script>{script}</script>", server=handler.server),
+            status,
+            script_hash=b64encode(sha256(script.encode()).digest()).decode(),
+        )

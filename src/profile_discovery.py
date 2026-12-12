@@ -6,7 +6,7 @@ from rdflib.plugins.sparql.parser import parseQuery
 
 from .import_source import local_path, resource_name
 from .graph_request import PREVIEW_MAX_BYTES, read_result
-from .model_form import FormError
+from .errors import FormError
 from .profile_compiler import iri, path_values
 
 
@@ -19,7 +19,7 @@ def parse_ontology(path, data):
     # Both syntaxes are commonly distributed with an .owl extension.
     prefix = data.removeprefix(b"\xef\xbb\xbf").lstrip()
     xml = path.suffix.lower() == ".rdf" or prefix.startswith((b"<?xml", b"<rdf:RDF", b"<!"))
-    for fmt in (("xml", "turtle") if xml else ("turtle", "xml")):
+    for fmt in ("xml", "turtle") if xml else ("turtle", "xml"):
         try:
             return Graph().parse(data=data, format=fmt, publicID=path.as_uri())
         except Exception:
@@ -37,15 +37,28 @@ def ontology_terms(root, graph):
 
 def declared_terms(model):
     def collect(types, subjects=()):
-        ids = {item for t in types for item in model.subjects(RDF.type, t) if isinstance(item, URIRef)}
+        ids = {
+            item for t in types for item in model.subjects(RDF.type, t) if isinstance(item, URIRef)
+        }
         ids.update(item for item in subjects if isinstance(item, URIRef))
         entries = []
         for item in sorted(ids):
-            labels = sorted(model.objects(item, RDFS.label), key=lambda l: (
-                0 if (getattr(l, "language", "") or "").lower().split("-")[0] == "en" else
-                1 if not getattr(l, "language", None) else 2, str(l)))
-            entry = dict(iri=str(item), label=str(labels[0]) if labels else "",
-                         kind="literal" if (item, RDF.type, OWL.DatatypeProperty) in model else "iri")
+            labels = sorted(
+                model.objects(item, RDFS.label),
+                key=lambda label: (
+                    0
+                    if (getattr(label, "language", "") or "").lower().split("-")[0] == "en"
+                    else 1
+                    if not getattr(label, "language", None)
+                    else 2,
+                    str(label),
+                ),
+            )
+            entry = dict(
+                iri=str(item),
+                label=str(labels[0]) if labels else "",
+                kind="literal" if (item, RDF.type, OWL.DatatypeProperty) in model else "iri",
+            )
             for name, predicate in (("domain", RDFS.domain), ("range", RDFS.range)):
                 declarations = set(model.objects(item, predicate))
                 if len(declarations) == 1:
@@ -54,18 +67,29 @@ def declared_terms(model):
                         entry[name] = str(value)
             entries.append(entry)
         return entries
+
     titles = []
     for ontology in sorted(model.subjects(RDF.type, OWL.Ontology), key=str):
         for predicate in (DCTERMS.title, DC.title, RDFS.label):
-            names = sorted(model.objects(ontology, predicate), key=lambda n: (
-                (getattr(n,"language","") or "").lower().split("-")[0] != "en", str(n)))
+            names = sorted(
+                model.objects(ontology, predicate),
+                key=lambda n: (
+                    (getattr(n, "language", "") or "").lower().split("-")[0] != "en",
+                    str(n),
+                ),
+            )
             if names:
                 titles.append(str(names[0]))
                 break
     properties = set(model.subjects(RDFS.domain)) | set(model.subjects(RDFS.range))
-    return {"classes": collect((OWL.Class, RDFS.Class)),
-            "properties": collect((RDF.Property, OWL.ObjectProperty, OWL.DatatypeProperty, OWL.AnnotationProperty), properties),
-            "titles": titles}
+    return {
+        "classes": collect((OWL.Class, RDFS.Class)),
+        "properties": collect(
+            (RDF.Property, OWL.ObjectProperty, OWL.DatatypeProperty, OWL.AnnotationProperty),
+            properties,
+        ),
+        "titles": titles,
+    }
 
 
 def query_endpoint(graph, query, *, row_limit=50, allow_graph=False, max_bytes=PREVIEW_MAX_BYTES):

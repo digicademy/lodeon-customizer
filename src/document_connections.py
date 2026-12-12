@@ -16,7 +16,7 @@ from .document_originals import CheckedOriginals, marker, version
 from .document_rest import read_catalogue as _read, read_review_source
 from .import_source import local_path, mapping
 from .local_credentials import LocalCredentials
-from .model_form import FormError
+from .errors import FormError
 from .package_write import replace_bytes
 
 
@@ -57,9 +57,12 @@ def _saved_sources(settings, name):
     if not isinstance(graph, dict) or graph.keys() - {"ragflow", "zotero"}:
         raise FormError("Check the saved document connections for this graph.")
     for kind, row in graph.items():
-        if (not isinstance(row, dict) or not all(isinstance(row.get(k), str) for k in ("revision", "label", "target"))
-                or not re.fullmatch(r"[a-f0-9]{32}", row["revision"])
-                or any(type(row.get(k)) is not bool for k in ("remember", "public"))):
+        if (
+            not isinstance(row, dict)
+            or not all(isinstance(row.get(k), str) for k in ("revision", "label", "target"))
+            or not re.fullmatch(r"[a-f0-9]{32}", row["revision"])
+            or any(type(row.get(k)) is not bool for k in ("remember", "public"))
+        ):
             raise FormError("Check the saved document connection settings.")
         _address(kind, row)
     return graph
@@ -71,10 +74,16 @@ def _address(kind, fields):
         try:
             origin = instance_origin(url)
         except (ConfigError, ValueError):
-            raise FormError("Enter the RAGFlow HTTPS address, or a local loopback address.") from None
+            raise FormError(
+                "Enter the RAGFlow HTTPS address, or a local loopback address."
+            ) from None
         return origin + urlsplit(url).path.rstrip("/")
     library, number = fields.get("libraryType"), fields.get("libraryId")
-    if library not in ("groups", "users") or not isinstance(number, str) or not re.fullmatch(r"[1-9][0-9]*", number):
+    if (
+        library not in ("groups", "users")
+        or not isinstance(number, str)
+        or not re.fullmatch(r"[1-9][0-9]*", number)
+    ):
         raise FormError("Choose a library type and enter its numeric Zotero library ID.")
     return library + "/" + number
 
@@ -94,7 +103,10 @@ def summary(server, scope):
             if row:
                 count = server.document_credentials.read_counts.get(row["revision"])
                 keys = ("server",) if kind == "ragflow" else ("libraryType", "libraryId")
-                row = {field: row[field] for field in (*keys, "revision", "target", "label", "public", "remember")}
+                row = {
+                    field: row[field]
+                    for field in (*keys, "revision", "target", "label", "public", "remember")
+                }
                 row.update(count=count, ready=count is not None)
             result[kind] = row
         return result
@@ -104,8 +116,13 @@ def _history_path(root, scope, sources):
     # Keep agreement with the same two targets when a key is renewed. Another
     # library, collection, dataset or graph has its own comparison history.
     rag, zotero = sources["ragflow"], sources["zotero"]
-    target = [*scope, _address("ragflow", rag).removesuffix("/api/v1"), rag["target"],
-              _address("zotero", zotero), zotero["target"]]
+    target = [
+        *scope,
+        _address("ragflow", rag).removesuffix("/api/v1"),
+        rag["target"],
+        _address("zotero", zotero),
+        zotero["target"],
+    ]
     stamp = sha256(json.dumps(target, ensure_ascii=True).encode()).hexdigest()
     return local_path(root / ".data", f"document-sync/{stamp}.yml")
 
@@ -115,16 +132,29 @@ def _confirmed(root, scope, sources):
     confirmed = mapping(path.read_bytes() if path.exists() else None, path.name)
     attachments = set()
     for doc, pair in confirmed.items():
-        if (not isinstance(doc, str) or not doc or not isinstance(pair, dict)
-                or not isinstance(pair.get("item"), str) or not pair["item"]
-                or not isinstance(pair.get("attachment"), str) or pair["attachment"] in attachments
-                or not isinstance(pair.get("fields"), dict) or not isinstance(pair.get("sha256"), str)
-                or not re.fullmatch(r"(?:[a-f0-9]{64})?", pair["sha256"])
-                or any(not isinstance(pair.get(k, ""), str) or not re.fullmatch(r"(?:[a-f0-9]{32})?", pair.get(k, ""))
-                       for k in ("ragMarker", "zoteroMd5"))
-                or pair.get("ragSize") is not None and (type(pair["ragSize"]) is not int or pair["ragSize"] < 0)
-                or type(pair.get("zoteroSnapshot", False)) is not bool):
-            raise FormError("The saved document sync history could not be read. Check the open package.")
+        if (
+            not isinstance(doc, str)
+            or not doc
+            or not isinstance(pair, dict)
+            or not isinstance(pair.get("item"), str)
+            or not pair["item"]
+            or not isinstance(pair.get("attachment"), str)
+            or pair["attachment"] in attachments
+            or not isinstance(pair.get("fields"), dict)
+            or not isinstance(pair.get("sha256"), str)
+            or not re.fullmatch(r"(?:[a-f0-9]{64})?", pair["sha256"])
+            or any(
+                not isinstance(pair.get(k, ""), str)
+                or not re.fullmatch(r"(?:[a-f0-9]{32})?", pair.get(k, ""))
+                for k in ("ragMarker", "zoteroMd5")
+            )
+            or pair.get("ragSize") is not None
+            and (type(pair["ragSize"]) is not int or pair["ragSize"] < 0)
+            or type(pair.get("zoteroSnapshot", False)) is not bool
+        ):
+            raise FormError(
+                "The saved document sync history could not be read. Check the open package."
+            )
         if pair["attachment"]:
             attachments.add(pair["attachment"])
     return confirmed
@@ -143,7 +173,10 @@ class DocumentReview:
     def check(self, *, require_browse=False):
         with self.server.settings_lock:
             self.recheck()
-            if self.server.data != self.root or self.server.document_credentials is not self.credentials:
+            if (
+                self.server.data != self.root
+                or self.server.document_credentials is not self.credentials
+            ):
                 raise FormError("The open package changed. Reopen External Tools.")
             _, settings = _settings(self.root)
             rows = _saved_sources(settings, _scope_key(self.scope))
@@ -151,14 +184,21 @@ class DocumentReview:
                 raise FormError("Connect both sources before syncing.")
             if self.revisions != {kind: row["revision"] for kind, row in rows.items()}:
                 raise FormError("A source changed. Reopen External Tools and preview again.")
-            if require_browse and any(row["revision"] not in self.credentials.read_counts for row in rows.values()):
+            if require_browse and any(
+                row["revision"] not in self.credentials.read_counts for row in rows.values()
+            ):
                 raise FormError("Browse both sources successfully before previewing a sync.")
             return rows
 
     def connection(self, kind):
         row = self.check()[kind]
-        key = "" if row["public"] else self.credentials.resolve(
-            *_credential_args(self.root, self.scope, kind, row), native=row["remember"])
+        key = (
+            ""
+            if row["public"]
+            else self.credentials.resolve(
+                *_credential_args(self.root, self.scope, kind, row), native=row["remember"]
+            )
+        )
         if not row["public"] and not key:
             name = "RAGFlow" if kind == "ragflow" else "Zotero"
             raise FormError(f"Open the {name} connection and enter your API key, then try again.")
@@ -168,14 +208,23 @@ class DocumentReview:
         address, key, target = self.connection(kind)
         originals = options.get("originals")
         if originals and options.get("only_ids") and len(options["only_ids"]) == 1:
-            uid, = options["only_ids"]
+            (uid,) = options["only_ids"]
             checked = self.credentials.originals
             with checked.lock:
                 cached = (self.proof_scope, kind, uid) in checked.files
             if cached:
-                catalogue = read_review_source(kind, address, key, target=target, only_ids={uid},
-                                               markers=kind == "ragflow", known_ids=options.get("known_ids", ()))
-                if len(catalogue) == 1 and checked.restore(self.proof_scope, kind, catalogue[0], options.get("sink")):
+                catalogue = read_review_source(
+                    kind,
+                    address,
+                    key,
+                    target=target,
+                    only_ids={uid},
+                    markers=kind == "ragflow",
+                    known_ids=options.get("known_ids", ()),
+                )
+                if len(catalogue) == 1 and checked.restore(
+                    self.proof_scope, kind, catalogue[0], options.get("sink")
+                ):
                     self.check()
                     return catalogue
         result = read_review_source(kind, address, key, target=target, **options)
@@ -196,11 +245,24 @@ class DocumentReview:
             checked = self.credentials.originals.ids(self.proof_scope, "ragflow")
             live = {r["id"] for r in sources["zotero"] if not r.get("deleted")}
             removal = (observed or {}).get("file", {}).get("kind") == "remove"
-            ids = {r["id"] for r in sources["ragflow"] if not r.get("ragMarker") and (
-                r["id"] == expected.get("id") or r["id"] in checked or
-                removal and r["id"] not in confirmed or
-                r["id"] in confirmed and confirmed[r["id"]]["attachment"] not in live)}
-            marked = {r["id"]: r for r in self.read("ragflow", only_ids=ids, markers=True)} if ids else {}
+            ids = {
+                r["id"]
+                for r in sources["ragflow"]
+                if not r.get("ragMarker")
+                and (
+                    r["id"] == expected.get("id")
+                    or r["id"] in checked
+                    or removal
+                    and r["id"] not in confirmed
+                    or r["id"] in confirmed
+                    and confirmed[r["id"]]["attachment"] not in live
+                )
+            }
+            marked = (
+                {r["id"]: r for r in self.read("ragflow", only_ids=ids, markers=True)}
+                if ids
+                else {}
+            )
             sources["ragflow"] = [marked.get(r["id"], r) for r in sources["ragflow"]]
             # The selected original will be rechecked at the file-write boundary.
             # For an unmarked provider, the reviewed bytes only identify candidates
@@ -209,7 +271,11 @@ class DocumentReview:
                 old = (observed or {}).get(kind) or {}
                 if old.get("sha256") and not marker(kind, old):
                     for record in records:
-                        if record["id"] == old["id"] and not marker(kind, record) and not record.get("deleted"):
+                        if (
+                            record["id"] == old["id"]
+                            and not marker(kind, record)
+                            and not record.get("deleted")
+                        ):
                             record.update(sha256=old["sha256"], md5=old.get("md5", ""))
         return self.comparison(sources, confirmed)
 
@@ -222,14 +288,26 @@ class DocumentReview:
                 self.credentials.originals.restore(self.proof_scope, kind, record)
                 prior = (confirmed if kind == "ragflow" else attachments).get(record["id"], {})
                 key = "ragMarker" if kind == "ragflow" else "zoteroMd5"
-                if (prior.get("sha256") and prior.get(key) and prior[key] == marker(kind, record)
-                        and (kind == "ragflow" or bool(record.get("snapshot")) == prior.get("zoteroSnapshot", False))
-                        and not record.get("sha256") and record.get("inScope", True)):
+                if (
+                    prior.get("sha256")
+                    and prior.get(key)
+                    and prior[key] == marker(kind, record)
+                    and (
+                        kind == "ragflow"
+                        or bool(record.get("snapshot")) == prior.get("zoteroSnapshot", False)
+                    )
+                    and not record.get("sha256")
+                    and record.get("inScope", True)
+                ):
                     record["sha256"] = prior["sha256"]
                     if kind == "ragflow":
                         record["md5"] = prior.get("zoteroMd5", "")
-        rows = compare_documents(sources["ragflow"], sources["zotero"], confirmed,
-                                 zotero_writable=not self.rows["zotero"]["public"])
+        rows = compare_documents(
+            sources["ragflow"],
+            sources["zotero"],
+            confirmed,
+            zotero_writable=not self.rows["zotero"]["public"],
+        )
         if self.confirmed() != confirmed:
             raise FormError("The last confirmed sync changed. Preview again.")
         return rows, sources
@@ -250,10 +328,18 @@ def preview(server, scope, fields, recheck, *, verify=False):
     review.check(require_browse=True)
     previous = review.credentials.previews.get(review.path)
     if verify:
-        if not previous or previous["id"] != fields.get("reviewId") or previous["revisions"] != review.revisions:
+        if (
+            not previous
+            or previous["id"] != fields.get("reviewId")
+            or previous["revisions"] != review.revisions
+        ):
             raise FormError("Reopen the current review before checking an original.")
         index = fields.get("row")
-        if type(index) is not int or not 0 <= index < len(previous["rows"]) or not previous["rows"][index].get("verify"):
+        if (
+            type(index) is not int
+            or not 0 <= index < len(previous["rows"])
+            or not previous["rows"][index].get("verify")
+        ):
             raise FormError("Choose an original from the current review.")
         confirmed = previous["confirmed"]
         if review.confirmed() != confirmed:
@@ -267,10 +353,17 @@ def preview(server, scope, fields, recheck, *, verify=False):
     review_id = uuid4().hex
     with server.settings_lock:
         review.check()
-        if (verify and review.credentials.previews.get(review.path) is not previous) or review.confirmed() != confirmed:
+        if (
+            verify and review.credentials.previews.get(review.path) is not previous
+        ) or review.confirmed() != confirmed:
             raise FormError("The review changed. Open the current comparison again.")
-        review.credentials.previews[review.path] = {"id": review_id, "rows": rows, "sources": sources,
-                                                  "confirmed": confirmed, "revisions": review.revisions}
+        review.credentials.previews[review.path] = {
+            "id": review_id,
+            "rows": rows,
+            "sources": sources,
+            "confirmed": confirmed,
+            "revisions": review.revisions,
+        }
     return {**result, "reviewId": review_id, "rows": rows}
 
 
@@ -286,18 +379,30 @@ def _verify_row(review, row, sources):
             return
         if previous.get("sha256") and marker(kind, previous):
             current = review.read(kind, only_ids={uid}, markers=kind == "ragflow")
-            if (len(current) == 1 and version(kind, current[0]) == version(kind, previous)
-                    and current[0].get("inScope", True) and current[0].get("parent") == previous.get("parent")):
-                previous.update({**current[0], "sha256": previous["sha256"], "md5": previous["md5"]})
+            if (
+                len(current) == 1
+                and version(kind, current[0]) == version(kind, previous)
+                and current[0].get("inScope", True)
+                and current[0].get("parent") == previous.get("parent")
+            ):
+                previous.update(
+                    {**current[0], "sha256": previous["sha256"], "md5": previous["md5"]}
+                )
                 return
         stream = TemporaryFile()
         try:
-            actual = review.read(kind, only_ids={uid}, originals=True, markers=kind == "ragflow", sink=stream)
+            actual = review.read(
+                kind, only_ids={uid}, originals=True, markers=kind == "ragflow", sink=stream
+            )
             if len(actual) != 1 or actual[0]["id"] != uid:
                 raise FormError("The selected document changed. Open a new review.")
             current = actual[0]
-            if kind == "zotero" and (current.get("parent") != previous.get("parent") or not current.get("inScope")):
-                raise FormError("The attachment left the selected library or collection. Open a new review.")
+            if kind == "zotero" and (
+                current.get("parent") != previous.get("parent") or not current.get("inScope")
+            ):
+                raise FormError(
+                    "The attachment left the selected library or collection. Open a new review."
+                )
             if current.get("sha256") and marker(kind, current):
                 review.credentials.originals.keep(review.proof_scope, kind, current, stream)
                 stream = None
@@ -315,7 +420,11 @@ def _verify_row(review, row, sources):
         # A RAGFlow original can locate a renamed Zotero attachment by its declared MD5.
         # Verify the candidate's actual SHA-256 before accepting a new binding.
         md5 = records["ragflow"][row["document"]].get("md5")
-        candidates = [r for r in sources["zotero"] if md5 and r.get("md5") == md5 and r.get("inScope") and r.get("stored")]
+        candidates = [
+            r
+            for r in sources["zotero"]
+            if md5 and r.get("md5") == md5 and r.get("inScope") and r.get("stored")
+        ]
         if len(candidates) == 1:
             zotero = candidates[0]["id"]
             check("zotero", zotero)
@@ -336,7 +445,12 @@ def sync(server, scope, operation, fields, recheck):
 
 
 def action(server, scope, kind, operation, fields, recheck):
-    if kind not in ("ragflow", "zotero") or operation not in ("test", "save", "browse", "disconnect"):
+    if kind not in ("ragflow", "zotero") or operation not in (
+        "test",
+        "save",
+        "browse",
+        "disconnect",
+    ):
         raise FormError("Choose a document source and an available action.")
     name = _scope_key(scope)
     with server.settings_lock:
@@ -360,8 +474,12 @@ def action(server, scope, kind, operation, fields, recheck):
     if operation in ("browse", "disconnect") and not old:
         raise FormError("Connect this source first.")
     if operation == "disconnect":
-        if not old["public"] and not credentials.forget(*_credential_args(root, scope, kind, old), native=old["remember"]):
-            raise FormError("Unlock the operating system credential store and try Disconnect again.")
+        if not old["public"] and not credentials.forget(
+            *_credential_args(root, scope, kind, old), native=old["remember"]
+        ):
+            raise FormError(
+                "Unlock the operating system credential store and try Disconnect again."
+            )
         with server.settings_lock:
             path, settings, _ = current()
             del settings[name][kind]
@@ -376,9 +494,13 @@ def action(server, scope, kind, operation, fields, recheck):
     public = options.get("public", False)
     remember = options.get("remember", False)
     key = "" if operation == "browse" else fields.get("key", "")
-    if (type(public) is not bool or type(remember) is not bool or not isinstance(key, str)
-            or (key and not re.fullmatch(r"[!-~]+", key))
-            or (public and (kind != "zotero" or key or remember))):
+    if (
+        type(public) is not bool
+        or type(remember) is not bool
+        or not isinstance(key, str)
+        or (key and not re.fullmatch(r"[!-~]+", key))
+        or (public and (kind != "zotero" or key or remember))
+    ):
         raise FormError("Check the API key and its storage selection.")
     if not public and not key and old and not old["public"] and _address(kind, old) == address:
         key = credentials.resolve(*_credential_args(root, scope, kind, old), native=old["remember"])
@@ -413,13 +535,20 @@ def action(server, scope, kind, operation, fields, recheck):
             credentials.read_counts[old["revision"]] = len(records)
         return {"label": old["label"], "records": records}
 
-    row = {"revision": uuid4().hex, "target": target, "label": choice["label"],
-           "public": public, "remember": False}
+    row = {
+        "revision": uuid4().hex,
+        "target": target,
+        "label": choice["label"],
+        "public": public,
+        "remember": False,
+    }
     if kind == "ragflow":
         row["server"] = address
     else:
         row.update(zip(("libraryType", "libraryId"), address.split("/")))
-        row["label"] = f"{'Group' if row['libraryType'] == 'groups' else 'Personal'} library {row['libraryId']} · {choice['label']}"
+        row["label"] = (
+            f"{'Group' if row['libraryType'] == 'groups' else 'Personal'} library {row['libraryId']} · {choice['label']}"
+        )
     message = "Connection saved."
     if not public:
         args = _credential_args(root, scope, kind, row)
@@ -439,6 +568,14 @@ def action(server, scope, kind, operation, fields, recheck):
         if not public:
             credentials.forget(*args, native=row["remember"])
         raise
-    if old and not old["public"] and not credentials.forget(*_credential_args(root, scope, kind, old), native=old["remember"]):
-        message += " The previous key could not be removed from the operating system credential store."
+    if (
+        old
+        and not old["public"]
+        and not credentials.forget(
+            *_credential_args(root, scope, kind, old), native=old["remember"]
+        )
+    ):
+        message += (
+            " The previous key could not be removed from the operating system credential store."
+        )
     return {"message": message}

@@ -42,7 +42,12 @@ def source_change(root, key, instance):
 def installed_source(key, graph, bound, roster, instance):
     """Return {} for an independent graph, None for an unavailable installed source."""
     local = graph.get("sparql", {})
-    if key not in bound and graph.get("label") and local.get("endpoint") and local.get("method") in ("POST", "GET"):
+    if (
+        key not in bound
+        and graph.get("label")
+        and local.get("endpoint")
+        and local.get("method") in ("POST", "GET")
+    ):
         return {}
     if key not in roster or (key in bound and bound[key] != deployment(instance)):
         return None
@@ -68,7 +73,11 @@ def graph_offers(root, models, roster, *, config=None, cache=None, only=None):
         target = models.target(key)
         instance = deployment(models.instance) if inherited else None
         stamp = graph_revision(root, key, graph, nodes, assistant, instance, cache)
-        offer = {"target": target, "revision": stamp, "label": graph.get("label") or inherited["label"]}
+        offer = {
+            "target": target,
+            "revision": stamp,
+            "label": graph.get("label") or inherited["label"],
+        }
         if inherited:
             offer["instanceProfileId"] = key
         if description := graph.get("description", inherited.get("description")):

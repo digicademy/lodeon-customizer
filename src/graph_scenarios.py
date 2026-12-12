@@ -20,7 +20,8 @@ def editorial_capabilities(root, key):
     return {
         "hasPrompts": contributed("prompts"),
         "hasQuestions": bool(r.graph.get("competencyQuestionsFile")),
-        "hasScenarios": contributed("rules") or any(item.origin == PACKAGE for item in r.items["queries"].values()),
+        "hasScenarios": contributed("rules")
+        or any(item.origin == PACKAGE for item in r.items["queries"].values()),
     }
 
 
@@ -57,7 +58,9 @@ def scenario_contribution(root, key, action, data):
     if not valid:
         raise ValueError("graph_resource_unavailable")
     if action == "scenarios":
-        if set(data) != {"phase", "modelTask"} or not all(isinstance(s, str) for s in data.values()):
+        if set(data) != {"phase", "modelTask"} or not all(
+            isinstance(s, str) for s in data.values()
+        ):
             raise ValueError("invalid_request")
         # A file-only override inherits the instance's chain and limits.
         path = graph_registry or runtime

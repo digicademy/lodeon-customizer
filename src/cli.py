@@ -28,7 +28,11 @@ def main() -> int:
     try:
         if args.test_port_file:
             # The archive check reuses this port only to exercise a second launch.
-            port = int(args.test_port_file.read_text(encoding="ascii")) if args.test_port_file.exists() else 0
+            port = (
+                int(args.test_port_file.read_text(encoding="ascii"))
+                if args.test_port_file.exists()
+                else 0
+            )
         with ExitStack() as stack:
             default = data_directory()
             preference = default.parent / "settings-folder"
@@ -47,7 +51,9 @@ def main() -> int:
                 warning = "The saved folder is unavailable or its configuration is invalid. Choose a Core package or an empty folder to continue."
                 data = Path(stack.enter_context(TemporaryDirectory()))
                 identity, models = load_folder(data)
-            server = stack.enter_context(ModelService(("127.0.0.1", port), models, data=data, identity=identity))
+            server = stack.enter_context(
+                ModelService(("127.0.0.1", port), models, data=data, identity=identity)
+            )
             # The bundled Assistant tools use urllib's default opener. Give them the
             # same system and bundled trust roots as the Query Builder in this process.
             install_opener(build_opener(HTTPSHandler(context=certificate_context())))
@@ -60,7 +66,9 @@ def main() -> int:
             server.serve_forever()
         return 0
     except (ConfigError, OSError, ValueError) as error:
-        if isinstance(error, OSError) and (error.errno == errno.EADDRINUSE or getattr(error, "winerror", None) == 10013):
+        if isinstance(error, OSError) and (
+            error.errno == errno.EADDRINUSE or getattr(error, "winerror", None) == 10013
+        ):
             message = f"Port {port} is already in use."
             conn = HTTPConnection("127.0.0.1", port, timeout=2)
             try:

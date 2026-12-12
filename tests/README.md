@@ -11,6 +11,34 @@ This inventory records what the existing checks exercise and which user outcomes
 | Native application | `release/build_ui.py` and `compile-ui.mjs` compile the UI with the selected Core inputs. `release/build.py` stages the runtime and public resources, installs the wheel and builds the application. `release/launch.py`, the platform signing scripts and `release/publish.py` cover startup and distribution. |
 | Package and release references | The root manifest and config are the public package. `PROTOCOL.md` describes its Editor interface. `design/` holds design references and `pages/` is the download site. Build output, upstream libraries and mockup scripts are separate from the desktop's authored sources when measuring application coverage. |
 
+## Source checks
+
+`python tests/run.py static` runs the following checks after setup. `all`
+runs the same checks before the installed-package and browser tests.
+
+| Scope | Enforced check |
+| --- | --- |
+| All application and release Python | Ruff lint and format with the package's `pyproject.toml`. |
+| All authored desktop JavaScript and TypeScript | ESLint. Prettier also checks the HTML templates and CSS. The compiled Core assets and third-party widgets come from the selected build inputs. |
+| Reviewed Python interfaces | Strict mypy checks the grants and rosters, model configuration and catalog, broker policy, graph endpoint results, story pull exchange, document original-file cache and the shared validation error. The source list is in [pyproject.toml](../pyproject.toml). The staged Core inputs supply the resolver and runtime signatures. Nested model configuration received from the resolver still has dynamic values. |
+| Reviewed frontend interfaces | Strict TypeScript checks the theme and connected status, instance form, broker placement, graph connection, query results and story sync confirmation. Classic scripts use JSDoc. The [type-check configuration](tsconfig.json) lists the files. A local declaration describes the draft-conflict callback used by the graph connection page. |
+| Rendered pages | A temporary package exercises the installed page renderers and the Sparnatural frame. The check verifies the inline scripts against each response's content policy and resolves shared script names in the order that page delivers them. It also checks that the rendered pages account for every authored classic script. |
+
+The [architecture check](qa_architecture.py) inspects imports throughout the
+Python package, including imports inside functions. The CLI starts the HTTP
+service. The service dispatches to desktop views and application operations.
+Those operations can use other domain modules and shared foundations such as
+configuration, graph transport and local credentials. A dependency back up
+these layers or a cycle fails the check. Individual complexity bounds cover
+the reviewed dispatch, broker, grants, graph and sync functions.
+
+For example, a document sync module can raise `FormError` from `errors.py`
+without importing a model screen. Both the desktop Explorer and connected
+graph execution use `explorer_runtime.py`. Model and broker forms share their
+save and removal controls. In the frontend, extend the strict source list
+when another group of scripts has been reviewed. The lint, formatting and
+page checks already cover scripts outside that list.
+
 ## Features and reproducible evidence
 
 The Python module names below refer to files in this directory. They exercise package code, and some start the local HTTP service. Only a browser test operates the rendered controls. The final column identifies the next observable result to verify.

@@ -1,13 +1,17 @@
 """Project only the registered instructions or example questions needed by one graph call."""
 
-from competency_questions import COMPETENCY_QUESTION_ID_RE, parse_competency_questions, sample_suggestion_questions
+from competency_questions import (
+    COMPETENCY_QUESTION_ID_RE,
+    parse_competency_questions,
+    sample_suggestion_questions,
+)
 from resolver.errors import ConfigResolverError
 from resolver.prompt_policy import STEP_FACTS
 from resolver.resource_schemas import validate_prompt_registry
 
 from .graph_resources import GraphResources, PACKAGE, scenarios_in
 from .import_source import local_path, mapping, resource_name
-from .model_form import FormError
+from .errors import FormError
 
 
 def _scenario_step(resources, rule_id, step):
@@ -17,7 +21,11 @@ def _scenario_step(resources, rule_id, step):
     feature = resources.items["rules"][location[0]]
     rule = next(rule for rule in scenarios_in(feature.text, feature.path) if rule.id == rule_id)
     for action in rule.actions:
-        if action.type == "retryModel" and step in {"chat", "synthesisContinuation", "proposalRetry"}:
+        if action.type == "retryModel" and step in {
+            "chat",
+            "synthesisContinuation",
+            "proposalRetry",
+        }:
             return True
         if action.type == "requestOneProposalAfterEvidence" and step == "proposalRetry":
             return True
@@ -34,18 +42,26 @@ def _prompt_step(root, key, request):
     step = request.get("step")
     facts = request.get("facts")
     rule = request.get("ruleId")
-    if (set(request) != {"step", "facts", "policy", "ruleId"} or not isinstance(step, str) or step not in STEP_FACTS
-            or not isinstance(facts, dict) or facts.keys() - STEP_FACTS[step]
-            or any(type(value) is not bool for value in facts.values())
-            or (rule is not None and not isinstance(rule, str))):
+    if (
+        set(request) != {"step", "facts", "policy", "ruleId"}
+        or not isinstance(step, str)
+        or step not in STEP_FACTS
+        or not isinstance(facts, dict)
+        or facts.keys() - STEP_FACTS[step]
+        or any(type(value) is not bool for value in facts.values())
+        or (rule is not None and not isinstance(rule, str))
+    ):
         raise FormError("Invalid Assistant prompt step.")
     hosted = request["policy"]
     try:
         validate_prompt_registry(hosted)
     except ConfigResolverError:
         raise FormError("Invalid Assistant prompt assignments.") from None
-    if (set(hosted) - {"schemaVersion", "systemPrompt", "steps", "rulePrompts"}
-            or set(hosted.get("steps", {})) - {step} or set(hosted.get("rulePrompts", {})) - {rule}):
+    if (
+        set(hosted) - {"schemaVersion", "systemPrompt", "steps", "rulePrompts"}
+        or set(hosted.get("steps", {})) - {step}
+        or set(hosted.get("rulePrompts", {})) - {rule}
+    ):
         raise FormError("Expected the assignments for the active Assistant step.")
 
     resources = GraphResources(root, key)
@@ -77,10 +93,17 @@ def _prompt_step(root, key, request):
     effective = dict(hosted, **patch)
     # Hosted assignments describe this call. Only the package's own effective
     # assignments authorize disclosure of locally registered wording.
-    uses = [use for use in effective.get("steps", {}).get(step, [])
-            if use in resources.steps.get(step, []) and use["prompt"] not in resources.scenario_instructions]
-    if (step != "toolCallingProbe" and effective["systemPrompt"] == resources.system_prompt
-            and resources.system_prompt not in resources.scenario_instructions):
+    uses = [
+        use
+        for use in effective.get("steps", {}).get(step, [])
+        if use in resources.steps.get(step, [])
+        and use["prompt"] not in resources.scenario_instructions
+    ]
+    if (
+        step != "toolCallingProbe"
+        and effective["systemPrompt"] == resources.system_prompt
+        and resources.system_prompt not in resources.scenario_instructions
+    ):
         uses.append({"prompt": resources.system_prompt})
     binding = effective.get("rulePrompts", {}).get(rule)
     if binding:
@@ -113,12 +136,19 @@ def read_editorial(root, key, action, request):
     source = local_path(root, path).read_text(encoding="utf-8-sig")
     questions = [item for item in parse_competency_questions(source) if item.is_suggestion_enabled]
     selected = request.get("questionId")
-    if selected is not None and (not isinstance(selected, str) or not COMPETENCY_QUESTION_ID_RE.fullmatch(selected)):
+    if selected is not None and (
+        not isinstance(selected, str) or not COMPETENCY_QUESTION_ID_RE.fullmatch(selected)
+    ):
         raise FormError("Invalid competency question ID.")
     if action == "question-reference" and set(request) == {"questionId"} and selected:
-        return {"query": next((item.reference_sparql for item in questions if item.id == selected), "")}
-    if (action != "question-list" or set(request) - {"starter", "questionId"}
-            or type(request.get("starter")) is not bool):
+        return {
+            "query": next((item.reference_sparql for item in questions if item.id == selected), "")
+        }
+    if (
+        action != "question-list"
+        or set(request) - {"starter", "questionId"}
+        or type(request.get("starter")) is not bool
+    ):
         raise FormError("Invalid competency question selection.")
     starter = request["starter"]
     eligible = [q for q in questions if not starter or q.is_initial_suggestion]

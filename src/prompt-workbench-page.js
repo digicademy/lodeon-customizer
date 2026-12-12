@@ -28,14 +28,28 @@ const pwDraftKey = "prompts/" + pwApp.state.key;
 function pwRemember(event) {
   const d = pwApp;
   const proposal = pwWording.draft();
-  if (!proposal && !Object.keys(pwChanges(d)).length && !(d.screen.creating && (d.screen.name || d.screen.newbody))) {
+  if (
+    !proposal &&
+    !Object.keys(pwChanges(d)).length &&
+    !(d.screen.creating && (d.screen.name || d.screen.newbody))
+  ) {
     window.workspaceDrafts.remove(pwDraftKey);
     return;
   }
-  const saved = window.workspaceDrafts.set(pwDraftKey, {revision:d.state.revision, instance:d.state.instance,
-    originalOverlay:d.state.overlay, overlay:d.overlay, screen:d.screen, promptId:d.promptId, proposal,
-    edits:[...d.touched].map(id => [id, d.items[id] ?? null, d.state.items[id] ?? null])});
-  if (!saved && event?.type === "beforeunload") { event.preventDefault(); event.returnValue = ""; }
+  const saved = window.workspaceDrafts.set(pwDraftKey, {
+    revision: d.state.revision,
+    instance: d.state.instance,
+    originalOverlay: d.state.overlay,
+    overlay: d.overlay,
+    screen: d.screen,
+    promptId: d.promptId,
+    proposal,
+    edits: [...d.touched].map((id) => [id, d.items[id] ?? null, d.state.items[id] ?? null])
+  });
+  if (!saved && event?.type === "beforeunload") {
+    event.preventDefault();
+    event.returnValue = "";
+  }
 }
 function pwConflict() {
   window.workspaceDrafts.conflict(() => {
@@ -221,14 +235,19 @@ function pwShow() {
         : `<div class="pw-workspace">${pwNav(view)}${view.mode === "base" ? pwBase(draft, view) : pwChain(draft, view)}</div>`
     }`;
   const editor = surface.querySelector("textarea[data-pw-document]");
-  if (editor && previousEditor?.dataset.pwDocument === editor.dataset.pwDocument && previousEditor.value === editor.value) {
+  if (
+    editor &&
+    previousEditor?.dataset.pwDocument === editor.dataset.pwDocument &&
+    previousEditor.value === editor.value
+  ) {
     editor.setSelectionRange(previousEditor.selectionStart, previousEditor.selectionEnd);
   }
   const model = surface.querySelector("[data-author-name]");
   if (model)
     model.textContent =
       pwAuthor.selected()?.label || (draft.state.authoring.model ? "Model unavailable" : "Manual editing");
-  if (view.assist && (view.creating || draft.items[draft.promptId])) pwWording.render(pwWordingContext(draft, view));
+  if (view.assist && (view.creating || draft.items[draft.promptId]))
+    pwWording.render(pwWordingContext(draft, view));
   if (draft.state.readOnly) {
     for (const input of surface.querySelectorAll(
       "input:not([type=search]),textarea,select,button[data-act]"
@@ -503,7 +522,8 @@ function promptWorkbenchAction(action, value, draft) {
     if (view.assist) document.querySelector('[data-bind="pwork.goal"]')?.focus({ preventScroll: true });
     return;
   }
-  if (action === "suggest" && (view.creating || item)) return pwWording.request(pwWordingContext(draft, view));
+  if (action === "suggest" && (view.creating || item))
+    return pwWording.request(pwWordingContext(draft, view));
   const [flow, pos] = value.split("|"),
     i = Number(pos),
     chain = draft.steps[flow];
@@ -742,11 +762,21 @@ pwForm.addEventListener("submit", async (event) => {
 });
 const pwPrevious = window.workspaceDrafts.get(pwDraftKey);
 const pwLatest = pwApp.state;
-pwReadState(pwApp, pwPrevious ? {...pwLatest, items:{...pwLatest.items}, revision:pwPrevious.revision,
-  instance:pwPrevious.instance, overlay:pwPrevious.originalOverlay} : pwLatest);
+pwReadState(
+  pwApp,
+  pwPrevious
+    ? {
+        ...pwLatest,
+        items: { ...pwLatest.items },
+        revision: pwPrevious.revision,
+        instance: pwPrevious.instance,
+        overlay: pwPrevious.originalOverlay
+      }
+    : pwLatest
+);
 if (pwPrevious) {
   pwApp.overlay = pwPrevious.overlay;
-  for (const [id,item,original] of pwPrevious.edits) {
+  for (const [id, item, original] of pwPrevious.edits) {
     pwApp.touched.add(id);
     if (item) pwApp.items[id] = item;
     else delete pwApp.items[id];

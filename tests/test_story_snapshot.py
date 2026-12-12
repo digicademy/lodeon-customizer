@@ -10,7 +10,7 @@ from uuid import uuid4
 import httpx
 
 from lodeon_customizer.http_service import ModelService
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 
 
 class StorySnapshotTest(unittest.TestCase):

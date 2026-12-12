@@ -3,13 +3,14 @@
 import re
 import sys
 
-from .model_form import FormError
+from .errors import FormError
 
 
 def _native_keyring():
     # Never select a user-installed file backend or the generic keyring chainer.
     if sys.platform == "win32":
         from keyring.backends.Windows import WinVaultKeyring
+
         backend = WinVaultKeyring()
         backend.persist = "local machine"
         return backend
@@ -60,7 +61,9 @@ class LocalCredentials:
             return "remembered"
         if key in self._remembered and not self.forget(url, credential_id):
             self._session[key] = token
-            raise FormError("The token is usable in this session. Unlock the operating system credential store to remove its saved copy.")
+            raise FormError(
+                "The token is usable in this session. Unlock the operating system credential store to remove its saved copy."
+            )
         self._session[key] = token
         return "session"
 

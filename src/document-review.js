@@ -21,15 +21,18 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
 
   function updateReady() {
     if (stale) return;
-    const ready = kind => workspace.querySelector('[data-doc-source="' + kind + '"] [data-ready]').dataset.ready === "true";
+    const ready = (kind) =>
+      workspace.querySelector('[data-doc-source="' + kind + '"] [data-ready]').dataset.ready === "true";
     openButton.textContent = unfinished ? "Resume sync" : "Preview sync";
     openButton.disabled = busy || !(unfinished || (ready("ragflow") && ready("zotero")));
-    if (!sources.ragflow && !sources.zotero) hint.textContent = "Connect both sources to compare their contents.";
+    if (!sources.ragflow && !sources.zotero)
+      hint.textContent = "Connect both sources to compare their contents.";
     else if (!sources.ragflow) hint.textContent = "Connect RAGFlow to compare its dataset with this library.";
     else if (!sources.zotero) hint.textContent = "Connect Zotero to compare its library with this dataset.";
     else if (busy) hint.textContent = "Finishing the current sync request…";
     else if (unfinished) hint.textContent = "An unfinished sync is saved for this dataset and library.";
-    else if (openButton.disabled) hint.textContent = "Browse each saved source to check its connection before comparing.";
+    else if (openButton.disabled)
+      hint.textContent = "Browse each saved source to check its connection before comparing.";
     else hint.textContent = "Review the differences between the selected dataset and library.";
   }
 
@@ -78,8 +81,12 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
     label.hidden = !source;
     input.checked = Boolean(source && confirmed);
     const target = source === "ragflow" ? "Zotero" : "RAGFlow";
-    label.lastChild.textContent = input.dataset.confirm === "file" ? "Confirm replacing the original in " + target
-      : target === "Zotero" ? "Confirm moving this Zotero attachment to trash" : "Confirm deleting this RAGFlow document";
+    label.lastChild.textContent =
+      input.dataset.confirm === "file"
+        ? "Confirm replacing the original in " + target
+        : target === "Zotero"
+          ? "Confirm moving this Zotero attachment to trash"
+          : "Confirm deleting this RAGFlow document";
   }
 
   function showRow(row, index, saved) {
@@ -87,10 +94,15 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
     item.dataset.row = index;
     const selected = saved ? saved.source : row.default;
     const filePrefix = row.filename + " · ";
-    const detail = row.detail === row.filename ? "" : row.detail.startsWith(filePrefix)
-      ? row.detail.slice(filePrefix.length) : row.detail;
+    const detail =
+      row.detail === row.filename
+        ? ""
+        : row.detail.startsWith(filePrefix)
+          ? row.detail.slice(filePrefix.length)
+          : row.detail;
     if (!row.choices.length) {
-      if (row.title !== row.recordTitle && row.title !== row.filename) item.append(element("strong", row.title));
+      if (row.title !== row.recordTitle && row.title !== row.filename)
+        item.append(element("strong", row.title));
       item.append(element("p", detail, "kg-note"));
     } else if (row.choices.length === 1) {
       item.append(choiceControl(row, row.choices[0], index, selected));
@@ -102,15 +114,16 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
       help.type = "button";
       help.setAttribute("aria-label", "Help choosing a source");
       help.setAttribute("aria-expanded", "false");
-      help.dataset.helpText = row.kind === "file"
-        ? "Choose which original to keep. Confirm the replacement below to copy it to the other service."
-        : "Choose which value to copy to the other service. Skip keeps both current values.";
+      help.dataset.helpText =
+        row.kind === "file"
+          ? "Choose which original to keep. Confirm the replacement below to copy it to the other service."
+          : "Choose which value to copy to the other service. Skip keeps both current values.";
       const field = row.field === "url" ? "URL" : (row.field || "").replace(/([a-z])([A-Z])/g, "$1 $2");
       const label = row.kind === "field" ? field.charAt(0).toUpperCase() + field.slice(1) : row.title;
       legend.append(element("strong", label), " ", help);
       group.append(legend);
       if (detail) group.append(element("p", detail, "kg-note"));
-      group.append(choiceControl(row, {source: "", label: "Skip this change"}, index, selected));
+      group.append(choiceControl(row, { source: "", label: "Skip this change" }, index, selected));
       for (const choice of row.choices) group.append(choiceControl(row, choice, index, selected));
       item.append(group);
     }
@@ -135,25 +148,33 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
   }
 
   function selections() {
-    return [...list.querySelectorAll("input[data-choice]:checked:enabled")].filter(input => input.value).map(input => {
-      const item = input.closest("[data-row]");
-      const confirm = item.querySelector("[data-confirm]");
-      return {row: Number(item.dataset.row), source: input.value, ...(confirm ? {confirmed: confirm.checked} : {})};
-    });
+    return [...list.querySelectorAll("input[data-choice]:checked:enabled")]
+      .filter((input) => input.value)
+      .map((input) => {
+        const item = input.closest("[data-row]");
+        const confirm = item.querySelector("[data-confirm]");
+        return {
+          row: Number(item.dataset.row),
+          source: input.value,
+          ...(confirm ? { confirmed: confirm.checked } : {})
+        };
+      });
   }
 
   function updateSummary() {
     const selected = selections();
-    const needsConfirmation = selected.some(row => row.confirmed === false);
-    const selectedEntries = new Set(selected.map(({row}) => entryKey(reviewRows[row]))).size;
-    status.textContent = total ? selectedEntries + " of " + total + (total === 1 ? " entry" : " entries") + " selected."
-      : reviewRows.some(row => row.verify || row.kind === "unverified") ? "Check an original to review its file status."
-      : "No changes to apply.";
+    const needsConfirmation = selected.some((row) => row.confirmed === false);
+    const selectedEntries = new Set(selected.map(({ row }) => entryKey(reviewRows[row]))).size;
+    status.textContent = total
+      ? selectedEntries + " of " + total + (total === 1 ? " entry" : " entries") + " selected."
+      : reviewRows.some((row) => row.verify || row.kind === "unverified")
+        ? "Check an original to review its file status."
+        : "No changes to apply.";
     if (needsConfirmation) status.textContent += " Confirm each selected removal or file replacement below.";
     apply.disabled = !selected.length || needsConfirmation;
   }
 
-  list.addEventListener("change", event => {
+  list.addEventListener("change", (event) => {
     const input = event.target;
     if (input.hasAttribute("data-choice")) {
       confirmChoice(input.closest("[data-row]"), input.checked && input.value);
@@ -171,24 +192,34 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
   });
 
   function showTargets(targets) {
-    for (const kind of ["ragflow", "zotero"]) dialog.querySelector('[data-doc-target="' + kind + '"]').textContent = targets[kind];
+    for (const kind of ["ragflow", "zotero"])
+      dialog.querySelector('[data-doc-target="' + kind + '"]').textContent = targets[kind];
   }
-  const revisions = Object.fromEntries(Object.entries(sources).map(([kind, source]) => [kind, source?.revision]));
+  const revisions = Object.fromEntries(
+    Object.entries(sources).map(([kind, source]) => [kind, source?.revision])
+  );
   function showProgress(current, running) {
     clearRows();
     progress = current;
     reviewId = current.reviewId;
     unfinished = current.state !== "complete";
-    const unit = current.oldReview ? (current.total === 1 ? "change" : "changes") : (current.total === 1 ? "entry" : "entries");
+    const unit = current.oldReview
+      ? current.total === 1
+        ? "change"
+        : "changes"
+      : current.total === 1
+        ? "entry"
+        : "entries";
     const count = current.done + " of " + current.total + " " + unit + " completed.";
     title.textContent = !unfinished ? "Sync complete" : running ? "Applying changes" : "Resume sync";
     feedback(dialog, "");
     if (current.error && !running) feedback(dialog, current.error, true);
-    status.textContent = count + (unfinished && current.title ? (running ? " Applying " : " Next · ") + current.title : "");
+    status.textContent =
+      count + (unfinished && current.title ? (running ? " Applying " : " Next · ") + current.title : "");
     meter.hidden = false;
     meter.max = current.total;
     meter.value = current.done;
-    list.replaceChildren(...current.completed.map(entry => element("li", entry, "doc-review-item")));
+    list.replaceChildren(...current.completed.map((entry) => element("li", entry, "doc-review-item")));
     close.textContent = unfinished ? "Close" : "Done";
     apply.textContent = current.state === "paused" ? "Retry" : "Resume";
     apply.hidden = running || !unfinished || current.canResume === false;
@@ -239,15 +270,24 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
       const row = reviewRows[indexes[0]];
       const entry = element("li", "", "doc-review-item");
       entry.append(element("h3", row.recordTitle, "doc-entry-title"));
-      if (row.filename && row.filename !== row.recordTitle) entry.append(element("small", row.filename, "kg-note"));
+      if (row.filename && row.filename !== row.recordTitle)
+        entry.append(element("small", row.filename, "kg-note"));
       if (row.previousDocument) {
-        entry.append(element("p", "The reuploaded file matches the Zotero attachment. Apply this entry to link the new RAGFlow document.", "kg-note"));
+        entry.append(
+          element(
+            "p",
+            "The reuploaded file matches the Zotero attachment. Apply this entry to link the new RAGFlow document.",
+            "kg-note"
+          )
+        );
       }
       for (const index of indexes) {
         const change = reviewRows[index];
         entry.append(showRow(change, index, saved.get(decisionKey(change))));
       }
-      const selectable = indexes.some(index => reviewRows[index].choices.some(choice => !choice.disabledReason));
+      const selectable = indexes.some((index) =>
+        reviewRows[index].choices.some((choice) => !choice.disabledReason)
+      );
       (selectable ? changes : skipped).append(entry);
     }
     total = changes.childElementCount;
@@ -259,7 +299,7 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
     updateSummary();
   }
 
-  list.addEventListener("click", async event => {
+  list.addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-verify]");
     if (!button || busy) return;
     const index = Number(button.dataset.verify);
@@ -267,10 +307,11 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
     for (const node of list.querySelectorAll("[data-row]")) {
       const choice = node.querySelector("input[data-choice]:checked:enabled");
       saved.set(decisionKey(reviewRows[Number(node.dataset.row)]), {
-        source: choice?.value || "", confirmed: node.querySelector("[data-confirm]")?.checked || false,
+        source: choice?.value || "",
+        confirmed: node.querySelector("[data-confirm]")?.checked || false
       });
     }
-    const {signal} = session;
+    const { signal } = session;
     const checkedRow = reviewRows[index];
     const checkedTitle = checkedRow.recordTitle;
     busy = true;
@@ -279,10 +320,12 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
     updateReady();
     feedback(dialog, "Checking the original for “" + checkedTitle + "”…");
     try {
-      const result = await send("verify", {revisions, reviewId, row: index}, signal);
+      const result = await send("verify", { revisions, reviewId, row: index }, signal);
       if (!signal.aborted && dialog.open) {
         showPreview(result, saved);
-        const matched = reviewRows.findIndex(row => row.previousDocument && row.document === checkedRow.document);
+        const matched = reviewRows.findIndex(
+          (row) => row.previousDocument && row.document === checkedRow.document
+        );
         if (matched >= 0) {
           list.inert = false;
           const entry = list.querySelector('[data-row="' + matched + '"]').closest("li");
@@ -310,11 +353,11 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
     reviewId = progress = null;
     title.textContent = "Review sync";
     close.textContent = "Cancel";
-    showTargets({ragflow: sources.ragflow.label, zotero: sources.zotero.label});
+    showTargets({ ragflow: sources.ragflow.label, zotero: sources.zotero.label });
     feedback(dialog, unfinished ? "Opening saved progress…" : "Comparing catalogue entries…");
-    const {signal} = session;
+    const { signal } = session;
     try {
-      const result = await send("preview", {revisions}, signal);
+      const result = await send("preview", { revisions }, signal);
       if (signal.aborted || !dialog.open) return;
       showPreview(result);
     } catch (error) {
@@ -324,8 +367,8 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
 
   async function transfer(operation) {
     if (busy) return;
-    const {signal} = session;
-    const fields = {reviewId, revisions};
+    const { signal } = session;
+    const fields = { reviewId, revisions };
     const selected = operation === "apply" ? selections() : [];
     busy = true;
     updateReady();
@@ -343,7 +386,7 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
         title.textContent = "Applying changes";
         close.textContent = "Close";
         feedback(dialog, "Checking the selected changes…");
-        progress = (await send("apply", {...fields, selections: selected})).progress;
+        progress = (await send("apply", { ...fields, selections: selected })).progress;
         unfinished = progress.state !== "complete";
       }
       while (!signal.aborted && dialog.open) {
@@ -352,7 +395,7 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
           return;
         }
         showProgress(progress, true);
-        progress = (await send("continue", {...fields, position: progress.done})).progress;
+        progress = (await send("continue", { ...fields, position: progress.done })).progress;
         unfinished = progress.state !== "complete";
         if (progress.state === "paused") {
           if (!signal.aborted && dialog.open) showProgress(progress, false);
@@ -373,12 +416,12 @@ function bindDocumentReview(workspace, sources, send, element, feedback, errorMe
     loadPreview();
   });
   apply.addEventListener("click", () => transfer(progress ? "continue" : "apply"));
-  again.addEventListener("click", () => progress?.canDiscard ? transfer("discard") : loadPreview());
+  again.addEventListener("click", () => (progress?.canDiscard ? transfer("discard") : loadPreview()));
   dialog.addEventListener("close", () => {
     session?.abort();
     clearRows();
     updateReady();
   });
   updateReady();
-  return {updateReady, invalidated};
+  return { updateReady, invalidated };
 }

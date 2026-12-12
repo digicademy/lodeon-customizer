@@ -23,7 +23,9 @@ def public_digest(url):
 def publish():
     project = f"{os.environ['CI_API_V4_URL']}/projects/{os.environ['CI_PROJECT_ID']}"
     tag = os.environ["CI_COMMIT_TAG"]
-    version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
     if tag.removeprefix("v") != version:
         raise ValueError(f"Release tag {tag} must match the app version {version}")
     registry = f"{project}/packages/generic/lodeon-customizer/{version}"
@@ -50,9 +52,15 @@ def publish():
             actual = public_digest(url)
             if actual is None:
                 stream.seek(0)
-                upload = Request(url, data=stream, method="PUT", headers={
-                    "Content-Type": "application/octet-stream", "Content-Length": str(path.stat().st_size),
-                })
+                upload = Request(
+                    url,
+                    data=stream,
+                    method="PUT",
+                    headers={
+                        "Content-Type": "application/octet-stream",
+                        "Content-Length": str(path.stat().st_size),
+                    },
+                )
                 with send(upload):
                     pass
                 actual = public_digest(url)
@@ -68,11 +76,19 @@ def publish():
         if error.code != 404:
             raise
         guide = "https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/"
-        payload = {"tag_name": tag, "name": f"LODEON Customizer {version}",
-                   "description": f"Choose the download for your computer below. [Setup and user guide]({guide}).",
-                   "assets": {"links": links}}
-        with send(Request(f"{project}/releases", data=json.dumps(payload).encode(),
-                          headers={"Content-Type": "application/json"})):
+        payload = {
+            "tag_name": tag,
+            "name": f"LODEON Customizer {version}",
+            "description": f"Choose the download for your computer below. [Setup and user guide]({guide}).",
+            "assets": {"links": links},
+        }
+        with send(
+            Request(
+                f"{project}/releases",
+                data=json.dumps(payload).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+        ):
             pass
         with urlopen(release_url, timeout=30) as response:
             release = json.load(response)

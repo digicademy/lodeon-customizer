@@ -14,7 +14,8 @@ import yaml
 from lodeon_model_runtime.wire import effective_limits, validate_payload
 from lodeon_customizer.authoring_prompts import authoring_system_prompt
 from lodeon_customizer.configuration import config_revision, data_directory, initialize
-from lodeon_customizer.model_form import FIELDS, FormError, key_revision, save_model, values_for
+from lodeon_customizer.errors import FormError
+from lodeon_customizer.model_form import FIELDS, key_revision, save_model, values_for
 from lodeon_customizer.execution import execute_model
 from lodeon_customizer.profiles import ConfigError, LocalModels
 from lodeon_customizer.authoring_model import claim_review, generate_review, invoke_personal, prepare_review

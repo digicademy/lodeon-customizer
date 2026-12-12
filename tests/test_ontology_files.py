@@ -7,7 +7,7 @@ from unittest import TestCase
 import yaml
 
 from lodeon_customizer.configuration import ConfigError, config_revision, initialize
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 from lodeon_customizer.ontology_files import available_ontologies, file_terms, prepare_uploads, save_ontologies
 
 TERMS = b"""@prefix owl: <http://www.w3.org/2002/07/owl#> .

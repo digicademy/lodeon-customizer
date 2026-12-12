@@ -11,7 +11,7 @@ import yaml
 
 from lodeon_customizer.configuration import ConfigError
 from lodeon_customizer.folders import load_folder
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 from lodeon_customizer.search_page import edit, save_search, snapshot
 
 

@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 from lodeon_customizer import document_connections as documents, local_credentials
 from lodeon_customizer.configuration import initialize
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 
 
 class DocumentConnectionsTest(TestCase):

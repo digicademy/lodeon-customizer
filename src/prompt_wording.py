@@ -5,7 +5,7 @@ import json
 from resolver.resource_schemas import PROMPT_VARIABLE_PATTERN
 
 from .authoring_model import AuthoringTask
-from .model_form import FormError
+from .errors import FormError
 
 
 def prepare_prompt_wording(fields):
@@ -21,18 +21,26 @@ def prepare_prompt_wording(fields):
         payload[key] = values
 
     def decode(replies):
-        reply, = replies
+        (reply,) = replies
         try:
-            response = json.loads(reply.strip().removeprefix("```json").removeprefix("```").removesuffix("```"))
+            response = json.loads(
+                reply.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+            )
             additions = response["additions"]
-            if not isinstance(additions, list) or not all(isinstance(item, str) and item.strip() for item in additions):
+            if not isinstance(additions, list) or not all(
+                isinstance(item, str) and item.strip() for item in additions
+            ):
                 raise ValueError()
         except (ValueError, KeyError, TypeError):
-            raise FormError("The model returned no usable wording. Try again or edit the prompt directly.") from None
+            raise FormError(
+                "The model returned no usable wording. Try again or edit the prompt directly."
+            ) from None
         for addition in additions:
             for name in PROMPT_VARIABLE_PATTERN.findall(addition):
                 if name not in payload["variables"]:
-                    raise FormError(f"The model used a variable unavailable here: {name}. Request another suggestion.")
+                    raise FormError(
+                        f"The model used a variable unavailable here: {name}. Request another suggestion."
+                    )
         return {"additions": list(dict.fromkeys(item.strip() for item in additions))}
 
     text = json.dumps(payload, ensure_ascii=False, indent=2)

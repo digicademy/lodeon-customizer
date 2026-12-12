@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from rdflib import Graph, Literal
 from rdflib.exceptions import ParserError
 
-from .model_form import FormError
+from .errors import FormError
 
 
 PREFIXES = {
@@ -21,16 +21,29 @@ PREFIXES = {
     "datasources": "http://data.sparna.fr/ontologies/sparnatural-config-datasources#",
     "volipi": "http://data.sparna.fr/ontologies/volipi#",
 }
-WIDGETS = {"search": "SearchProperty", "autocomplete": "AutocompleteProperty", "nonSelectable": "NonSelectableProperty",
-           "list": "ListProperty", "year": "TimeProperty-Year", "number": "NumberProperty"}
+WIDGETS = {
+    "search": "SearchProperty",
+    "autocomplete": "AutocompleteProperty",
+    "nonSelectable": "NonSelectableProperty",
+    "list": "ListProperty",
+    "year": "TimeProperty-Year",
+    "number": "NumberProperty",
+}
 KINDS = {"iri": "IRI", "blankOrIRI": "BlankNodeOrIRI", "literal": "Literal"}
 
 
 def new_source(key, profile):
-    return {"schemaVersion": 1, "title": profile.get("label", key), "description": profile.get("description", ""),
-            "prefixes": {**PREFIXES, "lodeon": f"urn:lodeon:profile:{key}#"},
-            "defaults": {"defaultLabelProperty": "rdfs:label"}, "assistant": {"guidance": []},
-            "datasources": [], "classes": [], "properties": []}
+    return {
+        "schemaVersion": 1,
+        "title": profile.get("label", key),
+        "description": profile.get("description", ""),
+        "prefixes": {**PREFIXES, "lodeon": f"urn:lodeon:profile:{key}#"},
+        "defaults": {"defaultLabelProperty": "rdfs:label"},
+        "assistant": {"guidance": []},
+        "datasources": [],
+        "classes": [],
+        "properties": [],
+    }
 
 
 def iri(term, prefixes):
@@ -62,10 +75,18 @@ def path_values(path, prefixes):
             turtle = children[0][2]
         else:
             turtle = collection if kind == "sequence" else f"[ sh:alternativePath {collection} ]"
-        texts = [f"({text})" if kind == "sequence" and isinstance(sub, dict) and sub["type"] == "alternative" else text
-                 for sub, text, _, _ in children]
-        return ({"type": kind, "items": [item[0] for item in children]}, join.join(texts),
-                turtle, "(" + join.join(item[3] for item in children) + ")")
+        texts = [
+            f"({text})"
+            if kind == "sequence" and isinstance(sub, dict) and sub["type"] == "alternative"
+            else text
+            for sub, text, _, _ in children
+        ]
+        return (
+            {"type": kind, "items": [item[0] for item in children]},
+            join.join(texts),
+            turtle,
+            "(" + join.join(item[3] for item in children) + ")",
+        )
     if kind == "raw" and isinstance(value, str) and value.startswith("<") and value.endswith(">"):
         term = "<" + iri(value[1:-1], {}) + ">"
         return {"type": "raw", "value": value}, term, term, term
@@ -94,10 +115,14 @@ def index(entries):
 
 
 def labels(default, translations=None):
-    if translations is not None and (not isinstance(translations, dict) or
-            not all(isinstance(k, str) and isinstance(v, str) for k, v in translations.items())):
+    if translations is not None and (
+        not isinstance(translations, dict)
+        or not all(isinstance(k, str) and isinstance(v, str) for k, v in translations.items())
+    ):
         raise FormError("Use a language code and a text value for each translation.")
-    return ", ".join(Literal(str(v), lang=k).n3() for k, v in (translations or {"en": default}).items())
+    return ", ".join(
+        Literal(str(v), lang=k).n3() for k, v in (translations or {"en": default}).items()
+    )
 
 
 def autocomplete_query(target, target_fields, default_label, prefixes):
@@ -135,7 +160,9 @@ def check_keys(entry, allowed, owner):
         raise FormError(f"{owner} must be a mapping.")
     unknown = set(entry) - set(allowed.split())
     if unknown:
-        raise FormError(f"{owner} includes unsupported settings: {', '.join(sorted(unknown))}. The original files are preserved.")
+        raise FormError(
+            f"{owner} includes unsupported settings: {', '.join(sorted(unknown))}. The original files are preserved."
+        )
 
 
 def compile_profile(source):
@@ -151,9 +178,17 @@ def compile_profile(source):
 
 
 def _compile_profile(source):
-    if not isinstance(source, dict) or type(source.get("schemaVersion")) is not int or source["schemaVersion"] != 1:
+    if (
+        not isinstance(source, dict)
+        or type(source.get("schemaVersion")) is not int
+        or source["schemaVersion"] != 1
+    ):
         raise FormError("This profile needs schemaVersion 1.")
-    check_keys(source, "schemaVersion title description prefixes defaults assistant datasources classes properties", "Profile")
+    check_keys(
+        source,
+        "schemaVersion title description prefixes defaults assistant datasources classes properties",
+        "Profile",
+    )
     if not isinstance(source.get("title"), str) or not source["title"].strip():
         raise FormError("Enter a title in Designer settings.")
     check_keys(source.get("defaults", {}), "defaultLabelProperty shapeScope", "Defaults")
@@ -167,18 +202,27 @@ def _compile_profile(source):
         raise FormError("Write each Assistant guidance note as a separate line of text.")
     prefixes = source["prefixes"]
     if not isinstance(prefixes, dict) or not prefixes.get("lodeon"):
-        raise FormError("Declare the lodeon namespace for the generated shapes in Designer settings.")
+        raise FormError(
+            "Declare the lodeon namespace for the generated shapes in Designer settings."
+        )
     classes = index(source["classes"])
     fields = index(source["properties"])
     datasources = index(source.get("datasources", []))
     for key, entry in (*classes.items(), *fields.items()):
         for name in ("order", "minCount", "minInclusive", "maxInclusive"):
-            if name in entry and (type(entry[name]) not in (int, float)
-                                  or isinstance(entry[name], float) and not math.isfinite(entry[name])):
+            if name in entry and (
+                type(entry[name]) not in (int, float)
+                or isinstance(entry[name], float)
+                and not math.isfinite(entry[name])
+            ):
                 raise FormError(f"Enter a number for {name} in {key}.")
         if "minCount" in entry and (type(entry["minCount"]) is not int or entry["minCount"] < 0):
             raise FormError(f"Enter a non-negative whole number for minCount in {key}.")
-        if "minInclusive" in entry and "maxInclusive" in entry and entry["minInclusive"] > entry["maxInclusive"]:
+        if (
+            "minInclusive" in entry
+            and "maxInclusive" in entry
+            and entry["minInclusive"] > entry["maxInclusive"]
+        ):
             raise FormError(f"The maximum must be at least the minimum for {key}.")
         for name in ("visible", "deactivated", "optional", "negation"):
             if name in entry and type(entry[name]) is not bool:
@@ -187,17 +231,29 @@ def _compile_profile(source):
         if len({shape(key) for key in entries}) != len(entries):
             raise FormError("Two IDs generate the same shape name. Give each a distinct ID.")
     default_label = source.get("defaults", {}).get("defaultLabelProperty", "rdfs:label")
+
     def term(value):
         return f"<{iri(value, prefixes)}>"
+
     lines = []
     for prefix, namespace in {**PREFIXES, **prefixes}.items():
         if not re.fullmatch(r"[\w-]*", prefix):
             raise FormError(f"Invalid prefix: {prefix}")
         lines.append(f"@prefix {prefix}: <{iri(namespace, {})}> .")
+
     def statement(subject, pairs):
-        lines.append(subject + " " + " ;\n  ".join(f"{p} {v}" for p, v in pairs if v is not None) + " .")
-    statement("lodeon:config", [("a", "owl:Ontology"), ("rdfs:label", labels(source["title"])),
-                                 ("sh:description", labels(source.get("description", "")))])
+        lines.append(
+            subject + " " + " ;\n  ".join(f"{p} {v}" for p, v in pairs if v is not None) + " ."
+        )
+
+    statement(
+        "lodeon:config",
+        [
+            ("a", "owl:Ontology"),
+            ("rdfs:label", labels(source["title"])),
+            ("sh:description", labels(source.get("description", ""))),
+        ],
+    )
     for key, ds in datasources.items():
         check_keys(ds, "id type queryString", key)
         if ds.get("type", "sparql") != "sparql":
@@ -207,23 +263,47 @@ def _compile_profile(source):
             raise FormError(f"Enter a SPARQL lookup query for {key}.")
         if all_shapes:
             query = query.rstrip() + "\n"
-        statement(f"lodeon:{shape(key)}Datasource", [("a", "datasources:SparqlDatasource"),
-                                                      ("datasources:queryString", Literal(query).n3())])
+        statement(
+            f"lodeon:{shape(key)}Datasource",
+            [
+                ("a", "datasources:SparqlDatasource"),
+                ("datasources:queryString", Literal(query).n3()),
+            ],
+        )
     class_rows, prop_rows = [], []
     links = {key: [] for key in classes}
     for i, (key, c) in enumerate(classes.items(), 1):
-        check_keys(c, "id label labels description descriptions iri role visible deactivated order icon defaultLabelProperty", key)
+        check_keys(
+            c,
+            "id label labels description descriptions iri role visible deactivated order icon defaultLabelProperty",
+            key,
+        )
         if c.get("role", "start") not in ("start", "target", "facet", "technical"):
             raise FormError(f"Choose a valid class role for {key}.")
         term(c["iri"])
-        class_rows.append(dict(id=key, label=c.get("label", key), description=c.get("description", ""),
-                               iri=c["iri"], role=c.get("role", "start"), visible=c.get("visible", True),
-                               order=c.get("order", i), nodeKind="iri" if all_shapes else None,
-                               defaultLabelProperty=c.get("defaultLabelProperty", default_label)))
+        class_rows.append(
+            dict(
+                id=key,
+                label=c.get("label", key),
+                description=c.get("description", ""),
+                iri=c["iri"],
+                role=c.get("role", "start"),
+                visible=c.get("visible", True),
+                order=c.get("order", i),
+                nodeKind="iri" if all_shapes else None,
+                defaultLabelProperty=c.get("defaultLabelProperty", default_label),
+            )
+        )
     for key, p in fields.items():
-        check_keys(p, "id label labels description descriptions path source kind target role widget datatype datasource class order optional negation deactivated minCount minInclusive maxInclusive", key)
+        check_keys(
+            p,
+            "id label labels description descriptions path source kind target role widget datatype datasource class order optional negation deactivated minCount minInclusive maxInclusive",
+            key,
+        )
         origins = p["source"]
-        origins = list(classes) if origins == "*" else origins if isinstance(origins, list) else [origins]
+        origins = (
+            list(classes) if origins == "*" else origins if isinstance(origins, list) else [origins]
+        )
         if not origins or set(origins) - classes.keys():
             raise FormError(f"Choose an existing source class for {key}.")
         if not all_shapes:
@@ -235,15 +315,33 @@ def _compile_profile(source):
         kind = p["kind"]
         if kind not in KINDS or p.get("datasource") and p["datasource"] not in datasources:
             raise FormError(f"Check the value kind and datasource for {key}.")
-        widget = p.get("widget", None if all_shapes else "search" if kind == "literal" else "autocomplete")
+        widget = p.get(
+            "widget", None if all_shapes else "search" if kind == "literal" else "autocomplete"
+        )
         if widget and widget not in WIDGETS:
             raise FormError(f"Unknown search widget for {key}.")
         path, text, turtle, _ = path_values(p["path"], prefixes)
-        row = dict(id=key, label=p.get("label", key), description=p.get("description", ""), source=p["source"],
-                   sourceIds=origins, path=path, pathText=text, target=target, targetLabel=target_class.get("label"),
-                   targetIri=target_class.get("iri"), kind=kind, datatype=p.get("datatype"), widget=widget,
-                   datasource=p.get("datasource"), role=p.get("role"), optional=p.get("optional"),
-                   negation=p.get("negation"), service=None, values=None)
+        row = dict(
+            id=key,
+            label=p.get("label", key),
+            description=p.get("description", ""),
+            source=p["source"],
+            sourceIds=origins,
+            path=path,
+            pathText=text,
+            target=target,
+            targetLabel=target_class.get("label"),
+            targetIri=target_class.get("iri"),
+            kind=kind,
+            datatype=p.get("datatype"),
+            widget=widget,
+            datasource=p.get("datasource"),
+            role=p.get("role"),
+            optional=p.get("optional"),
+            negation=p.get("negation"),
+            service=None,
+            values=None,
+        )
         prop_rows.append(row)
         for origin in origins:
             links[origin].append((p, row, turtle))
@@ -258,21 +356,37 @@ def _compile_profile(source):
             continue
         visible_index += 1
         start = all_shapes or c["role"] == "start"
-        pairs = [("a", "sh:NodeShape"), ("sh:order", str(entry.get("order", visible_index))), ("sh:targetClass", term(c["iri"])),
-                 ("rdfs:label", labels(c["label"], entry.get("labels"))),
-                 ("sh:description", labels(entry.get("description", "" if all_shapes else c["label"]), entry.get("descriptions"))),
-                 ("volipi:iconName", Literal(entry["icon"]).n3() if entry.get("icon") else None),
-                 ("core:defaultLabelProperty", term(c["defaultLabelProperty"]))]
+        pairs = [
+            ("a", "sh:NodeShape"),
+            ("sh:order", str(entry.get("order", visible_index))),
+            ("sh:targetClass", term(c["iri"])),
+            ("rdfs:label", labels(c["label"], entry.get("labels"))),
+            (
+                "sh:description",
+                labels(
+                    entry.get("description", "" if all_shapes else c["label"]),
+                    entry.get("descriptions"),
+                ),
+            ),
+            ("volipi:iconName", Literal(entry["icon"]).n3() if entry.get("icon") else None),
+            ("core:defaultLabelProperty", term(c["defaultLabelProperty"])),
+        ]
         if "deactivated" in entry:
             pairs.append(("sh:deactivated", Literal(entry["deactivated"]).n3()))
         for order, (prop, row, ttl_path) in enumerate(links[key] if start else [], 1):
             local = shape(prop["id"]) if all_shapes else prop["id"]
             ref = f"lodeon:{shape(key)}_{local}"
             pairs.append(("sh:property", ref))
-            attr = [("sh:path", ttl_path), ("sh:order", str(prop.get("order", order))),
-                    ("sh:name", labels(row["label"], prop.get("labels"))), ("sh:nodeKind", "sh:" + KINDS[row["kind"]])]
+            attr = [
+                ("sh:path", ttl_path),
+                ("sh:order", str(prop.get("order", order))),
+                ("sh:name", labels(row["label"], prop.get("labels"))),
+                ("sh:nodeKind", "sh:" + KINDS[row["kind"]]),
+            ]
             if row["description"] or prop.get("descriptions"):
-                attr.append(("sh:description", labels(row["description"], prop.get("descriptions"))))
+                attr.append(
+                    ("sh:description", labels(row["description"], prop.get("descriptions")))
+                )
             for name, predicate in (("datatype", "sh:datatype"), ("class", "sh:class")):
                 if prop.get(name):
                     attr.append((predicate, term(prop[name])))
@@ -281,36 +395,69 @@ def _compile_profile(source):
             if row["widget"]:
                 attr.append(("dash:searchWidget", "core:" + WIDGETS[row["widget"]]))
             if prop.get("datasource"):
-                attr.append(("datasources:datasource", "lodeon:" + shape(prop["datasource"]) + "Datasource"))
+                attr.append(
+                    ("datasources:datasource", "lodeon:" + shape(prop["datasource"]) + "Datasource")
+                )
             elif row["widget"] == "autocomplete" and row["target"] and row["kind"] != "literal":
                 target_key = row["target"]
                 ref_lookup = "lodeon:_autocomplete_" + shape(target_key)
                 if target_key not in lookups:
-                    lookups[target_key] = autocomplete_query(classes[target_key], links[target_key], default_label, prefixes)
+                    lookups[target_key] = autocomplete_query(
+                        classes[target_key], links[target_key], default_label, prefixes
+                    )
                 attr.append(("datasources:datasource", ref_lookup))
             if row["role"] == "label":
                 attr.append(("dash:propertyRole", "dash:LabelRole"))
-            for name, pred in (("deactivated", "sh:deactivated"), ("minCount", "sh:minCount"),
-                               ("minInclusive", "sh:minInclusive"), ("maxInclusive", "sh:maxInclusive"),
-                               ("negation", "core:enableNegation"), ("optional", "core:enableOptional")):
+            for name, pred in (
+                ("deactivated", "sh:deactivated"),
+                ("minCount", "sh:minCount"),
+                ("minInclusive", "sh:minInclusive"),
+                ("maxInclusive", "sh:maxInclusive"),
+                ("negation", "core:enableNegation"),
+                ("optional", "core:enableOptional"),
+            ):
                 if name in prop:
                     attr.append((pred, Literal(prop[name]).n3()))
             statement(ref, attr)
         statement("lodeon:" + shape(key), pairs)
     for key, query in lookups.items():
-        statement("lodeon:_autocomplete_" + shape(key), [("a", "datasources:SparqlDatasource"),
-                  ("datasources:queryString", Literal(query).n3())])
+        statement(
+            "lodeon:_autocomplete_" + shape(key),
+            [
+                ("a", "datasources:SparqlDatasource"),
+                ("datasources:queryString", Literal(query).n3()),
+            ],
+        )
     starts = [c for c in class_rows if c["role"] == "start" and (all_shapes or c["visible"])]
-    result = dict(format="lodeon-assistant-graph-schema", version=1,
-                  generatedFrom={"profile": "profile.yml", "sparnatural": "generated/sparnatural.ttl"},
-                  title=source["title"], description=source.get("description", ""), prefixes=prefixes,
-                  defaults={"defaultLabelProperty": default_label}, classes=class_rows,
-                  startClasses=starts if all_shapes else sorted(starts, key=lambda c: c["order"]),
-                  properties=prop_rows, propertiesBySource={k: [r for _, r, _ in v] for k,v in links.items()},
-                  guidance=guidance)
+    result = dict(
+        format="lodeon-assistant-graph-schema",
+        version=1,
+        generatedFrom={"profile": "profile.yml", "sparnatural": "generated/sparnatural.ttl"},
+        title=source["title"],
+        description=source.get("description", ""),
+        prefixes=prefixes,
+        defaults={"defaultLabelProperty": default_label},
+        classes=class_rows,
+        startClasses=starts if all_shapes else sorted(starts, key=lambda c: c["order"]),
+        properties=prop_rows,
+        propertiesBySource={k: [r for _, r, _ in v] for k, v in links.items()},
+        guidance=guidance,
+    )
     if not all_shapes:
-        result.update(services=[], datasources=[dict(id=k, type=v.get("type", "sparql"), hasQueryString=bool(v["queryString"]),
-                     hasQueryTemplate=False, labelProperty=None, labelPath=None) for k,v in datasources.items()])
+        result.update(
+            services=[],
+            datasources=[
+                dict(
+                    id=k,
+                    type=v.get("type", "sparql"),
+                    hasQueryString=bool(v["queryString"]),
+                    hasQueryTemplate=False,
+                    labelProperty=None,
+                    labelPath=None,
+                )
+                for k, v in datasources.items()
+            ],
+        )
     ttl = "\n\n".join(lines) + "\n"
     Graph().parse(data=ttl, format="turtle")
     return result, ttl

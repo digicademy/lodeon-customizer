@@ -26,8 +26,14 @@ def replace_bytes(path, content):
 
 
 def save_files(config, revision, files, edit, identity, *, private_files=None):
-    return publish_files(config, revision, files, edit, lambda candidate: LocalModels.load(candidate, identity),
-                         private_files=private_files)
+    return publish_files(
+        config,
+        revision,
+        files,
+        edit,
+        lambda candidate: LocalModels.load(candidate, identity),
+        private_files=private_files,
+    )
 
 
 def publish_files(config, revision, files, edit, check, *, private_files=None):
@@ -40,7 +46,9 @@ def publish_files(config, revision, files, edit, check, *, private_files=None):
             private = config.parent / ".data"
             if private.is_symlink() or not private.is_dir():
                 raise ConfigError("invalid_private_settings")
-            destinations.extend((local_path(private, name), change) for name, change in private_files.items())
+            destinations.extend(
+                (local_path(private, name), change) for name, change in private_files.items()
+            )
         for path, (old, new) in destinations:
             if (path.read_bytes() if path.exists() else None) != old:
                 raise ConfigError("config_changed")

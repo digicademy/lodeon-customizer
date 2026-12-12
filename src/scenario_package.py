@@ -8,7 +8,7 @@ from ruamel.yaml import YAML
 
 from .graph_resources import GraphResources, PACKAGE
 from .import_source import local_path, mapping, resource_name
-from .model_form import FormError
+from .errors import FormError
 from .package_import import REGISTRIES
 from .prompt_workbench import markdown_references
 
@@ -32,21 +32,35 @@ class ScenarioPackage:
             raise FormError(f"Resolve the {kind} registry before editing scenarios.")
         target = current
         if not current:
-            target = (str(PurePosixPath(runtime).with_name(f"{r.key}-rules.yml")) if kind == "rules"
-                      else f"profiles/{r.key}/prompts/registry.yml")
+            target = (
+                str(PurePosixPath(runtime).with_name(f"{r.key}-rules.yml"))
+                if kind == "rules"
+                else f"profiles/{r.key}/prompts/registry.yml"
+            )
         elif r.shared_registry(setting, current, runtime):
             target = str(PurePosixPath(current).with_name(f"{r.key}-{kind}.yml"))
         bundled, old = r.layers(target, track=False)
         if target != current:
-            if bundled is not None or old is not None or r.shared_registry(setting, target, runtime):
-                raise FormError(f"The destination registry {target} already exists or is registered elsewhere.")
+            if (
+                bundled is not None
+                or old is not None
+                or r.shared_registry(setting, target, runtime)
+            ):
+                raise FormError(
+                    f"The destination registry {target} already exists or is registered elsewhere."
+                )
             self.registration[setting] = target
         if current == target and old is not None:
             data = self.yaml.load(old)
         elif current and current != runtime:
             data = deepcopy(effective)
         elif kind == "rules":
-            data = {"schemaVersion": 1, "rules": {}, "chain": list(r.chain), "limits": dict(effective["limits"])}
+            data = {
+                "schemaVersion": 1,
+                "rules": {},
+                "chain": list(r.chain),
+                "limits": dict(effective["limits"]),
+            }
         else:
             data = {"schemaVersion": 1}
         self.registries[kind] = target, data
@@ -56,22 +70,35 @@ class ScenarioPackage:
         r = self.resources
         item = r.items[kind].get(key)
         setting, runtime, current, _, _ = r.registries[kind]
-        if (not current or not item or item.origin != PACKAGE or item.registry != current
-                or item.path in r.instance_paths[kind] or r.shared_registry(setting, current, runtime)):
+        if (
+            not current
+            or not item
+            or item.origin != PACKAGE
+            or item.registry != current
+            or item.path in r.instance_paths[kind]
+            or r.shared_registry(setting, current, runtime)
+        ):
             return False
         if any(other.key != key and other.path == item.path for other in r.items[kind].values()):
             return False
-        if kind == "prompts" and item.path in markdown_references(mapping(
-                local_path(r.root, "config.yml").read_bytes(), "config.yml")):
+        if kind == "prompts" and item.path in markdown_references(
+            mapping(local_path(r.root, "config.yml").read_bytes(), "config.yml")
+        ):
             return False
         for other, graph in r.profiles.items():
             registry = graph.get(setting)
-            if other == r.key or not registry or not PurePosixPath(item.path).is_relative_to(PurePosixPath(registry).parent):
+            if (
+                other == r.key
+                or not registry
+                or not PurePosixPath(item.path).is_relative_to(PurePosixPath(registry).parent)
+            ):
                 continue
             if other not in self._siblings:
                 self._siblings[other] = GraphResources(r.root, other)
             sibling = self._siblings[other]
-            if not sibling.registries[kind][-1] or any(row.path == item.path for row in sibling.items[kind].values()):
+            if not sibling.registries[kind][-1] or any(
+                row.path == item.path for row in sibling.items[kind].values()
+            ):
                 return False
         return True
 
@@ -85,7 +112,10 @@ class ScenarioPackage:
         else:
             relative = f"overrides/{r.key}/{key}{suffix}"
             index = 2
-            while any(raw is not None for raw in r.layers(str(PurePosixPath(target).parent / relative), track=False)):
+            while any(
+                raw is not None
+                for raw in r.layers(str(PurePosixPath(target).parent / relative), track=False)
+            ):
                 relative = f"overrides/{r.key}/{key}-{index}{suffix}"
                 index += 1
         path = str(PurePosixPath(target).parent / resource_name(relative, (suffix,)))
@@ -109,4 +139,7 @@ class ScenarioPackage:
                         doc.pop(section, None)
             output = StringIO()
             self.yaml.dump(doc, output)
-            self.files[name] = self.resources.layers(name, track=False)[1], output.getvalue().encode()
+            self.files[name] = (
+                self.resources.layers(name, track=False)[1],
+                output.getvalue().encode(),
+            )

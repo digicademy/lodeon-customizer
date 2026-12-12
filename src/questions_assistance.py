@@ -4,7 +4,7 @@ import json
 import re
 
 from .authoring_model import AuthoringTask
-from .model_form import FormError
+from .errors import FormError
 from .profile_discovery import ontology_terms
 from .profile_workspace import snapshot
 from .query_builder_assistance import select_fields
@@ -24,16 +24,23 @@ def questions_context(root, state):
     profile = snapshot(root, state["key"])["profile"]
     context = {
         "graph": select_fields(state["graph"], ("label", "description")),
-        "classes": [select_fields(row, ("id", "label", "role")) for row in profile.get("classes", [])],
-        "paths": [select_fields(row, ("source", "label", "target", "datatype", "description"))
-                  for row in profile.get("properties", [])],
+        "classes": [
+            select_fields(row, ("id", "label", "role")) for row in profile.get("classes", [])
+        ],
+        "paths": [
+            select_fields(row, ("source", "label", "target", "datatype", "description"))
+            for row in profile.get("properties", [])
+        ],
         "existingQuestions": [entry["wording"] for entry in state["questions"]],
     }
     if not context["paths"] and state["graph"].get("contextFiles", {}).get("ontologies"):
         terms = ontology_terms(root, state["graph"])
         context["ontology"] = {
             "classes": [select_fields(row, ("iri", "label")) for row in terms["classes"]],
-            "properties": [select_fields(row, ("iri", "label", "domain", "range")) for row in terms["properties"]],
+            "properties": [
+                select_fields(row, ("iri", "label", "domain", "range"))
+                for row in terms["properties"]
+            ],
         }
     return context
 
@@ -47,16 +54,25 @@ def prepare_questions_assistance(root, state, fields):
         wording, guidance = fields.get("wording"), fields.get("guidance", "")
         if not isinstance(wording, str) or not wording.strip() or not isinstance(guidance, str):
             raise FormError("Enter a question before asking for an expectation.")
-        payload = {"graph": select_fields(state["graph"], ("label", "description")),
-                   "wording": wording, "guidance": guidance}
-        prompt, label, result_key = "suggest-answer-expectations", "Suggest an expectation", "expectations"
+        payload = {
+            "graph": select_fields(state["graph"], ("label", "description")),
+            "wording": wording,
+            "guidance": guidance,
+        }
+        prompt, label, result_key = (
+            "suggest-answer-expectations",
+            "Suggest an expectation",
+            "expectations",
+        )
     else:
         raise FormError("Choose a question authoring action.")
 
     def decode(replies):
-        reply, = replies
+        (reply,) = replies
         try:
-            response = json.loads(reply.strip().removeprefix("```json").removeprefix("```").removesuffix("```"))
+            response = json.loads(
+                reply.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+            )
             rows = response[result_key]
             if not isinstance(rows, list):
                 raise ValueError()
@@ -73,7 +89,11 @@ def prepare_questions_assistance(root, state, fields):
                     seen.add(key)
                     result.append(suggestion)
         except (ValueError, KeyError, TypeError):
-            raise FormError("The model returned an unreadable suggestion. Try again or edit the question directly.") from None
+            raise FormError(
+                "The model returned an unreadable suggestion. Try again or edit the question directly."
+            ) from None
         return {result_key: result}
 
-    return AuthoringTask(prompt, [(label, json.dumps(payload, ensure_ascii=False, indent=2))], decode)
+    return AuthoringTask(
+        prompt, [(label, json.dumps(payload, ensure_ascii=False, indent=2))], decode
+    )

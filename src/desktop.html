@@ -1,48 +1,80 @@
 <!doctype html>
 <html lang="en" data-package-scope="$package_scope">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>LODEON Customizer</title>
-  <link rel="icon" href="$favicon" data-day="$favicon" data-night="$favicon_dark">
-  <script>$theme_script</script>
-  <style>$css</style>
-</head>
-<body>
-  <header class="ld-topbar customizer-topbar">
-    <a class="ld-brand" href="/" aria-label="LODEON Customizer home">
-      <img class="ld-brand-wordmark ld-brand-wordmark-light" src="$logo_light" alt="LODEON">
-      <img class="ld-brand-wordmark ld-brand-wordmark-dark" src="$logo_dark" alt="LODEON">
-      <span class="brand-name">Customizer</span>
-    </a>
-    $connection
-    <div class="ld-actions">
-      $action
-      <div class="ld-action-group ld-utility-actions">
-        $connection_status
-        <span data-customizer-theme></span>
-        <button class="ld-icon-button" type="button" data-help aria-label="Help" title="Help" aria-haspopup="dialog" aria-controls="customizer-help"></button>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>LODEON Customizer</title>
+    <link rel="icon" href="$favicon" data-day="$favicon" data-night="$favicon_dark" />
+    <!-- prettier-ignore -->
+    <script>$theme_script</script>
+    <style>
+      $css
+    </style>
+  </head>
+  <body>
+    <header class="ld-topbar customizer-topbar">
+      <a class="ld-brand" href="/" aria-label="LODEON Customizer home">
+        <img class="ld-brand-wordmark ld-brand-wordmark-light" src="$logo_light" alt="LODEON" />
+        <img class="ld-brand-wordmark ld-brand-wordmark-dark" src="$logo_dark" alt="LODEON" />
+        <span class="brand-name">Customizer</span>
+      </a>
+      $connection
+      <div class="ld-actions">
+        $action
+        <div class="ld-action-group ld-utility-actions">
+          $connection_status
+          <span data-customizer-theme></span>
+          <button
+            class="ld-icon-button"
+            type="button"
+            data-help
+            aria-label="Help"
+            title="Help"
+            aria-haspopup="dialog"
+            aria-controls="customizer-help"
+          ></button>
+        </div>
       </div>
-    </div>
-  </header>
-  <main id="workspace">$content</main>
-  $context_help
-  <dialog id="customizer-help" class="ld-modal customizer-help" aria-labelledby="customizer-help-title">
-    <header class="ld-modal-header">
-      <strong id="customizer-help-title">LODEON Customizer Help</strong>
-      <form method="dialog"><button class="ld-icon-button" aria-label="Close help" autofocus data-help-close>$close_icon</button></form>
     </header>
-    <div class="ld-modal-body">
-      <h2>Work in one package</h2>
-      <p>Open your package on Home. Choose Models, Brokers or Knowledge Graphs in the sidebar. Imports copy selected entries into that same folder.</p>
-      <h2>Describe a knowledge graph</h2>
-      <p>Start with an endpoint. Open any profile section directly. While editing, the information buttons explain what a setting changes. Optional model suggestions can be reviewed before you apply them.</p>
-      <h2>Connect a workbench</h2>
-      <p>Save the address of your LODEON instance in the header. In that tab open <strong>Settings → Customize Workbench → Connect</strong>. The green Connected chip shows that a tab has connected to this Customizer.</p>
-      <p><a href="https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/" target="_blank" rel="noreferrer">Read the full user guide</a></p>
-      <h2>Build information</h2>
-      <dl>$build_facts</dl>
-    </div>
-  </dialog>
-</body>
+    <main id="workspace">$content</main>
+    $context_help
+    <dialog id="customizer-help" class="ld-modal customizer-help" aria-labelledby="customizer-help-title">
+      <header class="ld-modal-header">
+        <strong id="customizer-help-title">LODEON Customizer Help</strong>
+        <form method="dialog">
+          <button class="ld-icon-button" aria-label="Close help" autofocus data-help-close>
+            $close_icon
+          </button>
+        </form>
+      </header>
+      <div class="ld-modal-body">
+        <h2>Work in one package</h2>
+        <p>
+          Open your package on Home. Choose Models, Brokers or Knowledge Graphs in the sidebar. Imports copy
+          selected entries into that same folder.
+        </p>
+        <h2>Describe a knowledge graph</h2>
+        <p>
+          Start with an endpoint. Open any profile section directly. While editing, the information buttons
+          explain what a setting changes. Optional model suggestions can be reviewed before you apply them.
+        </p>
+        <h2>Connect a workbench</h2>
+        <p>
+          Save the address of your LODEON instance in the header. In that tab open
+          <strong>Settings → Customize Workbench → Connect</strong>. The green Connected chip shows that a tab
+          has connected to this Customizer.
+        </p>
+        <p>
+          <a
+            href="https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/"
+            target="_blank"
+            rel="noreferrer"
+            >Read the full user guide</a
+          >
+        </p>
+        <h2>Build information</h2>
+        <dl>$build_facts</dl>
+      </div>
+    </dialog>
+  </body>
 </html>

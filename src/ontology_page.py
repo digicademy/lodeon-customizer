@@ -11,8 +11,14 @@ from .configuration import ConfigError, config_revision
 from .desktop import page, send_editor
 from .graph_layout import graph_layout
 from .import_source import local_path, mapping
-from .model_form import FormError
-from .ontology_files import available_ontologies, builder_files, file_terms, prepare_uploads, save_ontologies
+from .errors import FormError
+from .ontology_files import (
+    available_ontologies,
+    builder_files,
+    file_terms,
+    prepare_uploads,
+    save_ontologies,
+)
 from .workspace_ui import area_icon, lead, template, workspace_dialog, workspace_footer
 
 RUN_ID = uuid4().hex
@@ -22,8 +28,12 @@ def read_submission(handler):
     if handler.headers.get_all("Origin") != ["http://" + handler.headers["Host"]]:
         raise ValueError("denied")
     sizes = handler.headers.get_all("Content-Length", [])
-    if ("Transfer-Encoding" in handler.headers or len(sizes) != 1 or not sizes[0].isdecimal()
-            or handler.headers.get_content_type() != "multipart/form-data"):
+    if (
+        "Transfer-Encoding" in handler.headers
+        or len(sizes) != 1
+        or not sizes[0].isdecimal()
+        or handler.headers.get_content_type() != "multipart/form-data"
+    ):
         raise ValueError("invalid_request")
     size = int(sizes[0])
     if not 0 < size <= 64 * 1024 * 1024:
@@ -32,7 +42,8 @@ def read_submission(handler):
     if "\r" in header or "\n" in header:
         raise ValueError("invalid_request")
     form = BytesParser(policy=policy.default).parsebytes(
-        b"Content-Type: " + header.encode("ascii") + b"\r\n\r\n" + handler.rfile.read(size))
+        b"Content-Type: " + header.encode("ascii") + b"\r\n\r\n" + handler.rfile.read(size)
+    )
     if not form.is_multipart() or form.defects:
         raise ValueError("invalid_request")
     fields, uploads = {}, []
@@ -48,7 +59,10 @@ def read_submission(handler):
             fields[name] = raw.decode("utf-8")
         else:
             raise ValueError("invalid_request")
-    if set(fields) != {"action", "revision", "paths"} or fields["action"] not in {"inspect", "save"}:
+    if set(fields) != {"action", "revision", "paths"} or fields["action"] not in {
+        "inspect",
+        "save",
+    }:
         raise ValueError("invalid_request")
     names = json.loads(fields["paths"])
     if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
@@ -57,10 +71,15 @@ def read_submission(handler):
 
 
 def drop_zone(empty=False):
-    text = ('Drop an ontology file here <span>or browse Turtle and RDF/XML files</span>' if empty
-            else 'Drop ontology files here or browse…')
-    return (f'<label class="ui-drop file-drop{" onto-drop" if empty else ""}">{text}'
-            '<input type="file" accept=".ttl,.rdf,.owl" multiple></label>')
+    text = (
+        "Drop an ontology file here <span>or browse Turtle and RDF/XML files</span>"
+        if empty
+        else "Drop ontology files here or browse…"
+    )
+    return (
+        f'<label class="ui-drop file-drop{" onto-drop" if empty else ""}">{text}'
+        '<input type="file" accept=".ttl,.rdf,.owl" multiple></label>'
+    )
 
 
 def screen(handler, key, label, revision, graph, root, doc):
@@ -70,23 +89,47 @@ def screen(handler, key, label, revision, graph, root, doc):
         try:
             terms[name] = file_terms(root, name)
         except (FormError, OSError) as error:
-            terms[name] = {"error": str(error) if isinstance(error, FormError) else f"Cannot read {name}."}
+            terms[name] = {
+                "error": str(error) if isinstance(error, FormError) else f"Cannot read {name}."
+            }
     available, issues = available_ontologies(root, doc)
     address = graph.get("sparql", {}).get("endpoint")
-    data = {"terms": terms, "linked": linked, "available": available, "revision": revision, "endpoint": bool(address),
-            "designer": "/graphs/query-builder/" + quote(key, safe=""), "label": label, "run": RUN_ID}
+    data = {
+        "terms": terms,
+        "linked": linked,
+        "available": available,
+        "revision": revision,
+        "endpoint": bool(address),
+        "designer": "/graphs/query-builder/" + quote(key, safe=""),
+        "label": label,
+        "run": RUN_ID,
+    }
     notice = "".join(f'<p class="small">{escape(issue)}</p>' for issue in issues)
-    dialog = workspace_dialog("ontology-picker", "Choose an ontology",
-             '<h3>From this package</h3>' + notice + '<div class="source-picker"></div>'
-             '<h3>From this computer</h3>' + drop_zone() + '<p class="small">Turtle and RDF/XML files are read locally.</p>'
-             '<p class="feedback error" role="alert" hidden></p>',
-             '<button class="ld-button" type="button" data-dialog-close>Cancel</button>')
-    body = template("ontologies.html").substitute(lead=lead("Ontologies", "The Assistant can look up terms from these files when it writes a query."),
-               state=escape(json.dumps(data), quote=True), linked=escape(json.dumps(linked, separators=(",", ":")), quote=True),
-               file_icon=area_icon("files"), drop=drop_zone(True), dialog=dialog)
+    dialog = workspace_dialog(
+        "ontology-picker",
+        "Choose an ontology",
+        "<h3>From this package</h3>" + notice + '<div class="source-picker"></div>'
+        "<h3>From this computer</h3>"
+        + drop_zone()
+        + '<p class="small">Turtle and RDF/XML files are read locally.</p>'
+        '<p class="feedback error" role="alert" hidden></p>',
+        '<button class="ld-button" type="button" data-dialog-close>Cancel</button>',
+    )
+    body = template("ontologies.html").substitute(
+        lead=lead(
+            "Ontologies", "The Assistant can look up terms from these files when it writes a query."
+        ),
+        state=escape(json.dumps(data), quote=True),
+        linked=escape(json.dumps(linked, separators=(",", ":")), quote=True),
+        file_icon=area_icon("files"),
+        drop=drop_zone(True),
+        dialog=dialog,
+    )
     actions = '<button class="ld-button" id="ontology-finish" type="submit" form="ontology-files">Done</button>'
     if not address:
-        actions += f'<a class="ld-button" href="/graphs/edit/{quote(key, safe="")}">Open connection</a>'
+        actions += (
+            f'<a class="ld-button" href="/graphs/edit/{quote(key, safe="")}">Open connection</a>'
+        )
     footer = workspace_footer("Ontology settings · " + label, actions)
     frame = graph_layout(key, label, body, "ontologies", server=handler.server, footer=footer)
     return send_editor(handler, frame, 200, area=None, title="Ontologies", scripts=("ontology.js",))
@@ -109,7 +152,9 @@ def handle(handler):
             if graph is None:
                 if submission:
                     raise ConfigError("config_changed")
-                return page(handler, "This graph is no longer in the selected package.", 404, area="graphs")
+                return page(
+                    handler, "This graph is no longer in the selected package.", 404, area="graphs"
+                )
             if submission is None:
                 return screen(handler, key, graph.get("label", key), revision, graph, root, doc)
             action, stamp, names, uploads = submission
@@ -120,7 +165,10 @@ def handle(handler):
             if action == "inspect":
                 if set(names).intersection(builder_files(doc)):
                     raise FormError("That file is a registered visual query builder configuration.")
-                entries = [{"path": path, "terms": file_terms(root, path, files.get(path))} for path in [*names, *files]]
+                entries = [
+                    {"path": path, "terms": file_terms(root, path, files.get(path))}
+                    for path in [*names, *files]
+                ]
                 return handler._reply(200, {"entries": entries})
             save_ontologies(config, key, revision, names, files, doc)
             server.grants.catalog_changed(graphs=True)
@@ -128,8 +176,13 @@ def handle(handler):
     except (ConfigError, FormError, OSError) as error:
         stale = isinstance(error, ConfigError) and str(error) == "config_changed"
         status = 409 if stale else 400
-        message = ("The package changed. Reopen Ontologies before saving." if stale else str(error)
-                   if isinstance(error, FormError) else "Could not read or save the selected package.")
+        message = (
+            "The package changed. Reopen Ontologies before saving."
+            if stale
+            else str(error)
+            if isinstance(error, FormError)
+            else "Could not read or save the selected package."
+        )
         if handler.command == "GET":
             return page(handler, message, status, area="graphs")
         return handler._reply(status, {"message": message})

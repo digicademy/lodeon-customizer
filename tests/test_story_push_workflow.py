@@ -14,7 +14,7 @@ import yaml
 
 from lodeon_customizer import story_git_pull, story_git_push, story_sync
 from lodeon_customizer.grants import Grants
-from lodeon_customizer.model_form import FormError
+from lodeon_customizer.errors import FormError
 from lodeon_customizer.story_destinations import StoryDestinations
 from lodeon_customizer.story_outputs import ARCHIVE, PROJECT, story_outputs
 from lodeon_customizer.story_settings_page import _view

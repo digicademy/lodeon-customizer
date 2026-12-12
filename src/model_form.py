@@ -11,29 +11,62 @@ from urllib.parse import urlsplit
 
 from dotenv import set_key
 from lodeon_model_runtime.profiles import (
-    ModelProfileContractError, PROVIDER_CAPABILITIES, validate_model_profile_contract,
+    ModelProfileContractError,
+    PROVIDER_CAPABILITIES,
+    validate_model_profile_contract,
 )
 
 from .configuration import ConfigError, read_model_environment, update_settings
-from .form_fields import DEFAULT_HELP, TEMPERATURE_HELP, TOP_P_HELP, form_field
+from .errors import FormError
 
 
-class FormError(ValueError):
-    """A user-facing local error that contains no submitted value."""
-
-
-PROVIDERS = {"ollama": "Ollama", "openai": "OpenAI", "anthropic": "Anthropic",
-             "openai-compatible": "OpenAI-compatible"}
-ENDPOINTS = {"ollama": "http://127.0.0.1:11434", "openai": "https://api.openai.com/v1",
-             "anthropic": "https://api.anthropic.com"}
-LIMITS = {"maxOutputTokens": "Output tokens", "maxInputCharacters": "Input characters",
-          "modelRequestTimeoutSeconds": "Request timeout (seconds)", "maxToolCallsPerTurn": "Tool calls per turn",
-          "maxUserMessageCharacters": "User message characters", "maxChatRequestsPerMinute": "Chat requests per minute"}
-RATES = {"inputPerMillionTokens": "Input", "outputPerMillionTokens": "Output",
-         "cachedInputPerMillionTokens": "Cached input", "cacheWritePerMillionTokens": "Cache writes"}
-FIELDS = {"original", "revision", "id", "label", "description", "provider", "model", "endpoint",
-          "credential", "keyRevision", "secret", "default", "temperature", "topP", "reasoningEffort", "cache",
-          "keepAlive", "currency", *LIMITS, *RATES}
+PROVIDERS = {
+    "ollama": "Ollama",
+    "openai": "OpenAI",
+    "anthropic": "Anthropic",
+    "openai-compatible": "OpenAI-compatible",
+}
+ENDPOINTS = {
+    "ollama": "http://127.0.0.1:11434",
+    "openai": "https://api.openai.com/v1",
+    "anthropic": "https://api.anthropic.com",
+}
+LIMITS = {
+    "maxOutputTokens": "Output tokens",
+    "maxInputCharacters": "Input characters",
+    "modelRequestTimeoutSeconds": "Request timeout (seconds)",
+    "maxToolCallsPerTurn": "Tool calls per turn",
+    "maxUserMessageCharacters": "User message characters",
+    "maxChatRequestsPerMinute": "Chat requests per minute",
+}
+RATES = {
+    "inputPerMillionTokens": "Input",
+    "outputPerMillionTokens": "Output",
+    "cachedInputPerMillionTokens": "Cached input",
+    "cacheWritePerMillionTokens": "Cache writes",
+}
+FIELDS = {
+    "original",
+    "revision",
+    "id",
+    "label",
+    "description",
+    "provider",
+    "model",
+    "endpoint",
+    "credential",
+    "keyRevision",
+    "secret",
+    "default",
+    "temperature",
+    "topP",
+    "reasoningEffort",
+    "cache",
+    "keepAlive",
+    "currency",
+    *LIMITS,
+    *RATES,
+}
 
 
 def values_for(key, profile, default):
@@ -43,11 +76,15 @@ def values_for(key, profile, default):
         credential = "inline"
     elif "apiKeyEnv" in profile:
         credential = "personal"
-    fields.update(id=key, original=key, provider=profile.get("provider", "ollama"),
-                  endpoint=profile.get("baseURL", ""),
-                  credential=credential,
-                  default="on" if key and key == default else "",
-                  keepAlive=profile.get("ollama", {}).get("keepAlive", ""))
+    fields.update(
+        id=key,
+        original=key,
+        provider=profile.get("provider", "ollama"),
+        endpoint=profile.get("baseURL", ""),
+        credential=credential,
+        default="on" if key and key == default else "",
+        keepAlive=profile.get("ollama", {}).get("keepAlive", ""),
+    )
     caching = profile.get("promptCaching", {})
     fields["cache"] = caching.get("retention", "default") if caching.get("enabled") else "off"
     for group in ("generation", "limits", "cost"):
@@ -83,8 +120,11 @@ def _group(profile, name, changes):
 
 
 def dependent_brokers(assistant, key):
-    return [name for name, broker in assistant.get("modelBrokers", {}).items()
-            if key in broker.get("members", {})]
+    return [
+        name
+        for name, broker in assistant.get("modelBrokers", {}).items()
+        if key in broker.get("members", {})
+    ]
 
 
 def remove_profile(path, section, key, revision, check):
@@ -120,7 +160,9 @@ def save_model(path, fields, check):
     if not key:
         key = re.sub(r"[^a-z0-9]+", "-", fields["label"].lower()).strip("-")
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", key):
-        raise FormError("Choose a profile ID starting with a letter, using letters, digits, hyphens or underscores.")
+        raise FormError(
+            "Choose a profile ID starting with a letter, using letters, digits, hyphens or underscores."
+        )
     if original and original != key:
         raise FormError("The ID of an existing profile is fixed.")
 
@@ -146,11 +188,18 @@ def save_model(path, fields, check):
             endpoint = endpoint or ENDPOINTS.get(provider, "")
             try:
                 parsed = urlsplit(endpoint)
-                if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None or parsed.fragment:
+                if (
+                    parsed.scheme not in {"http", "https"}
+                    or not parsed.hostname
+                    or parsed.username is not None
+                    or parsed.fragment
+                ):
                     raise ValueError()
                 _ = parsed.port
             except ValueError:
-                raise FormError("Enter an absolute HTTP or HTTPS endpoint without credentials or a fragment.") from None
+                raise FormError(
+                    "Enter an absolute HTTP or HTTPS endpoint without credentials or a fragment."
+                ) from None
             profile.pop("baseURLEnv", None)
             profile["baseURL"] = endpoint
 
@@ -176,19 +225,41 @@ def save_model(path, fields, check):
         elif mode != "inline" or "apiKey" not in profile:
             raise FormError("Select a valid provider key option.")
 
-        _group(profile, "generation", {"temperature": _number(fields["temperature"], "temperature", float),
-                                      "topP": _number(fields["topP"], "top P", float),
-                                      "reasoningEffort": fields["reasoningEffort"]})
-        _group(profile, "limits", {k: _number(fields[k], label, int) for k, label in LIMITS.items()})
-        _group(profile, "cost", {"currency": fields["currency"].strip().upper(),
-                                 **{k: _number(fields[k], label, float) for k, label in RATES.items()}})
+        _group(
+            profile,
+            "generation",
+            {
+                "temperature": _number(fields["temperature"], "temperature", float),
+                "topP": _number(fields["topP"], "top P", float),
+                "reasoningEffort": fields["reasoningEffort"],
+            },
+        )
+        _group(
+            profile, "limits", {k: _number(fields[k], label, int) for k, label in LIMITS.items()}
+        )
+        _group(
+            profile,
+            "cost",
+            {
+                "currency": fields["currency"].strip().upper(),
+                **{k: _number(fields[k], label, float) for k, label in RATES.items()},
+            },
+        )
         _group(profile, "ollama", {"keepAlive": fields["keepAlive"].strip()})
-        _group(profile, "promptCaching", {"enabled": fields["cache"] != "off",
-                                         "retention": "default" if fields["cache"] == "off" else fields["cache"]})
+        _group(
+            profile,
+            "promptCaching",
+            {
+                "enabled": fields["cache"] != "off",
+                "retention": "default" if fields["cache"] == "off" else fields["cache"],
+            },
+        )
         try:
             validate_model_profile_contract(key, profile)
         except ModelProfileContractError as error:
-            field = str(error.variables.get("field", "")).removeprefix(f"assistant.modelProfiles.{key}.")
+            field = str(error.variables.get("field", "")).removeprefix(
+                f"assistant.modelProfiles.{key}."
+            )
             raise FormError(f"Check {field} for the selected provider.") from None
         if fields.get("default") == "on":
             assistant["defaultModel"] = key
@@ -196,10 +267,13 @@ def save_model(path, fields, check):
             assistant.pop("defaultModel")
 
     with ExitStack() as transaction:
+
         def validate(candidate):
             models = check(candidate)
             if secret:
-                transaction.enter_context(_store_key(path.parent, variable, fields["keyRevision"], secret))
+                transaction.enter_context(
+                    _store_key(path.parent, variable, fields["keyRevision"], secret)
+                )
             return models
 
         return key, update_settings(path, fields["revision"], validate, edit)
@@ -245,52 +319,3 @@ def _store_key(root, variable, revision, value):
                 else:
                     path.unlink()
             raise
-
-
-def render_fields(values, profile, key_note):
-    """Render the same editable values for a fresh profile, a saved profile or a rejected edit."""
-    def field(name, label, help_text, **options):
-        return form_field(name, label, help_text, value=values.get(name, ""), workspace=True, **options)
-
-    def choices(items):
-        return {x: x for x in items}
-
-    limit_help = {
-        "maxOutputTokens": "Maximum tokens a single completion may generate.",
-        "maxInputCharacters": "Maximum input size in characters for a model call.",
-        "modelRequestTimeoutSeconds": "How long to wait for one provider request.",
-        "maxToolCallsPerTurn": "Maximum number of tool calls allowed in one Assistant turn.",
-        "maxUserMessageCharacters": "Maximum length of a single user message in characters.",
-        "maxChatRequestsPerMinute": "Maximum chat requests per minute for this profile.",
-    }
-    rate_help = {
-        "inputPerMillionTokens": "Price for one million ordinary input tokens.",
-        "outputPerMillionTokens": "Price for one million generated output tokens.",
-        "cachedInputPerMillionTokens": "Price for reading one million cached input tokens.",
-        "cacheWritePerMillionTokens": "Price for writing one million tokens to the prompt cache.",
-    }
-    credentials = {"auto": "Use provider default", "personal": "Use a personal API key", "none": "No API key"}
-    if values.get("credential") == "inline":
-        credentials["inline"] = "Keep the configured key"
-    return {
-        "basic": field("label", "Display name", "Name shown in the Assistant model selector.", attrs='required placeholder="My Ollama"') +
-                 field("provider", "Provider", "Choose the API used by the model server.", options=PROVIDERS) +
-                 field("model", "Provider model name", "Enter the exact identifier used by the provider or the name from ollama list.", attrs='required placeholder="gemma4:12b"') +
-                 field("endpoint", "Endpoint URL", "Enter the provider’s base URL. Ollama, OpenAI and Anthropic have a default address. OpenAI-compatible providers need an address.",
-                       kind="url", attrs=('placeholder="Use package setting"' if profile.get("baseURLEnv") else 'placeholder="Provider default"'),
-                       note="This package supplies the endpoint. Enter a URL to replace that setting." if profile.get("baseURLEnv") else "") +
-                 field("description", "Description", "Describe the tasks this model handles well. This text appears in Model information.", kind="textarea", wide=True, attrs='rows="4"'),
-        "authentication": field("credential", "Authentication method", "OpenAI and Anthropic use a personal API key. For other providers, the default uses a key if you enter one.", options=credentials) +
-                          form_field("secret", "Provider API key", "Save model stores this key in the open package’s private .env file. Leave the field empty to keep a saved key.",
-                                     workspace=True, kind="password", attrs='autocomplete="new-password"', note=key_note),
-        "default_field": field("default", "Use as my default model", DEFAULT_HELP, kind="checkbox", attrs="checked" if values.get("default") == "on" else ""),
-        "generation": field("temperature", "Temperature", TEMPERATURE_HELP, kind="number", attrs='min="0" max="2" step="any"') +
-                      field("topP", "Top P", TOP_P_HELP, kind="number", attrs='min="0.000001" max="1" step="any"') +
-                      field("reasoningEffort", "Reasoning effort", "Request a reasoning level on models that support it. Leave at provider default otherwise.", options={"": "Provider default", **choices(("none","minimal","low","medium","high","xhigh","max"))}) +
-                      field("cache", "Prompt cache retention", "Choose how long the provider may keep reusable prompt input when it supports caching.", options={"off": "Caching disabled", **choices(("default","5m","1h","24h"))}) +
-                      field("keepAlive", "Ollama keep-alive", "How long Ollama should keep the model loaded after a request, for example 5m.", attrs='placeholder="e.g. 5m"'),
-        "limits": "".join(field(k, label, limit_help[k], kind="number", attrs='min="1" step="1"') for k, label in LIMITS.items()),
-        "pricing": field("currency", "Currency", "Three-letter currency code for the rates below, for example USD.", attrs='maxlength="3" placeholder="USD"') +
-                   "".join(field(k, label, rate_help[k], kind="number", attrs='min="0" step="any"') for k, label in RATES.items()),
-        "identifiers": field("id", "Profile ID", "Stable identifier used in configuration and broker assignments. Leave blank when creating a model to derive it from the display name.", attrs="readonly" if values.get("original") else 'placeholder="Generated from display name"'),
-    }

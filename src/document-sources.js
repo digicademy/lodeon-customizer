@@ -4,7 +4,7 @@
   if (!workspace) return;
   const sources = JSON.parse(workspace.dataset.sources);
   const browseDialog = workspace.querySelector("#doc-browse");
-  const names = {ragflow: "RAGFlow", zotero: "Zotero"};
+  const names = { ragflow: "RAGFlow", zotero: "Zotero" };
   const noticeKey = "document-connection-notice:" + workspace.dataset.context;
   const notice = workspace.querySelector("[data-doc-notice]");
   const savedNotice = sessionStorage.getItem(noticeKey);
@@ -19,20 +19,28 @@
     node.className = cls;
     return node;
   };
-  for (const gear of workspace.querySelectorAll("[data-doc-gear]")) gear.innerHTML = workspaceUiIcon("settings");
+  for (const gear of workspace.querySelectorAll("[data-doc-gear]"))
+    gear.innerHTML = workspaceUiIcon("settings");
 
   async function send(path, fields, signal) {
     const response = await fetch(workspace.dataset.docUrl + "/" + path, {
-      method: "POST", mode: "same-origin", redirect: "error", cache: "no-store", signal,
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({...fields, context: workspace.dataset.context})
+      method: "POST",
+      mode: "same-origin",
+      redirect: "error",
+      cache: "no-store",
+      signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...fields, context: workspace.dataset.context })
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Reopen External Tools and try again.");
+    if (!response.ok)
+      throw new Error(
+        typeof result.error === "string" ? result.error : "Reopen External Tools and try again."
+      );
     return result;
   }
   function request(kind, operation, fields) {
-    return send(kind + "/" + operation, {...fields, revision: sources[kind]?.revision || ""});
+    return send(kind + "/" + operation, { ...fields, revision: sources[kind]?.revision || "" });
   }
 
   function feedback(dialog, message = "", error = false) {
@@ -43,23 +51,35 @@
     if (error) alert.focus();
   }
   function errorMessage(error) {
-    return error instanceof TypeError ? "The local Customizer could not be reached. Check the connection and try again." : error.message;
+    return error instanceof TypeError
+      ? "The local Customizer could not be reached. Check the connection and try again."
+      : error.message;
   }
   const review = bindDocumentReview(workspace, sources, send, element, feedback, errorMessage);
   const updates = new BroadcastChannel("lodeon-document-connections");
-  updates.addEventListener("message", event => {
+  updates.addEventListener("message", (event) => {
     if (event.data === workspace.dataset.context) review.invalidated();
   });
-  window.addEventListener("pageshow", event => { if (event.persisted) window.location.reload(); });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) window.location.reload();
+  });
 
   function showRecords(data, kind) {
     const rag = kind === "ragflow";
-    const {records, label} = data;
+    const { records, label } = data;
     const noun = rag ? "document" : "item";
     const box = browseDialog.querySelector("[data-doc-records]");
-    box.replaceChildren(element("h3", label), element("p", records.length + " " + noun + (records.length === 1 ? "" : "s"), "kg-note"));
+    box.replaceChildren(
+      element("h3", label),
+      element("p", records.length + " " + noun + (records.length === 1 ? "" : "s"), "kg-note")
+    );
     if (!records.length) {
-      box.append(element("p", "This " + (rag ? "dataset" : sources[kind].target ? "collection" : "library") + " is empty."));
+      box.append(
+        element(
+          "p",
+          "This " + (rag ? "dataset" : sources[kind].target ? "collection" : "library") + " is empty."
+        )
+      );
       return;
     }
     const list = element("ul", "", "doc-records");
@@ -67,8 +87,9 @@
       const item = element("li", "", "doc-record");
       const text = element("div", "");
       text.append(element("strong", row.title));
-      const files = rag ? [row.filename] : row.attachments.map(file => file.filename || file.title);
-      for (const file of files.filter(Boolean)) text.append(element("small", (rag ? "" : "Attachment · ") + file));
+      const files = rag ? [row.filename] : row.attachments.map((file) => file.filename || file.title);
+      for (const file of files.filter(Boolean))
+        text.append(element("small", (rag ? "" : "Attachment · ") + file));
       if (!rag && !files.length) text.append(element("small", "No attachment"));
       item.append(text, element("span", rag ? row.status : row.type, "doc-chip"));
       list.append(item);
@@ -109,12 +130,11 @@
     const rag = kind === "ragflow";
     const settings = document.getElementById("doc-settings-" + kind);
     const form = settings.querySelector("form");
-    const field = name => form.elements.namedItem(name);
+    const field = (name) => form.elements.namedItem(name);
     const target = field(kind + "-target");
     const picker = settings.querySelector("[data-target]");
     const key = field(kind + "-key");
     const remember = field(kind + "-remember");
-    const test = settings.querySelector('[data-doc-action="test"]');
     const save = settings.querySelector('[data-doc-action="save"]');
     let tested = false;
     let busy = false;
@@ -124,10 +144,16 @@
       const isPublic = !rag && field("doc-public").checked;
       settings.querySelector("[data-private-key]").hidden = isPublic;
       key.disabled = remember.disabled = isPublic;
-      if (isPublic) { key.value = ""; remember.checked = false; }
-      const sameSource = current && (rag
-        ? field("doc-server").value.trim().replace(/\/+$/, "") === current.server.replace(/\/+$/, "")
-        : field("doc-library-id").value.trim() === current.libraryId && field("doc-library-type").value === current.libraryType);
+      if (isPublic) {
+        key.value = "";
+        remember.checked = false;
+      }
+      const sameSource =
+        current &&
+        (rag
+          ? field("doc-server").value.trim().replace(/\/+$/, "") === current.server.replace(/\/+$/, "")
+          : field("doc-library-id").value.trim() === current.libraryId &&
+            field("doc-library-type").value === current.libraryType);
       key.required = !isPublic && (!sameSource || current.public);
     }
     function resetTest() {
@@ -150,14 +176,26 @@
       }
       settings.showModal();
     }
-    settings.addEventListener("close", () => { generation++; key.value = ""; });
-    form.addEventListener("input", event => {
+    settings.addEventListener("close", () => {
+      generation++;
+      key.value = "";
+    });
+    form.addEventListener("input", (event) => {
       if (![target, remember].includes(event.target)) resetTest();
     });
     function fields() {
-      const source = rag ? {server: field("doc-server").value.trim()}
-        : {libraryType: field("doc-library-type").value, libraryId: field("doc-library-id").value.trim(), public: field("doc-public").checked};
-      return {...source, key: key.disabled ? "" : key.value, remember: !remember.disabled && remember.checked};
+      const source = rag
+        ? { server: field("doc-server").value.trim() }
+        : {
+            libraryType: field("doc-library-type").value,
+            libraryId: field("doc-library-id").value.trim(),
+            public: field("doc-public").checked
+          };
+      return {
+        ...source,
+        key: key.disabled ? "" : key.value,
+        remember: !remember.disabled && remember.checked
+      };
     }
     async function act(operation) {
       if (busy || (operation !== "disconnect" && !form.reportValidity())) return;
@@ -168,9 +206,14 @@
       }
       const stamp = ++generation;
       busy = true;
-      const controls = [...settings.querySelectorAll("input, select, button")].filter(control => !control.disabled);
+      const controls = [...settings.querySelectorAll("input, select, button")].filter(
+        (control) => !control.disabled
+      );
       for (const control of controls) control.disabled = true;
-      feedback(settings, ({test: "Testing connection…", save: "Reading selection…", disconnect: "Disconnecting…"})[operation]);
+      feedback(
+        settings,
+        { test: "Testing connection…", save: "Reading selection…", disconnect: "Disconnecting…" }[operation]
+      );
       try {
         const result = await request(kind, operation, payload);
         if (!settings.open || stamp !== generation) return;
@@ -180,11 +223,19 @@
           window.location.reload();
           return;
         }
-        target.replaceChildren(...result.choices.map(choice => new Option(choice.label, choice.id)));
-        if (current && [...target.options].some(option => option.value === current.target)) target.value = current.target;
+        target.replaceChildren(...result.choices.map((choice) => new Option(choice.label, choice.id)));
+        if (current && [...target.options].some((option) => option.value === current.target))
+          target.value = current.target;
         tested = target.options.length > 0;
         picker.hidden = !tested;
-        feedback(settings, tested ? (rag ? "Dataset list available." : "Library available.") : "No datasets are available to this key.");
+        feedback(
+          settings,
+          tested
+            ? rag
+              ? "Dataset list available."
+              : "Library available."
+            : "No datasets are available to this key."
+        );
       } catch (error) {
         if (!settings.open || stamp !== generation) return;
         if (operation === "test") {
@@ -199,18 +250,27 @@
         if (operation === "test" && tested && settings.open) target.focus();
       }
     }
-    settings.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
-    settings.addEventListener("click", event => {
-      if (busy && event.target === settings) event.stopImmediatePropagation();
-      else if (event.target.closest('[data-doc-action="test"]')) act("test");
-      else if (event.target.closest('[data-doc-action="disconnect"]')) act("disconnect");
-    }, true);
-    form.addEventListener("submit", event => { event.preventDefault(); act(tested ? "save" : "test"); });
+    settings.addEventListener("cancel", (event) => {
+      if (busy) event.preventDefault();
+    });
+    settings.addEventListener(
+      "click",
+      (event) => {
+        if (busy && event.target === settings) event.stopImmediatePropagation();
+        else if (event.target.closest('[data-doc-action="test"]')) act("test");
+        else if (event.target.closest('[data-doc-action="disconnect"]')) act("disconnect");
+      },
+      true
+    );
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      act(tested ? "save" : "test");
+    });
     const card = workspace.querySelector('[data-doc-source="' + kind + '"]');
     card.querySelector('[data-doc-action="configure"]').addEventListener("click", open);
     card.querySelector('[data-doc-action="browse"]')?.addEventListener("click", () => browse(kind));
   }
-  workspace.addEventListener("click", event => {
+  workspace.addEventListener("click", (event) => {
     event.target.closest('[data-doc-action="close"]')?.closest("dialog")?.close();
   });
 })();
