@@ -123,12 +123,13 @@ def assignment_sections(fields, shared_with, show_prompt_id):
     prompt_id = (workspace_field("prompt", "Routing prompt ID", fields["prompt"],
                                  "Keep the ID to edit this prompt. Enter a new ID to save a separate copy for this broker.")
                  if show_prompt_id else hidden("prompt", fields["prompt"]))
-    objective = workspace_field("objective", "Routing objective", fields["objective"],
+    objective = workspace_field("objective", "Routing objective (optional)", fields["objective"],
                                 "Describe what should matter most when choosing a candidate. "
-                                "Your instructions can refer to this value with {{objective}}.", required=True)
+                                "Your instructions can refer to this value with {{objective}}.")
     router = ('<section class="broker-step">' + step(2, "Set up the router", "The router chooses one of the candidates assigned to a "
-              "routed task. Every broker stores a router model and objective. Fixed tasks go directly to their assigned worker.")
-              + '<p class="broker-guidance">Choose the model that will decide which candidate handles each routed task.</p>'
+              "routed task. Fixed tasks go directly to their assigned worker.")
+              + '<p class="broker-guidance">Leave the router empty when every task has a fixed worker. '
+                'For routed tasks, choose the model that selects a candidate and give it routing instructions.</p>'
               + slot("router", fields["router"], "Router model", "Drop a selected model here")
               + '<div class="broker-instruction">' + objective + instructions
               + '<p class="small">One prompt for the whole broker. For example, “For query writing, prefer a candidate '

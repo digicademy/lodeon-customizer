@@ -54,7 +54,7 @@ def screen(handler, root, key, state):
                    '<button type="button" class="ld-button" data-dialog-close autofocus>Cancel</button>'
                    '<button type="button" class="ld-button ui-danger" data-qb-confirm>Delete path</button>')
                + workspace_dialog("qb-review", "Review generated files",
-                   '<p>These files contain independent edits. Compare the saved and generated versions before replacing them.</p>'
+                   '<p>The generated files differ from the saved versions. Compare them before saving.</p>'
                    '<div id="qb-comparison"></div>', '<button type="button" class="ld-button" data-dialog-close>Keep editing</button>'
                    '<button type="button" class="ld-button" id="qb-confirm">Replace reviewed files and save</button>'))
     body = template("query-builder.html").substitute(

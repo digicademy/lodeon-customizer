@@ -21,7 +21,7 @@ from .home_view import home_view
 from .graph_views import graph_overview
 from .instance_form import save_sampling
 from .folders import open_folder, pick_folder
-from .model_form import FIELDS, FormError, remove_profile, save_key, save_model, values_for
+from .model_form import FIELDS, FormError, remove_profile, save_model, values_for
 from .profiles import LocalModels
 
 PERSONAL_SECTIONS = {"models": ("modelProfiles", "model"), "brokers": ("modelBrokers", "broker")}
@@ -251,8 +251,7 @@ def local_action(handler):
         raise ValueError("invalid_request")
     expected = {"/models/remove": {"profile", "revision"}, "/brokers/remove": {"profile", "revision"},
                 "/broker": broker_form.FIELDS,
-                "/instance-model": {"profile", "revision", "temperature", "topP", "reset"}, "/folder": {"folder", "method", "current"}, "/package": {"packageId", "version", "revision"}, "/instance": {"instance", "revision"}, "/model": FIELDS,
-                "/model-key": {"profile", "revision", "keyRevision", "secret"}}[handler.path]
+                "/instance-model": {"profile", "revision", "temperature", "topP", "reset"}, "/folder": {"folder", "method", "current"}, "/package": {"packageId", "version", "revision"}, "/instance": {"instance", "revision"}, "/model": FIELDS}[handler.path]
     parsed = parse_qs(handler.rfile.read(size).decode("utf-8"), strict_parsing=True,
                       keep_blank_values=True, max_num_fields=None if handler.path == "/broker" else len(expected))
     if handler.path == "/broker":
@@ -332,13 +331,10 @@ def local_action(handler):
                 _, models = broker_form.save_broker(config, fields, check)
                 server.set_models(models)
                 location = "/brokers?saved"
-            elif is_model:
+            else:
                 _, models = save_model(config, fields, check)
                 server.set_models(models)
                 location = "/models?saved"
-            else:
-                save_key(config, fields)
-                location = "/models?saved=key"
         except (ValueError, OSError) as error:
             if handler.path.startswith("/graphs/"):
                 if str(error) == "config_changed":
@@ -364,9 +360,9 @@ def local_action(handler):
             if handler.path == "/instance-model":
                 return instance_page(handler, fields["profile"], message, 400, submitted=fields)
             if is_model:
+                if fields.pop("secret", ""):
+                    message += " Re-enter the API key before saving."
                 return model_page(handler, fields["original"], message=message, status=400, submitted=fields)
-            if handler.path == "/model-key":
-                return model_page(handler, fields["profile"], message=message, status=400)
             return page(handler, message, 400)
     return redirect(handler, location)
 

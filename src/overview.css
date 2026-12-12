@@ -41,6 +41,5 @@
 .native-form .profile-editor { padding: 0 0 0 1rem; border: 0; border-inline-start: 3px solid var(--lodeon-coral); }
 .native-form .fields { margin-top: .7rem; }
 .native-form .field:has(textarea) { grid-column: 1 / -1; }
-.native-form .key-entry { margin-top: 1.5rem; }
 .ld-button.ui-danger { color: var(--lodeon-danger); background: var(--lodeon-control); }
 .ld-button.ui-danger:not(:disabled):hover { border-color: var(--lodeon-danger); color: var(--lodeon-danger); }

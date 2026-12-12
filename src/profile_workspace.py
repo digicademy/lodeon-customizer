@@ -20,10 +20,10 @@ from .profile_compiler import compile_profile, new_source
 
 
 class DivergentOutputs(FormError):
-    """A reviewed save must explicitly replace these independently changed artifacts."""
+    """The saved files differ from what the current generator produces."""
 
     def __init__(self, files):
-        super().__init__("Review the independently edited output before replacing it in the Query Builder.")
+        super().__init__("The saved output differs from the generated files. Review the changes before replacing it.")
         self.files = files
 
 
@@ -162,10 +162,9 @@ def prepare_outputs(state, source):
     schema, ttl = generated
     values = [None, (json.dumps(schema, indent=2, ensure_ascii=False) + "\n").encode(), ttl.encode()]
     previous_source = editable_source(old_source, old_schema) if old_source else None
-    if previous_source == source:
-        return [old if old is not None else new for old, new in zip(state["original"], values)], {}
-    values[0] = source_bytes(old_source, source)
-    baseline = None
+    same_source = previous_source == source
+    values[0] = old_source if same_source else source_bytes(old_source, source)
+    baseline = generated if same_source else None
     divergence = {}
     for index, (old, new) in enumerate(zip((old_schema, old_ttl), generated), 1):
         if old is None:
@@ -189,7 +188,7 @@ def prepare_outputs(state, source):
         previous = baseline[index - 1]
         if previous is None:
             divergence[index] = None
-        elif equivalent_output(index, previous, new):
+        elif not same_source and equivalent_output(index, previous, new):
             values[index] = old
         elif not equivalent_output(index, existing, previous):
             divergence[index] = (json.dumps(previous, indent=2, ensure_ascii=False) + "\n" if index == 1 else previous).encode()

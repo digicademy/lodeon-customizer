@@ -67,6 +67,11 @@
   }
   function update(zone, ids) {
     zone.querySelector("input").value = ids.join(", ");
+    if (zone.dataset.role === "router") {
+      for (const field of ["objective", "content", "prompt"]) {
+        form.elements.namedItem(field).readOnly = !ids.length;
+      }
+    }
     render(zone, ids);
   }
   function select(model) {

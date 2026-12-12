@@ -55,14 +55,7 @@ def save_broker(config, form, check):
         members[name] = {"routingHint": hint.strip() or name}
     if not members or not form["label"].strip():
         raise FormError("Enter a broker name and at least one member.")
-    router = form["router"].strip()
-    if not router:
-        raise FormError("Place a selected model in the Router model slot before saving.")
-    policy = {"label": form["label"].strip(), "members": members, "tasks": {},
-              "router": {"model": router, "objective": form["objective"].strip(),
-                         "prompt": form["prompt"].strip() or f"{key}-routing"}}
-    if not ID.fullmatch(policy["router"]["prompt"]):
-        raise FormError("Choose a routing prompt ID starting with a letter.")
+    policy = {"label": form["label"].strip(), "members": members, "tasks": {}}
     if form["description"].strip():
         policy["description"] = form["description"].strip()
     for task in TASKS:
@@ -78,6 +71,19 @@ def save_broker(config, form, check):
         else:
             target["candidates"] = workers
         policy["tasks"][task] = target
+    routed = any(task["strategy"] == "routed" for task in policy["tasks"].values())
+    router = form["router"].strip()
+    if routed and not router:
+        raise FormError("Assign a router model to choose candidates for routed tasks.")
+    if router:
+        settings = {"model": router}
+        if objective := form["objective"].strip():
+            settings["objective"] = objective
+        if routed or form["content"].strip():
+            settings["prompt"] = form["prompt"].strip() or f"{key}-routing"
+            if not ID.fullmatch(settings["prompt"]):
+                raise FormError("Choose a routing prompt ID starting with a letter.")
+        policy["router"] = settings
     try:
         validate_delegated_broker(policy)
     except ConfigResolverError as error:
@@ -94,8 +100,9 @@ def save_broker(config, form, check):
             raise FormError("That profile ID is already in use.")
         entry = brokers.setdefault(key, {})
         files.update(policy_prompt_changes(config, entry, policy, form))
-        if "description" not in policy:
-            entry.pop("description", None)
+        for field in ("description", "router"):
+            if field not in policy:
+                entry.pop(field, None)
         entry.update(policy)
         if form.get("default") == "on":
             assistant["defaultModel"] = key
@@ -106,16 +113,13 @@ def save_broker(config, form, check):
 
 def policy_prompt_changes(config, existing, policy, form):
     previous = existing.get("router", {}).get("prompt")
-    requested = policy["router"]["prompt"]
+    requested = policy.get("router", {}).get("prompt")
     content = form["content"].replace("\r\n", "\n")
-    routed = any(task["strategy"] == "routed" for task in policy["tasks"].values())
-    detached = not routed and not content.strip()
     revision = form["promptRevision"]
-    if previous and (previous != requested or detached) and revision:
+    if previous and previous != requested and revision:
         if prompt_files(config, previous)[-1] != revision:
             raise ConfigError("config_changed")
-    if detached:
-        policy["router"].pop("prompt")
+    if not requested:
         return {}
     was_routed = any(task.get("strategy") == "routed" for task in existing.get("tasks", {}).values())
     return prompt_changes(config, requested, content, revision if previous == requested else "",

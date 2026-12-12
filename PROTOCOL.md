@@ -119,7 +119,7 @@ revision independently binds each request.
 | Action | Selected input and result |
 | --- | --- |
 | `settings` | Editor-facing Explorer settings, endpoint ownership, an explicit inherited-endpoint method override if present, and availability of local builder configuration. |
-| `query` | Run one read-only SPARQL query on the package endpoint. Return its SPARQL result. |
+| `query` | Run a read-only SELECT or ASK on the package endpoint and return the full SPARQL result to the Editor. The separate desktop query preview has a 1 MiB response limit. |
 | `turtle` | Return the selected graph's registered Sparnatural Turtle to render the Visual Query Builder in the Editor. |
 | `expand` | Expand the requested IRIs against the package endpoint using the effective Explorer settings. |
 | `assistant` | Report the graph capabilities necessary to reserve one Assistant operation. May also identify a method override and a narrower set of installed external Tool assignments. |
@@ -312,8 +312,9 @@ Core validates its closed native policy and membership before reserving.
   its stable target reference from the catalog and takes effect immediately.
 - **When starting an operation with a personal broker**, provide Core with the
   selected broker's execution policy: bound member references, routing hints,
-  router selection, objective, routing prompt ID, task strategies and ordered
-  fallbacks. Include the public model offers needed for its local calls.
+  task strategies and ordered fallbacks. For routed tasks include the
+  router model and prompt ID. The routing objective is optional. A policy
+  containing only fixed tasks may omit the entire router. Include the public model offers needed for its local calls.
   The local owner can see what a broker grant discloses. Endpoints, provider
   credentials, environment names and the rest of the local configuration stay
   on the user's machine.

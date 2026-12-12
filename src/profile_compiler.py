@@ -100,6 +100,36 @@ def labels(default, translations=None):
     return ", ".join(Literal(str(v), lang=k).n3() for k, v in (translations or {"en": default}).items())
 
 
+def autocomplete_query(target, target_fields, default_label, prefixes):
+    """Value names from the authored label path, class setting or graph default."""
+    for field, info, _ in target_fields:
+        if info["role"] == "label" and not field.get("deactivated"):
+            names = "?uri " + path_values(field["path"], prefixes)[3] + " ?name ."
+            break
+    else:
+        label = iri(target.get("defaultLabelProperty", default_label), prefixes)
+        names = f"?uri <{label}> ?name ."
+        if "defaultLabelProperty" not in target and label == PREFIXES["rdfs"] + "label":
+            names = """{ SELECT DISTINCT ?namePredicate WHERE {
+      VALUES ?standard { <http://www.w3.org/2000/01/rdf-schema#label> <http://www.w3.org/2004/02/skos/core#prefLabel> }
+      ?namePredicate <http://www.w3.org/2000/01/rdf-schema#subPropertyOf>* ?standard .
+    } }
+    ?uri ?namePredicate ?name . FILTER(isLiteral(?name))"""
+    target_iri = iri(target["iri"], prefixes)
+    return f"""SELECT DISTINCT ?uri ?label WHERE {{
+  {{ SELECT DISTINCT ?uri WHERE {{
+    ?domain $type $domain ; $property ?uri .
+    ?uri a/<http://www.w3.org/2000/01/rdf-schema#subClassOf>* <{target_iri}> .
+  }} }}
+  FILTER(isIRI(?uri))
+  OPTIONAL {{ {names} }}
+  BIND(COALESCE(STR(?name), STR(?uri)) AS ?label)
+  FILTER(CONTAINS(LCASE(?label), LCASE("$key")) || CONTAINS(LCASE(STR(?uri)), LCASE("$key")))
+}}
+ORDER BY DESC(LCASE(?label) = LCASE("$key")) STRLEN(?label) LCASE(?label) STR(?uri)
+LIMIT 15"""
+
+
 def check_keys(entry, allowed, owner):
     if not isinstance(entry, dict):
         raise FormError(f"{owner} must be a mapping.")
@@ -217,6 +247,9 @@ def _compile_profile(source):
         prop_rows.append(row)
         for origin in origins:
             links[origin].append((p, row, turtle))
+    # Sparnatural's SHACL autocomplete falls back to searching the URI when
+    # the target has no label shape. Give it a portable lookup for this target.
+    lookups = {}
     visible_index = 0
     for c in class_rows:
         key = c["id"]
@@ -249,6 +282,12 @@ def _compile_profile(source):
                 attr.append(("dash:searchWidget", "core:" + WIDGETS[row["widget"]]))
             if prop.get("datasource"):
                 attr.append(("datasources:datasource", "lodeon:" + shape(prop["datasource"]) + "Datasource"))
+            elif row["widget"] == "autocomplete" and row["target"] and row["kind"] != "literal":
+                target_key = row["target"]
+                ref_lookup = "lodeon:_autocomplete_" + shape(target_key)
+                if target_key not in lookups:
+                    lookups[target_key] = autocomplete_query(classes[target_key], links[target_key], default_label, prefixes)
+                attr.append(("datasources:datasource", ref_lookup))
             if row["role"] == "label":
                 attr.append(("dash:propertyRole", "dash:LabelRole"))
             for name, pred in (("deactivated", "sh:deactivated"), ("minCount", "sh:minCount"),
@@ -258,6 +297,9 @@ def _compile_profile(source):
                     attr.append((pred, Literal(prop[name]).n3()))
             statement(ref, attr)
         statement("lodeon:" + shape(key), pairs)
+    for key, query in lookups.items():
+        statement("lodeon:_autocomplete_" + shape(key), [("a", "datasources:SparqlDatasource"),
+                  ("datasources:queryString", Literal(query).n3())])
     starts = [c for c in class_rows if c["role"] == "start" and (all_shapes or c["visible"])]
     result = dict(format="lodeon-assistant-graph-schema", version=1,
                   generatedFrom={"profile": "profile.yml", "sparnatural": "generated/sparnatural.ttl"},

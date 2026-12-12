@@ -1,20 +1,20 @@
 """Local model form fields and edits to the canonical Core profile structure."""
 
+from contextlib import contextmanager, ExitStack
 import hashlib
 import math
 import os
 import re
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
-import yaml
 from dotenv import set_key
 from lodeon_model_runtime.profiles import (
     ModelProfileContractError, PROVIDER_CAPABILITIES, validate_model_profile_contract,
 )
 
-from .configuration import ConfigError, config_revision, read_model_environment, update_settings
+from .configuration import ConfigError, read_model_environment, update_settings
 from .form_fields import DEFAULT_HELP, TEMPERATURE_HELP, TOP_P_HELP, form_field
 
 
@@ -31,8 +31,8 @@ LIMITS = {"maxOutputTokens": "Output tokens", "maxInputCharacters": "Input chara
           "maxUserMessageCharacters": "User message characters", "maxChatRequestsPerMinute": "Chat requests per minute"}
 RATES = {"inputPerMillionTokens": "Input", "outputPerMillionTokens": "Output",
          "cachedInputPerMillionTokens": "Cached input", "cacheWritePerMillionTokens": "Cache writes"}
-FIELDS = {"original", "revision", "id", "label", "description", "provider", "model", "endpoint", "endpointSource",
-          "credential", "keyVariable", "default", "temperature", "topP", "reasoningEffort", "cache",
+FIELDS = {"original", "revision", "id", "label", "description", "provider", "model", "endpoint",
+          "credential", "keyRevision", "secret", "default", "temperature", "topP", "reasoningEffort", "cache",
           "keepAlive", "currency", *LIMITS, *RATES}
 
 
@@ -44,10 +44,9 @@ def values_for(key, profile, default):
     elif "apiKeyEnv" in profile:
         credential = "personal"
     fields.update(id=key, original=key, provider=profile.get("provider", "ollama"),
-                  endpointSource="baseURLEnv" if "baseURLEnv" in profile else "baseURL",
-                  endpoint=profile.get("baseURLEnv", profile.get("baseURL", "")),
+                  endpoint=profile.get("baseURL", ""),
                   credential=credential,
-                  keyVariable=profile.get("apiKeyEnv", ""), default="on" if key and key == default else "",
+                  default="on" if key and key == default else "",
                   keepAlive=profile.get("ollama", {}).get("keepAlive", ""))
     caching = profile.get("promptCaching", {})
     fields["cache"] = caching.get("retention", "default") if caching.get("enabled") else "off"
@@ -115,6 +114,8 @@ def available_key_variable(key, reserved):
 
 def save_model(path, fields, check):
     original = fields["original"]
+    secret = fields.get("secret", "")
+    variable = None
     key = fields["id"].strip()
     if not key:
         key = re.sub(r"[^a-z0-9]+", "-", fields["label"].lower()).strip("-")
@@ -124,6 +125,7 @@ def save_model(path, fields, check):
         raise FormError("The ID of an existing profile is fixed.")
 
     def edit(settings):
+        nonlocal variable
         assistant = settings.setdefault("assistant", {})
         profiles = assistant.setdefault("modelProfiles", {})
         if original and original not in profiles:
@@ -139,11 +141,8 @@ def save_model(path, fields, check):
         if provider not in PROVIDER_CAPABILITIES:
             raise FormError("Choose a supported provider.")
         _set(profile, "description", fields["description"].strip())
-        source = fields["endpointSource"]
-        if source not in {"baseURL", "baseURLEnv"}:
-            raise FormError("Select an endpoint source.")
         endpoint = fields["endpoint"].strip()
-        if source == "baseURL":
+        if endpoint or not profile.get("baseURLEnv"):
             endpoint = endpoint or ENDPOINTS.get(provider, "")
             try:
                 parsed = urlsplit(endpoint)
@@ -152,23 +151,21 @@ def save_model(path, fields, check):
                 _ = parsed.port
             except ValueError:
                 raise FormError("Enter an absolute HTTP or HTTPS endpoint without credentials or a fragment.") from None
-        elif not re.fullmatch(r"[A-Z_][A-Z0-9_]*", endpoint):
-            raise FormError("Enter a valid uppercase endpoint variable name.")
-        profile.pop("baseURL" if source == "baseURLEnv" else "baseURLEnv", None)
-        profile[source] = endpoint
+            profile.pop("baseURLEnv", None)
+            profile["baseURL"] = endpoint
 
         mode = fields["credential"]
         if mode == "auto":
-            mode = "personal" if provider in {"openai", "anthropic"} else "none"
+            mode = "personal" if secret or provider in {"openai", "anthropic"} else "none"
+        if secret and mode != "personal":
+            raise FormError("Choose Use a personal API key to save the entered key.")
         if mode == "personal":
-            variable = fields["keyVariable"].strip() or profile.get("apiKeyEnv")
+            variable = profile.get("apiKeyEnv")
             if not variable:
                 reserved = set(read_model_environment(path.parent / ".env"))
                 for other in profiles.values():
                     reserved.update((other.get("baseURLEnv"), other.get("apiKeyEnv")))
                 variable = available_key_variable(key, reserved)
-            if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", variable):
-                raise FormError("Enter a valid uppercase provider key variable name.")
             profile.pop("apiKey", None)
             profile["apiKeyEnv"] = variable
         elif mode == "none":
@@ -198,7 +195,14 @@ def save_model(path, fields, check):
         elif assistant.get("defaultModel") == key:
             assistant.pop("defaultModel")
 
-    return key, update_settings(path, fields["revision"], check, edit)
+    with ExitStack() as transaction:
+        def validate(candidate):
+            models = check(candidate)
+            if secret:
+                transaction.enter_context(_store_key(path.parent, variable, fields["keyRevision"], secret))
+            return models
+
+        return key, update_settings(path, fields["revision"], validate, edit)
 
 
 def key_revision(path):
@@ -210,37 +214,40 @@ def key_revision(path):
         return "absent"
 
 
-def save_key(config, fields):
-    raw = config.read_bytes()
-    if config_revision(config, raw) != fields["revision"]:
-        raise ConfigError("config_changed")
-    profile = yaml.safe_load(raw)["assistant"]["modelProfiles"].get(fields["profile"], {})
-    variable = profile.get("apiKeyEnv")
-    if not isinstance(variable, str) or not re.fullmatch(r"[A-Z_][A-Z0-9_]*", variable):
-        raise FormError("Save a personal key reference for this model first.")
-    value = fields["secret"]
+@contextmanager
+def _store_key(root, variable, revision, value):
     if not value.strip() or any(c in value for c in "\r\n\0"):
         raise FormError("Enter a non-empty, single-line API key.")
-    path = config.parent / ".env"
-    revision = fields["keyRevision"]
+    path = root / ".env"
     if key_revision(path) != revision:
         raise ConfigError("config_changed")
-    # Stage credentials inside the private directory excluded by Core assembly.
-    with NamedTemporaryFile(dir=config.parent / ".data", delete=False) as pending:
+    # Keep both the staged key and the rollback copy out of public package files.
+    with TemporaryDirectory(dir=root / ".data") as scratch:
+        candidate, backup = Path(scratch) / "new", Path(scratch) / "original"
+        candidate.touch(mode=0o600)
         if path.exists():
-            pending.write(path.read_bytes())
-    candidate = Path(pending.name)
-    try:
+            original = path.read_bytes()
+            candidate.write_bytes(original)
+            backup.touch(mode=0o600)
+            backup.write_bytes(original)
         read_model_environment(candidate)
         set_key(candidate, variable, value)
-        if key_revision(path) != revision or config.read_bytes() != raw:
+        if key_revision(path) != revision:
             raise ConfigError("config_changed")
         os.replace(candidate, path)
-    finally:
-        candidate.unlink(missing_ok=True)
+        published = key_revision(path)
+        try:
+            yield
+        except BaseException:
+            if key_revision(path) == published:
+                if backup.exists():
+                    os.replace(backup, path)
+                else:
+                    path.unlink()
+            raise
 
 
-def render_fields(values):
+def render_fields(values, profile, key_note):
     """Render the same editable values for a fresh profile, a saved profile or a rejected edit."""
     def field(name, label, help_text, **options):
         return form_field(name, label, help_text, value=values.get(name, ""), workspace=True, **options)
@@ -269,9 +276,13 @@ def render_fields(values):
         "basic": field("label", "Display name", "Name shown in the Assistant model selector.", attrs='required placeholder="My Ollama"') +
                  field("provider", "Provider", "Choose the API used by the model server.", options=PROVIDERS) +
                  field("model", "Provider model name", "Enter the exact identifier used by the provider or the name from ollama list.", attrs='required placeholder="gemma4:12b"') +
-                 field("endpoint", "Endpoint URL or variable", "For local Ollama, leave blank or enter http://127.0.0.1:11434. For an OpenAI-compatible API, enter its base URL. To use a variable, select Environment variable under Endpoint source.", attrs='placeholder="Provider default"') +
-                 field("credential", "Provider authentication", "OpenAI and Anthropic require a key. For other services that require one, choose a personal API key. Save the model to enter the key.", options=credentials) +
+                 field("endpoint", "Endpoint URL", "Enter the provider’s base URL. Ollama, OpenAI and Anthropic have a default address. OpenAI-compatible providers need an address.",
+                       kind="url", attrs=('placeholder="Use package setting"' if profile.get("baseURLEnv") else 'placeholder="Provider default"'),
+                       note="This package supplies the endpoint. Enter a URL to replace that setting." if profile.get("baseURLEnv") else "") +
                  field("description", "Description", "Describe the tasks this model handles well. This text appears in Model information.", kind="textarea", wide=True, attrs='rows="4"'),
+        "authentication": field("credential", "Authentication method", "OpenAI and Anthropic use a personal API key. For other providers, the default uses a key if you enter one.", options=credentials) +
+                          form_field("secret", "Provider API key", "Save model stores this key in the open package’s private .env file. Leave the field empty to keep a saved key.",
+                                     workspace=True, kind="password", attrs='autocomplete="new-password"', note=key_note),
         "default_field": field("default", "Use as my default model", DEFAULT_HELP, kind="checkbox", attrs="checked" if values.get("default") == "on" else ""),
         "generation": field("temperature", "Temperature", TEMPERATURE_HELP, kind="number", attrs='min="0" max="2" step="any"') +
                       field("topP", "Top P", TOP_P_HELP, kind="number", attrs='min="0.000001" max="1" step="any"') +
@@ -281,7 +292,5 @@ def render_fields(values):
         "limits": "".join(field(k, label, limit_help[k], kind="number", attrs='min="1" step="1"') for k, label in LIMITS.items()),
         "pricing": field("currency", "Currency", "Three-letter currency code for the rates below, for example USD.", attrs='maxlength="3" placeholder="USD"') +
                    "".join(field(k, label, rate_help[k], kind="number", attrs='min="0" step="any"') for k, label in RATES.items()),
-        "identifiers": field("id", "Profile ID", "Stable identifier used in configuration and broker assignments. Leave blank when creating a model to derive it from the display name.", attrs="readonly" if values.get("original") else 'placeholder="Generated from display name"') +
-                       field("endpointSource", "Endpoint source", "Use a literal URL or the name of a variable defined in the local .env file.", options={"baseURL": "URL", "baseURLEnv": "Environment variable"}) +
-                       field("keyVariable", "API key variable", "Name of the entry in .env that holds the key. Leave blank to let the Customizer choose a name.", attrs='placeholder="Assigned automatically"'),
+        "identifiers": field("id", "Profile ID", "Stable identifier used in configuration and broker assignments. Leave blank when creating a model to derive it from the display name.", attrs="readonly" if values.get("original") else 'placeholder="Generated from display name"'),
     }

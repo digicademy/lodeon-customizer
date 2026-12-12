@@ -52,7 +52,7 @@ body { @apply bg-lodeon-surface; }
   .fields { @apply grid items-start gap-4 sm:grid-cols-2; }
   .field, .field-caption { @apply min-w-0; }
   .field.wide { @apply col-span-full; }
-  .fields + .field, .disclosure[open] > .field, .hint + .fields, .key-entry footer { @apply mt-3; }
+  .fields + .field, .disclosure[open] > .field, .hint + .fields { @apply mt-3; }
   .field-caption { @apply mb-1 flow-root; }
   .field-caption > :is(label,strong) { @apply float-left mr-1.5; }
   .field-caption label, .field-caption strong { @apply text-xs leading-6 font-semibold wrap-anywhere; }

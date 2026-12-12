@@ -1,6 +1,7 @@
 """Verify the wheel consumer and the public boundary using only synthetic credentials."""
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +14,7 @@ import yaml
 from lodeon_model_runtime.wire import effective_limits, validate_payload
 from lodeon_customizer.authoring_prompts import authoring_system_prompt
 from lodeon_customizer.configuration import config_revision, data_directory, initialize
-from lodeon_customizer.model_form import FIELDS, FormError, key_revision, save_key, save_model, values_for
+from lodeon_customizer.model_form import FIELDS, FormError, key_revision, save_model, values_for
 from lodeon_customizer.execution import execute_model
 from lodeon_customizer.profiles import ConfigError, LocalModels
 from lodeon_customizer.authoring_model import claim_review, generate_review, invoke_personal, prepare_review
@@ -141,34 +142,56 @@ class FoundationTest(unittest.TestCase):
         stored = yaml.safe_load(path.read_bytes())["assistant"]["modelProfiles"][key]
         for name in ("access", "baseURLEnv", "limits", "promptCaching"):
             self.assertEqual(stored[name], original[name])
+        fields.update(revision=config_revision(path, path.read_bytes()), endpoint="http://localhost:11435")
+        save_model(path, fields, check)
+        stored = yaml.safe_load(path.read_bytes())["assistant"]["modelProfiles"][key]
+        self.assertEqual(stored["baseURL"], fields["endpoint"])
+        self.assertNotIn("baseURLEnv", stored)
 
     def test_create_keyed_profile_and_rotate_credential_without_exposing_it(self):
         path = self.root / "config.yml"
         path.write_text("assistant: {modelProfiles: {}}\n")
-        form = dict.fromkeys(FIELDS, "")
-        form.update(values_for("", {}, None), label="Research model", provider="anthropic", model="test",
-                    topP="0.8", default="on", revision=config_revision(path, path.read_bytes()))
-        key, models = save_model(path, form, lambda candidate: LocalModels.load(candidate, SERVICE))
-        self.assertEqual(models.default_model, key)
-        content = path.read_bytes()
-        form["revision"] = config_revision(path, content)
-        with self.assertRaises(FormError):
-            save_model(path, form, lambda candidate: LocalModels.load(candidate, SERVICE))
-        self.assertEqual(path.read_bytes(), content)
         env = self.root / ".env"
         env.write_text("# Retain unrelated settings\nOTHER=ok\n")
-        submission = {"profile": key, "revision": form["revision"], "keyRevision": key_revision(env), "secret": SENTINEL}
-        save_key(path, submission)
+        form = dict.fromkeys(FIELDS, "")
+        form.update(values_for("", {}, None), label="Research model", provider="anthropic", model="test",
+                    topP="0.8", credential="personal", secret=SENTINEL, keyRevision=key_revision(env),
+                    default="on", revision=config_revision(path, path.read_bytes()))
+        def check(candidate):
+            return LocalModels.load(candidate, SERVICE)
+        key, models = save_model(path, form, check)
+        self.assertEqual(models.default_model, key)
+        self.assertEqual(models.prepare(key, {"topP": 0.8}, CALL["bounds"], CALL["messages"], []).kwargs["api_key"], SENTINEL)
+        content = path.read_bytes()
+        self.assertNotIn(SENTINEL.encode(), content)
+        form["revision"] = config_revision(path, content)
+        with self.assertRaises(FormError):
+            save_model(path, form, check)
+        self.assertEqual(path.read_bytes(), content)
+        form.update(original=key, id=key, secret="rotated-'token")
         with self.assertRaisesRegex(ConfigError, "config_changed"):
-            save_key(path, submission)
-        submission.update(keyRevision=key_revision(env), secret="rotated-'token")
-        save_key(path, submission)
-        reloaded = LocalModels.load(path, SERVICE)
+            save_model(path, form, check)
+        self.assertEqual(path.read_bytes(), content)
+        form["keyRevision"] = key_revision(env)
+        _, reloaded = save_model(path, form, check)
         req = reloaded.prepare(key, {"topP": 0.8}, CALL["bounds"], CALL["messages"], [])
-        self.assertEqual(req.kwargs["api_key"], submission["secret"])
+        self.assertEqual(req.kwargs["api_key"], form["secret"])
         self.assertIn("# Retain unrelated settings\nOTHER=ok", env.read_text())
         self.assertEqual(path.read_bytes(), content)
-        self.assertNotIn(submission["secret"], json.dumps(reloaded.targets({key})))
+        self.assertNotIn(form["secret"], json.dumps(reloaded.targets({key})))
+
+        # If publishing config.yml fails after staging the new key, keep the working pair.
+        original_env = env.read_bytes()
+        form.update(keyRevision=key_revision(env), secret="failed-rotation")
+        replace = os.replace
+        def fail_config(source, target):
+            if target == path:
+                raise OSError("config write failed")
+            return replace(source, target)
+        with patch("os.replace", side_effect=fail_config), self.assertRaises(OSError):
+            save_model(path, form, check)
+        self.assertEqual(env.read_bytes(), original_env)
+        self.assertEqual(path.read_bytes(), content)
 
     def test_default_data_folder_has_the_application_filename(self):
         with patch("pathlib.Path.home", return_value=self.root), patch.dict(

@@ -7,13 +7,14 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import yaml
-from rdflib import Graph
+from rdflib import Graph, Namespace
 
 from lodeon_customizer.configuration import ConfigError, config_revision, initialize
 from lodeon_customizer.graph_editorial import read_editorial
 from lodeon_customizer.graph_form import save_graph
 from lodeon_customizer.model_form import FormError
 from lodeon_customizer.model_review import evaluate_drafts
+from lodeon_customizer.profile_compiler import compile_profile, new_source
 from lodeon_customizer.profile_discovery import ontology_terms
 from lodeon_customizer.profile_workspace import DivergentOutputs, preview_outputs, save, saved_files, snapshot
 from lodeon_customizer.question_portfolio import portfolio, save_question, save_questions
@@ -21,6 +22,58 @@ from lodeon_customizer.sparnatural_preview import preview_panel
 
 
 class ProfileDesignerTest(TestCase):
+    def test_autocomplete_queries_names_within_the_saved_path(self):
+        source = new_source("records", {"label": "Records"})
+        shapes = Namespace(source["prefixes"]["lodeon"])
+        ds = Namespace(source["prefixes"]["datasources"])
+        place = dict(id="Place", iri="urn:Place", role="target")
+        source["classes"] = [dict(id="Person", iri="urn:Person"), place]
+        path = dict(id="bornIn", source="Person", kind="iri", target="Place", path="urn:bornIn")
+        source["properties"] = [path]
+        data = Graph().parse(format="turtle", data="""
+            @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+            @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+            <urn:City> rdfs:subClassOf <urn:Place> .
+            <urn:1> a <urn:City> ; skos:prefLabel "O'Connell"@ga ; <urn:name> "Village" .
+            <urn:2> a <urn:Place> ; rdfs:label "Ocean" .
+            <urn:3> a <urn:Place> ; skos:prefLabel "Ocean (unrelated place)" .
+            <urn:4> a <urn:Mountain> ; skos:prefLabel "Ocean (wrong type)" .
+            <urn:localName> rdfs:subPropertyOf <urn:preferred> .
+            <urn:preferred> rdfs:subPropertyOf rdfs:label .
+            <urn:5> a <urn:City> ; <urn:localName> "Bay" .
+            <urn:6> a <urn:City> ; <urn:localName> "A Bay" .
+            <urn:person> a <urn:Person> ; <urn:bornIn> <urn:1>, <urn:2>, <urn:4>, <urn:5>, <urn:6> .
+        """)
+
+        def find(text):
+            model = Graph().parse(data=compile_profile(source)[1], format="turtle")
+            lookup = model.value(shapes.Person_bornIn, ds.datasource)
+            template = str(model.value(lookup, ds.queryString))
+            query = template.replace("$domain", "<urn:Person>").replace("$property", "<urn:bornIn>")
+            query = query.replace("$type", "a").replace("$key", text)
+            return [str(row.uri) for row in data.query(query)]
+
+        self.assertEqual(find("O'Connell"), ["urn:1"])
+        self.assertEqual(find("Ocean"), ["urn:2"])
+        self.assertEqual(find("urn:1"), ["urn:1"])
+        self.assertEqual(find("Bay"), ["urn:5", "urn:6"])
+        place["defaultLabelProperty"] = "rdfs:label"
+        self.assertEqual(find("O'Connell"), [])
+        self.assertEqual(find("Bay"), [])
+        del place["defaultLabelProperty"]
+        source["defaults"]["defaultLabelProperty"] = "urn:name"
+        self.assertEqual(find("Village"), ["urn:1"])
+        self.assertEqual(find("Ocean"), [])
+        source["properties"].append(dict(id="name", source="Place", kind="literal", role="label",
+                                         path="http://www.w3.org/2004/02/skos/core#prefLabel"))
+        self.assertEqual(find("O'Connell"), ["urn:1"])
+        source["datasources"] = [dict(id="byName", queryString="SELECT ?uri ?label WHERE { ?uri <urn:name> ?label }")]
+        path["datasource"] = "byName"
+        model = Graph().parse(data=compile_profile(source)[1], format="turtle")
+        self.assertEqual(model.value(shapes.Person_bornIn, ds.datasource), shapes.ByNameDatasource)
+        self.assertEqual(list(model.objects(shapes.ByNameDatasource, ds.queryString))[0].toPython(),
+                         source["datasources"][0]["queryString"])
+
     def test_model_review_compares_local_rows_and_rejects_external_graphs(self):
         records = "<urn:first> <urn:title> 'First'. <urn:second> <urn:title> 'Second'."
         reference = "SELECT ?item ?title WHERE { ?item <urn:title> ?title }"
@@ -78,6 +131,11 @@ class ProfileDesignerTest(TestCase):
             artifacts[0].write_bytes(b"\xef\xbb\xbf# Author's note\r\n" + original[0].replace(b"\n", b"\r\n"))
             artifacts[2].write_bytes(original[2] + b"\n<urn:manual> <urn:holds> <urn:value> .\n")
             state = snapshot(root, key)
+            # Saving an unchanged source can refresh output from an earlier generator.
+            with self.assertRaises(DivergentOutputs) as unchanged:
+                save(root, key, state["revision"], state["profile"])
+            self.assertEqual([f["path"] for f in unchanged.exception.files], [node["configFile"]])
+            self.assertIn(b"<urn:manual>", artifacts[2].read_bytes())
             review = preview_outputs(root, state, source)
             self.assertEqual([f["divergent"] for f in review["files"]], [False, False, True])
             conflict = review["files"][2]

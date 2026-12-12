@@ -16,6 +16,9 @@ from resolver.schema_validation import absolute_url
 from .model_form import FormError
 
 
+PREVIEW_MAX_BYTES = 1_048_576
+
+
 class EndpointHTTPError(FormError):
     def __init__(self, method, status):
         self.status = status
@@ -38,7 +41,7 @@ def endpoint_url(sparql):
     return endpoint
 
 
-def read_result(sparql, query, *, timeout=12, turtle=False):
+def read_result(sparql, query, *, timeout=12, turtle=False, max_bytes=PREVIEW_MAX_BYTES):
     endpoint = endpoint_url(sparql)
     method = sparql["method"]
     body = urlencode({"query": query}).encode()
@@ -51,9 +54,9 @@ def read_result(sparql, query, *, timeout=12, turtle=False):
     request = Request(endpoint, data=body, headers={"Accept": "text/turtle" if turtle else "application/sparql-results+json"})
     try:
         with urlopen(request, timeout=timeout, context=certificate_context()) as response:
-            data = response.read(1_048_577)
+            data = response.read() if max_bytes is None else response.read(max_bytes + 1)
             media_type = response.headers.get_content_type()
-        if len(data) > 1_048_576:
+        if max_bytes is not None and len(data) > max_bytes:
             raise FormError("The endpoint returned more data than this preview can display.")
         if turtle:
             if media_type not in {"text/turtle", "application/x-turtle"}:

@@ -163,7 +163,15 @@ class TransportTest(unittest.TestCase):
         self.assertIn("Instance saved.", html)
         self.assertIn('href="/models"', html)
         self.assertIn('href="/models/new"', request("GET", "/models")[1])
-        for route in ("/model", "/model-key", "/models/remove", "/brokers/remove"):
+        status, new_model = request("GET", "/models/new")
+        self.assertEqual(status, 200)
+        form = new_model.split('id="personal-model"', 1)[1].split("</form>", 1)[0]
+        authentication = form.split('<fieldset id="provider-key">', 1)[1].split("</fieldset>", 1)[0]
+        self.assertIn('name="credential"', authentication)
+        self.assertRegex(authentication, r'<input [^>]*type="password"[^>]*name="secret"')
+        self.assertNotIn("Endpoint URL or variable", form)
+        self.assertNotIn('name="keyVariable"', form)
+        for route in ("/model", "/models/remove", "/brokers/remove"):
             self.assertEqual(request("POST", route, origin=origin, form={"secret": "fixture"})[0], 403)
         self.assertEqual(yaml.safe_load(private.read_bytes())["instance"], address)
         self.assertNotIn("instance", yaml.safe_load(config.read_bytes()))
@@ -236,9 +244,9 @@ class TransportTest(unittest.TestCase):
         form["revision"] = config_revision(private, private.read_bytes())
         self.assertEqual(request("POST", "/instance-model", origin=local, form=form)[0], 303)
         broker = broker_form.values_for("", {}, None)
-        broker.update(label="Catalog broker", members="worker | Hosted model", router="worker", objective="Choose a worker",
+        broker.update(label="Catalog broker", router="worker",
                       content="Choose one of {{candidates}}.", promptRevision="",
-                      revision=revision(), **{"query-strategy": "routed"})
+                      revision=revision(), **{"query-strategy": "routed", "member.worker": "on", "hint.worker": "Hosted model"})
         for task in broker_form.TASKS:
             broker[f"{task}-workers"] = "worker"
         for key in ("assistant-guidance", "empty-sparql-result"):
@@ -269,6 +277,20 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(server.models.selected_broker(target, {"catalog-broker"})["routingPrompt"], edit_broker["content"])
         registry = yaml.safe_load(registry_file.read_bytes())
         self.assertEqual(registry["prompts"]["catalog-broker-routing"]["variables"], ["task"])
+        # Switch the same broker to fixed workers. Reopen it from disk and select it on the live grant.
+        fixed = {**edit_broker, "query-strategy": "fixed", "router": "", "content": "", "revision": revision(),
+                 "promptRevision": broker_form.prompt_files(config, edit_broker["prompt"])[-1]}
+        self.assertEqual(request("POST", "/broker", origin=local, form=fixed), (303, "/brokers?saved"))
+        stored = yaml.safe_load(config.read_bytes())["assistant"]["modelBrokers"]["catalog-broker"]
+        self.assertNotIn("router", stored)
+        server.set_models(LocalModels.load(config, identity))
+        catalog = json.loads(request("GET", "/v1/targets", origin=origin, token=token)[1])
+        target = next(b["target"] for b in catalog["brokers"] if b["target"]["profileId"] == "catalog-broker")
+        status, body = request("POST", "/v1/broker", origin=origin, token=token,
+                               payload={"target": target, "revision": catalog["revision"]})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(json.loads(body)["policy"], stored)
+        self.assertNotIn("routingPrompt", json.loads(body))
         other = data / "other folder"
         other.mkdir()
         server.folder_preference = data / "preference"

@@ -1,14 +1,16 @@
 <form class="panel profile-editor" id="personal-model" data-workspace-save="Save model" method="post" action="/model">
   <input type="hidden" name="revision" value="$revision">
+  <input type="hidden" name="keyRevision" value="$key_revision">
   <input type="hidden" name="original" value="$original">
   <fieldset><legend>Model connection</legend>
     <div class="fields">$basic</div>
     $default_field
   </fieldset>
+  <fieldset id="provider-key"><legend>Authentication</legend><div class="fields">$authentication</div></fieldset>
   <details $advanced_open><summary>Advanced settings</summary>
     <fieldset><legend>Generation and caching</legend><div class="fields">$generation</div></fieldset>
     <fieldset><legend>Model limits</legend><div class="fields">$limits</div></fieldset>
     <fieldset><legend>Cost per million tokens</legend><div class="fields">$pricing</div></fieldset>
-    <fieldset><legend>Identifiers and environment</legend><div class="fields">$identifiers</div></fieldset>
+    <fieldset><legend>Profile ID</legend><div class="fields">$identifiers</div></fieldset>
   </details>
 </form>

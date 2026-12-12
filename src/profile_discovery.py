@@ -5,7 +5,7 @@ from rdflib.namespace import DC, DCTERMS
 from rdflib.plugins.sparql.parser import parseQuery
 
 from .import_source import local_path, resource_name
-from .graph_request import read_result
+from .graph_request import PREVIEW_MAX_BYTES, read_result
 from .model_form import FormError
 from .profile_compiler import iri, path_values
 
@@ -68,7 +68,7 @@ def declared_terms(model):
             "titles": titles}
 
 
-def query_endpoint(graph, query, *, row_limit=50, allow_graph=False):
+def query_endpoint(graph, query, *, row_limit=50, allow_graph=False, max_bytes=PREVIEW_MAX_BYTES):
     try:
         form = parseQuery(query)[1].name
         turtle = allow_graph and form in {"ConstructQuery", "DescribeQuery"}
@@ -78,7 +78,7 @@ def query_endpoint(graph, query, *, row_limit=50, allow_graph=False):
         if allow_graph:
             raise FormError("Enter a read-only SELECT, ASK, CONSTRUCT or DESCRIBE query.") from None
         raise FormError("Enter a read-only SPARQL SELECT or ASK query.") from None
-    result = read_result(graph["sparql"], query, turtle=turtle)
+    result = read_result(graph["sparql"], query, turtle=turtle, max_bytes=max_bytes)
     if row_limit is not None and "rows" in result:
         result["rows"] = result["rows"][:row_limit]
     return result

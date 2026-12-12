@@ -11,7 +11,7 @@ from unittest.mock import patch
 from urllib.error import URLError
 
 import httpx
-from rdflib import Graph
+from rdflib import Graph, Literal, URIRef
 from resolver.followup_actions import scenario_id
 import yaml
 
@@ -19,8 +19,10 @@ from lodeon_customizer import cli
 from lodeon_customizer.configuration import PRIVATE_SETTINGS, initialize
 from lodeon_customizer.graph_execution import execute_tool, graph_action
 from lodeon_customizer.graph_offers import SOURCES
-from lodeon_customizer.graph_request import certificate_context
+from lodeon_customizer.graph_request import PREVIEW_MAX_BYTES, certificate_context
 from lodeon_customizer.http_service import ModelService
+from lodeon_customizer.model_form import FormError
+from lodeon_customizer.profile_discovery import query_endpoint
 from lodeon_customizer.profiles import LocalModels
 from test_explorer_workspace import QueryService
 
@@ -107,6 +109,8 @@ class ConnectedGraphTest(TestCase):
             endpoint = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), QueryService))
             endpoint.rdf = Graph().parse(data='<urn:one> <urn:link> <urn:two> .', format="turtle")
             endpoint.calls = []
+            long_value = "x" * PREVIEW_MAX_BYTES
+            endpoint.rdf.add((URIRef("urn:large"), URIRef("urn:text"), Literal(long_value)))
             address = f"http://127.0.0.1:{endpoint.server_port}/?privateEndpoint=1"
             config = root / "config.yml"
             config.write_text(yaml.safe_dump({"knowledgeGraph": {"profiles": {
@@ -165,6 +169,12 @@ class ConnectedGraphTest(TestCase):
             self.assertEqual(call("turtle", {}).json(), {"turtle": "# first saved builder"})
             query = "SELECT ?value WHERE { <urn:one> <urn:link> ?value }"
             self.assertEqual(call("query", {"query": query}).json()["results"]["bindings"][0]["value"]["value"], "urn:two")
+            large_query = "SELECT ?value WHERE { <urn:large> <urn:text> ?value }"
+            full = call("query", {"query": large_query})
+            full.raise_for_status()
+            self.assertEqual(full.json()["results"]["bindings"][0]["value"]["value"], long_value)
+            with self.assertRaisesRegex(FormError, "more data than this preview"):
+                query_endpoint({"sparql": {"method": "GET", "endpoint": address}}, large_query)
             self.assertEqual(call("query", {"query": "DELETE WHERE { ?s ?p ?o }"}).status_code, 400)
             self.assertEqual(call("query", {"query": query, "endpoint": address}).status_code, 400)
             explorer = call("expand", {"iris": ["urn:one"], "depth": 1}).json()

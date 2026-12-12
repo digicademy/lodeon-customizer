@@ -38,7 +38,7 @@ def registered_path(root, name, suffixes):
 
 
 def query(connection, text):
-    result = query_endpoint({"sparql": connection}, text, row_limit=None)
+    result = query_endpoint({"sparql": connection}, text, row_limit=None, max_bytes=None)
     if "boolean" in result:
         return {"head": {}, "boolean": result["boolean"]}
     return {"head": {"vars": result["variables"]}, "results": {"bindings": result["rows"]}}

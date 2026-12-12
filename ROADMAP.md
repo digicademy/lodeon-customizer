@@ -400,6 +400,12 @@ The downloaded Apple Silicon app also passed a second native run on the review m
 
 **Documentation and final acceptance, 2 December 2026.** The published User Guide now explains how to test and save full-text search settings, open and expand a real record in Graph Explorer, and use a saved graph in the connected Editor and Assistant. All three sections were verified on the public page after publication of Documentation revision `db5fe5d8`. This completes Step 13. [Public User Guide](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-documentation/user-guide/customizer/)
 
+### User testing corrections · 12 December 2026
+
+The personal model form saves a new model and its provider key in one action. A Chromium walkthrough verified creation and reopening with a test key. A broker with fixed workers can be saved, reopened and selected in the connected Assistant without a router. The routing objective is optional. The updated Editor's broker selection was exercised in Chromium with controlled HTTP responses.
+
+Generated Sparnatural autocomplete searches names on the selected path, including declared subproperties of the standard label predicates. On an isolated copy of the GND package, the desktop preview returned 100 people for Berlin. The connected Editor found both Berlin and Eisenach by name and executed both queries. Its Berlin query retrieved all 42,819 bindings from the DNB endpoint. The Query node displayed a paged result. The desktop preview retains its size limit.
+
 ## Earlier package-editor work and evidence
 
 The first three steps of the following sequence were accepted. Later work verified individual authoring workflows in the earlier desktop design. The completed delivery sequence above replaces its screen layout and step numbering. The records below identify reusable behavior and prior evidence.

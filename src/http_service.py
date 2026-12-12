@@ -275,7 +275,6 @@ class ModelHandler(BaseHTTPRequestHandler):
                     route, _, result = self.path.partition("?")
                     updates = {
                         ("/models", "saved"): "Model saved.",
-                        ("/models", "saved=key"): "API key saved locally.",
                         ("/models", "saved=settings"): "Instance model settings saved.",
                         ("/models", "reset"): "Instance settings restored.",
                         ("/brokers", "saved"): "Broker saved.",
@@ -308,7 +307,7 @@ class ModelHandler(BaseHTTPRequestHandler):
                 if self.headers.get_all("Origin") != ["http://" + self.headers["Host"]]:
                     raise ValueError("denied")
                 return page(self, status=409) if self.server.folder_warning else graph_post(self)
-            if self.command == "POST" and self.path in ("/instance", "/package", "/model", "/model-key", "/folder", "/quit", "/broker", "/instance-model", "/models/remove", "/brokers/remove"):
+            if self.command == "POST" and self.path in ("/instance", "/package", "/model", "/folder", "/quit", "/broker", "/instance-model", "/models/remove", "/brokers/remove"):
                 return local_action(self)
             with self.server.settings_lock:
                 grants, models = self.server.grants, self.server.models
