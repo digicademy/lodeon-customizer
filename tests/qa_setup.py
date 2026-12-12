@@ -38,6 +38,8 @@ def source_digest(core: Path) -> str:
                 "release/build.py",
                 "release/compile-ui.mjs",
                 "tests/requirements-qa.txt",
+                "tests/package.json",
+                "tests/package-lock.json",
             ),
         ),
         (core, ("api/lodeon_model_runtime", "api/pyproject.toml", "LICENSE")),
@@ -62,6 +64,36 @@ def core_revision(core: Path) -> str:
     return (
         marker.read_text(encoding="ascii").strip() if marker.is_file() else checkout_revision(core)
     )
+
+
+def prepare_browser(env: dict[str, str]) -> None:
+    """Keep Playwright and its matching Chromium in this checkout's QA environment."""
+    directory = WORK / "browser"
+    directory.mkdir(exist_ok=True)
+    for name in ("package.json", "package-lock.json"):
+        shutil.copyfile(ROOT / "tests" / name, directory / name)
+    npm = shutil.which("npm", path=str(PYTHON.parent))
+    node = shutil.which("node", path=str(PYTHON.parent))
+    if not node or not npm:
+        raise ValueError("The desktop staging environment is missing Node or npm.")
+    env = {
+        **env,
+        "PATH": str(PYTHON.parent) + os.pathsep + env["PATH"],
+        "PLAYWRIGHT_BROWSERS_PATH": str(directory / "browsers"),
+    }
+    subprocess.run(
+        [npm, "ci", "--include=dev", "--no-audit", "--no-fund", "--ignore-scripts"],
+        cwd=directory,
+        env=env,
+        check=True,
+    )
+    if not env.get("CHROMIUM_PATH"):
+        subprocess.run(
+            [node, "node_modules/playwright-core/cli.js", "install", "chromium", "--only-shell"],
+            cwd=directory,
+            env=env,
+            check=True,
+        )
 
 
 def prepare(core: Path) -> None:
@@ -108,6 +140,7 @@ def prepare(core: Path) -> None:
         )
         subprocess.run([PYTHON, "-m", "pip", "check"], env=env, check=True)
         shutil.copytree(public, WORK / "public", dirs_exist_ok=True)
+    prepare_browser(env)
     STAMP.write_text(json.dumps({"core": str(core), "digest": signature}), encoding="utf-8")
 
 

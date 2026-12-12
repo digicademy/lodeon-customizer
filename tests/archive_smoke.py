@@ -20,6 +20,10 @@ ORIGIN = "https://stories.example.org"
 KEY = "fixture-only-desktop-secret"
 
 
+class ProviderServer(ThreadingHTTPServer):
+    calls: int = 0
+
+
 class Provider(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.partition("?")[0] != "/api/v1/datasets" or self.headers.get("Authorization") != "Bearer " + KEY:
@@ -150,8 +154,7 @@ printf '%s\\n' "$1" "${LD_LIBRARY_PATH-<unset>}" > "$HOME/browser-launch"
         if proc.wait(timeout=15) != 0:
             raise RuntimeError("Desktop did not quit cleanly")
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as provider:
-        provider.calls = 0
+    with ProviderServer(("127.0.0.1", 0), Provider) as provider:
         threading.Thread(target=provider.serve_forever, daemon=True).start()
         try:
             port = launch("First launch")

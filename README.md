@@ -57,6 +57,8 @@ On first launch the app uses the following default folder.
 
 Open a card under **Knowledge Graphs** or choose **Add graph** and enter a name and SPARQL endpoint. **Connection** edits the package definition. **Test connection** runs an ASK with the displayed address and GET/POST method. Saving is a separate action and works offline.
 
+If saving fails, the form keeps your edits. Trying to leave opens the browser's unsaved-changes warning. Choose to stay, correct the settings and save again.
+
 The connection test, Query Builder and Assistant tools use the same trusted certificates for HTTPS endpoints. The desktop app loads Python’s default trust roots and the CA bundle shipped with the app.
 
 **Ontologies** lists the files linked to this graph in package order. Choose a package file or drop a Turtle or RDF/XML file, inspect its classes and properties, and use a term to start a path. Reorder or unlink the files and save.
@@ -171,23 +173,30 @@ py -3.12 tests/run.py all
 With the project's usual `uv` installation, the equivalent Python command on
 all three platforms is `uv run --no-project --python 3.12 python`.
 
-Setup downloads the dependencies into a private QA environment, compiles the
-desktop assets and installs the package as it would be staged for a release.
+Setup installs the dependencies, Playwright and its matching Chromium under
+`build/qa/`, compiles the desktop assets and installs the staged package.
 Rerun setup after changing installed sources or switching Core inputs.
-Subsequent checks can run offline. The HTTP tests use loopback and temporary
-test packages. No LODEON deployment or provider credentials are required.
+Subsequent checks can run offline. Each browser workflow opens its own temporary
+package on a free loopback port. Local fixtures supply the model and RDF data.
+You can keep your own Customizer open. If Playwright reports missing system
+libraries on Linux, its installer lists the requirements. On supported Linux
+distributions you can install them with
+`build/qa/venv/bin/node build/qa/browser/node_modules/playwright-core/cli.js install-deps chromium`.
+You can also set `CHROMIUM_PATH` to an installed Chromium
+executable before setup and keep it set when running the tests.
 
 | Command after setup | What it checks |
 | --- | --- |
-| `all` | Runs the source measurements and the installed-package tests once with Python branch coverage. |
+| `all` | Runs the source measurements, the installed-package tests with Python branch coverage and all three desktop browser workflows. |
 | `static` | Measures Python lint, formatting, strict typing and import cycles, inventories the shipped sources and checks JavaScript syntax. |
 | `unit --pattern test_transport.py` | Runs one test file. Omit the pattern to run all package tests without coverage. |
+| `browser` | Runs the instance connection and save-warning checks, model and broker editing, and Query Builder autocomplete and execution. Use `--case connection`, `--case models` or `--case path` to repeat one workflow. |
 
 Use the same `tests/run.py` command for each. The baseline reports are in
 `build/qa/reports/static.json` and `build/qa/reports/coverage.json`. A tool
 failure or failing test exits with an error. Existing lint and type findings
-are recorded for review. Browser workflow coverage, frontend runtime coverage
-and release gates have their own implementation steps. The [test inventory](tests/README.md)
+are recorded for review. Frontend runtime coverage and the real Editor integration
+check have their own implementation steps. The [test inventory](tests/README.md)
 shows which user outcomes currently have an automated check.
 
 ## Test a development build

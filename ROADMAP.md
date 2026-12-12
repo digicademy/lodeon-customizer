@@ -6,7 +6,7 @@
 
 ## Independent Customizer quality assurance
 
-**Plan approved on 12 December 2026. Step 1 is ready for review.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
+**Step 1 is accepted. Step 2 is implemented and ready for review.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
 
 The Customizer repository owns its test runner, tool versions, rules, fixtures, browser tests, CI jobs, reports and release decision. A developer must be able to reproduce its checks from a fresh Customizer checkout. The build already consumes the model runtime, resolver, resources and frontend inputs from a specific Core revision. The QA runner should accept these same inputs from an explicitly selected local checkout or a staged download with a recorded revision. The standard checks use temporary packages and local service fixtures. They require neither a running LODEON deployment nor personal credentials.
 
@@ -49,6 +49,20 @@ The missing-Core check, an unmatched test pattern and an intentional failing tes
 | Frontend | All 46 authored JavaScript files passed Node syntax checks. The inventory also found one TypeScript entry, seven HTML templates and 22 CSS files. Frontend runtime coverage and repeatable browser evidence for the three reported user failures are still outstanding. |
 
 **For the step review.** Keep the proposed final Python and frontend coverage floors from step 4. Python already exceeds the aggregate target. Give graph requests, grants and credential handling explicit module-level checks when setting the step 4 floors. Add the user-visible regressions in step 2 before increasing coverage targets. The proposed step 5 policy is to block publication on an unresolved high or critical dependency advisory or an incomplete audit. Any exception needs a maintainer decision for the specific finding and a date for review. This baseline introduces no suppression or waiver.
+
+### Step 2 · Repeatable desktop browser regressions, 12 December 2026
+
+The [package runner](README.md#run-the-customizer-checks) now includes three Chromium workflows in `all`. Each starts the installed desktop with an isolated package and a free loopback port. A local provider checks the submitted API key, and a local RDF endpoint evaluates the actual SPARQL.
+
+| Workflow | Verified user outcome |
+| --- | --- |
+| Connection | The existing browser test opens the saved model from the list and edits it. A rejected KG connection save retains the native warning on leaving the page. Dismissing it preserves the input. The corrected endpoint saves and survives reload. |
+| Models and brokers | A key entered at creation is hidden on reopen and reaches the local provider exactly once. A fixed broker saves without a router or routing objective. Its seven task assignments survive reopening and selection. Attempting to save a routed task without a router gives a visible error and preserves the saved policy. |
+| Query Builder | The user drags two classes onto the canvas, connects them, saves and reopens the path. Sparnatural's autocomplete finds a place whose name is stored only through a subproperty of `rdfs:label`. The user selects it and runs the generated query. The preview displays 100 rows from 105 matching records. |
+
+The connection regression exposed a desktop defect on the Step 1 revision. Submitting the form cleared its leave warning before the asynchronous save returned HTTP 400. The desktop now releases that warning after the save succeeds or the user explicitly discards the draft. Separate runs against the affected implementations from `aa61d75` reproduced the missing key field, the rejected fixed-broker save and the missing autocomplete result. With the old path compiler the browser could still draw and reopen the path, then failed when it looked for the place by name.
+
+**Verification.** On macOS ARM64, `tests/run.py all` passed 178 installed-package tests and all three browser workflows in Chromium 160.0.8195.19, with 80.50% Python coverage. The run used Step 2 working changes on Customizer `ddc06e6` and Core `3ee45f30`. A controlled browser peer exercised the public model protocol. The real Editor Assistant turn and complete SPARQL node result remain scheduled for Step 6.
 
 ## RAGFlow and Zotero document sync
 
@@ -701,9 +715,10 @@ Linux WebKit does not establish Safari compatibility. The desktop app uses
 plain loopback HTTP. A successful TLS experiment in the prototype does not
 establish support in the shipped app. Release requires a normal hosted
 connection in the actual browsers listed in the README.
-For the focused check, run `node tests/browser-connection.cjs <chromium|firefox|webkit> <absolute-app-executable>`
-with Playwright Core and the relevant browser installed. For Chromium set
-`CHROMIUM_PATH` to the desktop browser executable.
+For the focused check, use the [Customizer test setup](README.md#run-the-customizer-checks),
+then run `python tests/run.py browser --case connection --app "/path/to/executable"`.
+The default test browser is Chromium. Use `--engine firefox` or `--engine webkit`
+with that Playwright browser installed in `build/qa/browser/browsers/`.
 
 ### Step 2 — Provide The Shared Runtime And Customizer Foundation
 

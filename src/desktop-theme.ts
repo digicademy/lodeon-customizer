@@ -77,7 +77,11 @@ document.addEventListener("DOMContentLoaded", () => {
     };
     form.addEventListener("input", check);
     form.addEventListener("change", check);
-    form.addEventListener("submit", () => window.removeEventListener("beforeunload", warn));
+    const allowLeave = () => window.removeEventListener("beforeunload", warn);
+    document.addEventListener("submit", event => {
+      if (event.target === form && !event.defaultPrevented) allowLeave();
+    });
+    form.addEventListener("workspace-leave", allowLeave);
 
     const label = form.dataset.workspaceSave;
     const save = document.querySelector<HTMLButtonElement>('button[form="instance-link"]');

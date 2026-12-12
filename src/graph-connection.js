@@ -45,12 +45,18 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const response = await fetch(form.action, {method:"POST", body:data});
       if (response.status === 409) {
-        window.workspaceDrafts.conflict(() => location.replace(location.pathname));
+        window.workspaceDrafts.conflict(() => {
+          form.dispatchEvent(new Event("workspace-leave"));
+          location.replace(location.pathname);
+        });
         return;
       }
       if (!response.ok) {
         const page = new DOMParser().parseFromString(await response.text(), "text/html");
         throw Error(page.querySelector('[role="alert"]')?.textContent || "Could not save this connection.");
+      }
+      if (new URLSearchParams(new FormData(form)).toString() === data.toString()) {
+        form.dispatchEvent(new Event("workspace-leave"));
       }
       location.assign(response.url);
     } catch (error) {
