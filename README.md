@@ -146,6 +146,50 @@ only public summaries. The router sees the rendered prompt and Core checks
 its choice against the task's candidates. A broker using only fixed tasks
 needs no local prompt file.
 
+## Run the Customizer checks
+
+Start in the root of the **Customizer** checkout. Use native CPython 3.12 and
+choose the Core sources to test against. Any local Core checkout works. To
+reproduce the inputs of a particular desktop build, download its **core-inputs**
+artifact, extract the ZIP and then `core-inputs.tar.gz`, and use the folder
+containing `CORE-REVISION`. [Desktop build artifacts](https://github.com/digicademy/lodeon-customizer/actions/workflows/desktop.yml)
+
+On macOS or Linux, replace the example path with the folder you chose.
+
+```sh
+python3.12 tests/run.py setup --core "/path/to/core-inputs"
+python3.12 tests/run.py all
+```
+
+On Windows, run the same commands with the Python launcher.
+
+```powershell
+py -3.12 tests/run.py setup --core "C:\work\core-inputs"
+py -3.12 tests/run.py all
+```
+
+With the project's usual `uv` installation, the equivalent Python command on
+all three platforms is `uv run --no-project --python 3.12 python`.
+
+Setup downloads the dependencies into a private QA environment, compiles the
+desktop assets and installs the package as it would be staged for a release.
+Rerun setup after changing installed sources or switching Core inputs.
+Subsequent checks can run offline. The HTTP tests use loopback and temporary
+test packages. No LODEON deployment or provider credentials are required.
+
+| Command after setup | What it checks |
+| --- | --- |
+| `all` | Runs the source measurements and the installed-package tests once with Python branch coverage. |
+| `static` | Measures Python lint, formatting, strict typing and import cycles, inventories the shipped sources and checks JavaScript syntax. |
+| `unit --pattern test_transport.py` | Runs one test file. Omit the pattern to run all package tests without coverage. |
+
+Use the same `tests/run.py` command for each. The baseline reports are in
+`build/qa/reports/static.json` and `build/qa/reports/coverage.json`. A tool
+failure or failing test exits with an error. Existing lint and type findings
+are recorded for review. Browser workflow coverage, frontend runtime coverage
+and release gates have their own implementation steps. The [test inventory](tests/README.md)
+shows which user outcomes currently have an automated check.
+
 ## Test a development build
 
 From the LODEON Core root, `--core .` builds against your current Core working tree, including local edits. To use a separate checkout, pass its path to `--core`. You can leave the Customizer open during the build. The archive check starts its own copy with a temporary data folder and a separate loopback port.

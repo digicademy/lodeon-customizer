@@ -16,9 +16,9 @@ from pathlib import Path
 from venv import EnvBuilder
 
 from build_ui import build_ui
-from smoke import NAME, check_archive
 
 ROOT = Path(__file__).resolve().parents[1]
+NAME = "LODEON Customizer"
 SYSTEM = {"Darwin": "macos", "Windows": "windows", "Linux": "linux"}[platform.system()]
 MACHINE = platform.machine().lower()
 ARCH = {"amd64": "x86_64", "aarch64": "arm64"}.get(MACHINE, MACHINE)
@@ -98,6 +98,36 @@ def build_information(core, channel, version):
             "Customizer revision": customizer, "Core revision": core_revision}
 
 
+def stage_packages(core, stage, ui_work, python, info, env=None):
+    """Prepare the two installable distributions and the public package defaults."""
+    # Stage only public build inputs. In particular, do not traverse personal data.
+    runtime = stage / "runtime"
+    shutil.copytree(core / "api/lodeon_model_runtime", runtime / "lodeon_model_runtime",
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy2(core / "LICENSE", runtime)
+    shutil.copy2(core / "api/pyproject.toml", runtime)
+    package = stage / "customizer"
+    shutil.copytree(ROOT / "src", package / "src", ignore=shutil.ignore_patterns("__pycache__"))
+    (package / "src/build-info.json").write_text(json.dumps(info), encoding="utf-8")
+    desktop_assets = build_ui(core, ROOT, ui_work, python, env=env)
+    shutil.copytree(desktop_assets / "sparnatural", package / "src/sparnatural")
+    for filename in ("desktop.css", "desktop-theme.js", "graph-explorer-viewer.js"):
+        shutil.copy2(desktop_assets / filename, package / "src" / filename)
+    shutil.copy2(ROOT / "pyproject.toml", package)
+    public = stage / "public"
+    public.mkdir()
+    for filename in ("config.yml", "lodeon.package.yml"):
+        shutil.copy2(ROOT / filename, public)
+    return runtime, package, public
+
+
+def package_environment(core, public):
+    """Resolve public Core imports and packaged defaults as in the desktop build."""
+    return {**os.environ, "LODEON_CORE_ROOT": str(core), "LODEON_CUSTOMIZER_ROOT": str(public),
+            "PYTHONPATH": os.pathsep.join(str(core / path) for path in ("config", "api", ".")),
+            "LITELLM_LOCAL_MODEL_COST_MAP": "True"}
+
+
 def build(core, work, output, channel):
     release = channel == "release"
     work.mkdir(parents=True, exist_ok=True)
@@ -108,31 +138,13 @@ def build(core, work, output, channel):
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         stage = Path(tmp)
-        # Stage only public build inputs. In particular, do not traverse personal data.
-        runtime = stage / "runtime"
-        shutil.copytree(core / "api/lodeon_model_runtime", runtime / "lodeon_model_runtime",
-                        ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copy2(core / "LICENSE", runtime)
-        shutil.copy2(core / "api/pyproject.toml", runtime)
-        package = stage / "customizer"
-        shutil.copytree(ROOT / "src", package / "src", ignore=shutil.ignore_patterns("__pycache__"))
         info = build_information(core, channel, version)
-        (package / "src/build-info.json").write_text(json.dumps(info), encoding="utf-8")
-        desktop_assets = build_ui(core, ROOT, work / "ui", python)
-        shutil.copytree(desktop_assets / "sparnatural", package / "src/sparnatural")
-        for filename in ("desktop.css", "desktop-theme.js", "graph-explorer-viewer.js"):
-            shutil.copy2(desktop_assets / filename, package / "src" / filename)
-        shutil.copy2(ROOT / "pyproject.toml", package)
-        public = stage / "public"
-        public.mkdir()
-        for filename in ("config.yml", "lodeon.package.yml"):
-            shutil.copy2(ROOT / filename, public)
-        env = {**os.environ, "LODEON_CORE_ROOT": str(core), "LODEON_CUSTOMIZER_ROOT": str(public),
-               "PYTHONPATH": os.pathsep.join(str(core / path) for path in ("config", "api", ".")), "LITELLM_LOCAL_MODEL_COST_MAP": "True"}
+        runtime, package, public = stage_packages(core, stage, work / "ui", python, info)
+        env = package_environment(core, public)
         run(python, "-m", "pip", "install", "--disable-pip-version-check", runtime, package,
             "pyinstaller==6.22.3")
         run(python, "-m", "pip", "check")
-        run(python, "-m", "unittest", "discover", "-s", ROOT / "checks", env=env)
+        run(python, "-m", "unittest", "discover", "-s", ROOT / "tests", env=env)
         dist = stage / "dist"
         flags = []
         icons = core / "editor/public/assets"
@@ -191,7 +203,8 @@ def build(core, work, output, channel):
             with tarfile.open(archive, "w:gz") as out:
                 out.add(dist / NAME, arcname=NAME)
         extracted = stage / "Acceptance with spaces"
-        check_archive(archive, extracted, SYSTEM, info)
+        run(python, ROOT / "tests/archive_smoke.py", archive, extracted, SYSTEM, NAME,
+            package / "src/build-info.json")
         output.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=output) as temporary:
             pending = Path(temporary) / archive.name

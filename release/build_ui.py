@@ -7,15 +7,22 @@ import shutil
 import subprocess
 
 
-def build_ui(core, root, work, python):
+EDITOR_FILES = (
+    "tailwind.config.js", "postcss.config.js", "src/styles.css", "src/ui/theme.ts", "src/ui/icons.ts",
+    "src/nodes/graph-explorer/viewer.ts",
+)
+
+
+def build_ui(core, root, work, python, env=None):
     editor = core / "editor"
     work.mkdir(parents=True, exist_ok=True)
     # Node is a build tool. The packaged desktop app contains the compiled files.
-    env = {**os.environ, "PATH": str(python.parent) + os.pathsep + os.environ["PATH"]}
+    env = dict(os.environ if env is None else env)
+    env["PATH"] = str(python.parent) + os.pathsep + env["PATH"]
     npm = shutil.which("npm", path=str(python.parent))
     if not npm:
         subprocess.run([python, "-m", "pip", "install", "--disable-pip-version-check",
-                        "nodejs-wheel==22.20.0"], check=True)
+                        "nodejs-wheel==22.20.0"], check=True, env=env)
         npm = shutil.which("npm", path=str(python.parent))
         if not npm:
             raise RuntimeError("npm is missing from the Customizer build environment")
@@ -38,8 +45,7 @@ def build_ui(core, root, work, python):
         subprocess.run([npm, "ci", "--no-audit", "--no-fund", "--ignore-scripts"], cwd=work, env=env, check=True)
         stamp.write_text(signature, encoding="ascii")
 
-    for path in ("tailwind.config.js", "postcss.config.js", "src/styles.css", "src/ui/theme.ts", "src/ui/icons.ts",
-                 "src/nodes/graph-explorer/viewer.ts"):
+    for path in EDITOR_FILES:
         (work / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(editor / path, work / path)
     shutil.copyfile(root / "src/desktop-theme.ts", work / "src/desktop-theme.ts")

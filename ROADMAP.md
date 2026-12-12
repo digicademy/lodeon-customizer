@@ -6,7 +6,7 @@
 
 ## Independent Customizer quality assurance
 
-**Proposed on 12 December 2026. Implementation has not started.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
+**Plan approved on 12 December 2026. Step 1 is ready for review.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
 
 The Customizer repository owns its test runner, tool versions, rules, fixtures, browser tests, CI jobs, reports and release decision. A developer must be able to reproduce its checks from a fresh Customizer checkout. The build already consumes the model runtime, resolver, resources and frontend inputs from a specific Core revision. The QA runner should accept these same inputs from an explicitly selected local checkout or a staged download with a recorded revision. The standard checks use temporary packages and local service fixtures. They require neither a running LODEON deployment nor personal credentials.
 
@@ -16,7 +16,7 @@ The proposed local interface has three entry points in the same runner. `all` ru
 
 ### Review steps
 
-1. **Establish the baseline and one local entry point.** Inventory the shipped Python, browser scripts, templates, styles and release helpers. Map each user-facing area to the versioned tests, historical walkthroughs and remaining gaps. Reuse `checks/`, the installed-package tests, public build inputs and archive smoke test. Introduce a documented runner, provisionally `python checks/run.py all`, with focused commands and pinned QA dependencies. Record lint, type, architecture and coverage results before choosing any exceptions. **Accept when** a developer can reproduce the baseline in a clean environment with the README alone, outside the Core directory tree. A missing input or failed check produces a named failure and a nonzero exit.
+1. **Establish the baseline and one local entry point.** Inventory the shipped Python, browser scripts, templates, styles and release helpers. Map each user-facing area to the versioned tests, historical walkthroughs and remaining gaps. Reuse `tests/`, the installed-package tests, public build inputs and archive smoke test. Introduce a documented runner, provisionally `python tests/run.py all`, with focused commands and pinned QA dependencies. Record lint, type, architecture and coverage results before choosing any exceptions. **Accept when** a developer can reproduce the baseline in a clean environment with the README alone, outside the Core directory tree. A missing input or failed check produces a named failure and a nonzero exit.
 
 2. **Make the reported user failures repeatable first.** Repair the existing Playwright script's navigation after saving a model. Run the shipped UI with isolated storage, a local HTTP provider and a small RDF dataset. Cover entering and using a key on the first save, reopening the model without displaying the key, saving a fixed broker without a router, and rejecting an incomplete routed broker. Draw, save and reopen a path, find a name through a label subproperty in the actual Sparnatural widget and select it. Verify the limited desktop preview. Reproduce the suspected loss of the unsaved-changes warning on a failed connection save and correct it if confirmed. **Accept when** the tests use the visible controls and fail for the corresponding old behavior. Keep the fixtures for the real Editor check in step 6.
 
@@ -32,7 +32,23 @@ The proposed local interface has three entry points in the same runner. `all` ru
 
 7. **Make the checks binding and accept the native release.** Enable checks as they become available. Provide pre-merge feedback in the authoritative GitLab repository. Before publication, require the Customizer checks, dependency audit and real Editor check for the exact release inputs. Resolve Core `main` once for a public build and reuse that revision for the compatibility check and the five existing native jobs. Run the shared browser suite once for the candidate. Each native job keeps its installed-package tests and extracted-archive checks. Retain the automatic `latest` handoff, checksums and existing manual review of signed release candidates for version tags. Publish QA reports as CI artifacts with revisions, tool versions, results and any outstanding findings. **Accept when** a failing mandatory check blocks publication, a passing candidate completes all five native checks, and the maintainer can reproduce the evidence for the published revision. Record the clean source state before and after final acceptance. The human makes the release decision.
 
-**Decisions for review.** Agree the package-owned runner and GitLab merge-request checks before implementation. Review the measured coverage gap, the policy for blocking dependency advisories and any justified exceptions in step 1. Merging to `main` continues to authorize automatic publication of a passing `latest` candidate.
+### Step 1 · Independent baseline, 12 December 2026
+
+The [local QA instructions](README.md#run-the-customizer-checks) and [feature inventory](tests/README.md) belong to this package. All package-owned tests live under `tests/`, including the browser check and the native archive smoke test invoked by the release build. The runner exercises the installed wheel and the same compiled desktop assets as a native build. It records observations before applying the planned quality gates.
+
+The baseline used the Step 1 working changes on Customizer `793305b8` and Core `3ee45f30`. A separate Linux ARM64 container started from a clean Customizer source snapshot plus those changes. Its only Core files were the public release inputs, mounted read-only outside the Customizer directory. Setup downloaded the prerequisites. A subsequent run with external networking disabled passed all 178 installed-package tests from 31 modules. Native macOS ARM64 passed the same 178 tests against the selected Core checkout. No instance, credentials or native release artifact was needed for either run.
+
+The missing-Core check, an unmatched test pattern and an intentional failing test in the isolated copy each produced a named error and exit status 1. The three new Python QA modules passed their own focused Ruff, format and strict mypy checks.
+
+| Measurement | Result |
+| --- | --- |
+| Python coverage with branch measurement, all 91 shipped Python modules | 80.52% Linux, 80.50% macOS. On Linux the tests exercised 9,829 of 11,711 statements and 3,600 of 4,966 branches. |
+| Examples hidden by that aggregate | On Linux `explorer_views.py` had no executed statements, `profile_page.py` reached 9.9% and `graph_request.py` reached 61.5%. |
+| Python source quality | Two Ruff lint findings and 87 files with formatting differences. Strict mypy reported 2,967 diagnostics, including 2,004 calls to untyped functions. Eleven of 762 function and method signatures were fully annotated. |
+| Python architecture | 399 distinct static import relationships between the 91 application modules. No import cycle was detected. |
+| Frontend | All 46 authored JavaScript files passed Node syntax checks. The inventory also found one TypeScript entry, seven HTML templates and 22 CSS files. Frontend runtime coverage and repeatable browser evidence for the three reported user failures are still outstanding. |
+
+**For the step review.** Keep the proposed final Python and frontend coverage floors from step 4. Python already exceeds the aggregate target. Give graph requests, grants and credential handling explicit module-level checks when setting the step 4 floors. Add the user-visible regressions in step 2 before increasing coverage targets. The proposed step 5 policy is to block publication on an unresolved high or critical dependency advisory or an incomplete audit. Any exception needs a maintainer decision for the specific finding and a date for review. This baseline introduces no suppression or waiver.
 
 ## RAGFlow and Zotero document sync
 
@@ -668,7 +684,7 @@ prototype is intermediate evidence, not the completed feature.
 
 **Prototype results, 2026-11-23.** Initial measurements used a disposable HTTP
 counterpart. They establish browser behavior at that time. The current
-[desktop browser check](checks/browser-connection.cjs) exercises the real
+[desktop browser check](tests/browser-connection.cjs) exercises the real
 extracted app's local form and hosted connect, catalog and disconnect routes.
 
 | Browser tested | Local transport | Observed result |
@@ -685,7 +701,7 @@ Linux WebKit does not establish Safari compatibility. The desktop app uses
 plain loopback HTTP. A successful TLS experiment in the prototype does not
 establish support in the shipped app. Release requires a normal hosted
 connection in the actual browsers listed in the README.
-For the focused check, run `node checks/browser-connection.cjs <chromium|firefox|webkit> <absolute-app-executable>`
+For the focused check, run `node tests/browser-connection.cjs <chromium|firefox|webkit> <absolute-app-executable>`
 with Playwright Core and the relevant browser installed. For Chromium set
 `CHROMIUM_PATH` to the desktop browser executable.
 

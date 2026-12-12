@@ -1,5 +1,6 @@
 """Exercise the extracted app, personal files and a real LiteLLM HTTP request."""
 
+import argparse
 import re
 import html
 import json
@@ -15,7 +16,6 @@ from pathlib import Path
 from urllib.parse import urlencode
 from uuid import uuid4
 
-NAME = "LODEON Customizer"
 ORIGIN = "https://stories.example.org"
 KEY = "fixture-only-desktop-secret"
 
@@ -76,18 +76,18 @@ def request(port, method, path, body=None, *, origin=None, grant=None, status=20
         conn.close()
 
 
-def check_archive(archive, scratch, system, build_info):
+def check_archive(archive, scratch, system, name, build_info):
     scratch.mkdir(parents=True)
     if system == "macos":
         subprocess.run(["ditto", "-x", "-k", archive, scratch], check=True)
-        exe = scratch / (NAME + ".app") / "Contents/MacOS" / NAME
+        exe = scratch / (name + ".app") / "Contents/MacOS" / name
     elif system == "windows":
         shutil.unpack_archive(archive, scratch)
-        exe = scratch / NAME / (NAME + ".exe")
+        exe = scratch / name / (name + ".exe")
     else:
         with tarfile.open(archive) as package:
             package.extractall(scratch, filter="data")
-        exe = scratch / NAME / NAME
+        exe = scratch / name / name
     # Use the normal desktop data path in a fresh home. No source checkout or Python path.
     home = scratch / "User Renée"
     home.mkdir()
@@ -250,3 +250,15 @@ knowledgeGraph:
                 proc.wait()
             provider.shutdown()
     print(f"{system}: extracted app passed first launch, local setup, restart, dataset discovery and provider invocation")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("scratch", type=Path)
+    parser.add_argument("system", choices=("linux", "macos", "windows"))
+    parser.add_argument("name")
+    parser.add_argument("build_info", type=Path)
+    args = parser.parse_args()
+    check_archive(args.archive.resolve(), args.scratch.resolve(), args.system, args.name,
+                  json.loads(args.build_info.read_text(encoding="utf-8")))
