@@ -1,5 +1,6 @@
 """Check the native desktop build's resolved dependencies and their OSV advisories."""
 
+import argparse
 import json
 import os
 import platform
@@ -17,6 +18,7 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
 from qa_setup import PYINSTALLER_REQUIREMENT, ROOT, WORK, checkout_revision, core_revision
+from build import ARCH, SYSTEM
 
 FIRST_PARTY = {"lodeon-customizer", "lodeon-model-runtime"}
 OSV = "https://api.osv.dev/v1"
@@ -112,12 +114,12 @@ def advisory_status(advisories):
     return "failed" if levels & {"HIGH", "CRITICAL"} else "passed"
 
 
-def main():
-    target = WORK / "reports" / "audit.json"
+def main(ui: Path, target: Path):
     target.parent.mkdir(parents=True, exist_ok=True)
     report = {
         "checkedAt": datetime.now(UTC).isoformat(),
         "platform": f"{sys.platform}-{platform.machine()}",
+        "target": f"{SYSTEM}-{ARCH}",
         "python": platform.python_version(),
         "source": OSV,
         "consistency": {},
@@ -137,7 +139,7 @@ def main():
         if not npm:
             raise ValueError("The installed Node wheel has no npm executable.")
         tree = subprocess.run(
-            [npm, "ls", "--all", "--long", "--json"], cwd=WORK / "ui", stdout=subprocess.PIPE
+            [npm, "ls", "--all", "--long", "--json"], cwd=ui, stdout=subprocess.PIPE
         )
         report["consistency"]["npmLs"] = tree.returncode
         stage = "collecting the resolved Python and npm packages"
@@ -176,4 +178,8 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ui", type=Path, default=WORK / "ui")
+    parser.add_argument("--report", type=Path, default=WORK / "reports/audit.json")
+    args = parser.parse_args()
+    raise SystemExit(main(args.ui, args.report))

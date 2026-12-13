@@ -5,6 +5,7 @@ import json
 import os
 import platform
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -74,6 +75,13 @@ def publish_local_app(source, output):
 
 
 def checkout_revision(root):
+    if root == ROOT and not (root / ".git").exists():
+        # The release workflow extracts the Customizer archive by its exact event SHA.
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            revision = os.environ.get("GITHUB_SHA", "")
+            if not re.fullmatch(r"[a-f0-9]{40}", revision):
+                raise ValueError("Missing or invalid Customizer commit in GitHub Actions.")
+            return revision
     if not (root / ".git").exists() or not shutil.which("git"):
         return "Source snapshot"
     git = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", str(root)]
@@ -151,8 +159,10 @@ def build(core, work, output, channel):
     reports = work / "qa" / "reports"
     wheel_report = reports / "native-installed-wheel.json"
     archive_report = reports / "native-artifacts.json"
+    audit_report = reports / "native-audit.json"
     wheel_report.unlink(missing_ok=True)
     archive_report.unlink(missing_ok=True)
+    audit_report.unlink(missing_ok=True)
     venv = work / "venv"
     if not (venv / "pyvenv.cfg").exists():
         EnvBuilder(with_pip=True).create(venv)
@@ -175,7 +185,18 @@ def build(core, work, output, channel):
             package,
             PYINSTALLER_REQUIREMENT,
         )
-        run(python, "-m", "pip", "check")
+        if channel in {"latest", "release"}:
+            run(
+                python,
+                ROOT / "tests/qa_audit.py",
+                "--ui",
+                work / "ui",
+                "--report",
+                audit_report,
+                env=env,
+            )
+        else:
+            run(python, "-m", "pip", "check")
         compiled = work / "ui" / "compiled"
         run(
             python,

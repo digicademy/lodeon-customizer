@@ -11,8 +11,11 @@ permissions:
 jobs:
   core:
     runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.main.outputs.sha }}
     steps:
-      - name: Fetch one revision of GitLab Core main
+      - name: Resolve GitLab Core main
+        id: main
         shell: bash
         env:
           CORE_READ_TOKEN: ${{ secrets.LODEON_CORE_READ_TOKEN }}
@@ -22,12 +25,35 @@ jobs:
           auth=()
           if [[ -n "$CORE_READ_TOKEN" ]]; then auth=(-H "PRIVATE-TOKEN: $CORE_READ_TOKEN"); fi
           sha=$(curl -fsS --retry 3 "${auth[@]}" "$api/branches/main" | jq -er '.commit.id | select(test("^[0-9a-f]{40}$"))')
-          echo "Bundling Core $sha"
-          mkdir core
-          curl -fsS --retry 3 "${auth[@]}" "$api/archive.tar.gz?sha=$sha" -o core.tar.gz
-          tar -xzf core.tar.gz --strip-components=1 -C core
-          echo "$sha" > core/CORE-REVISION
-          tar -czf core-inputs.tar.gz -C core CORE-REVISION LICENSE api/pyproject.toml api/{lodeon_model_runtime,assistant,models,error_handling} \
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  qa:
+    name: Verify the release candidate with its Editor and API
+    needs: core
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Extract the mirrored Customizer commit
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" -o "$RUNNER_TEMP/customizer.tar.gz"
+          tar -xzf "$RUNNER_TEMP/customizer.tar.gz" --strip-components=1
+      - name: Extract the selected Core revision and prepare the native build inputs
+        shell: bash
+        env:
+          CORE_SHA: ${{ needs.core.outputs.sha }}
+          CORE_READ_TOKEN: ${{ secrets.LODEON_CORE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          api='https://gitlab.rlp.net/api/v4/projects/adwmainz%2Fdigicademy%2Flodeon%2Flodeon-core/repository'
+          auth=()
+          if [[ -n "$CORE_READ_TOKEN" ]]; then auth=(-H "PRIVATE-TOKEN: $CORE_READ_TOKEN"); fi
+          echo "Testing Customizer $GITHUB_SHA with Core $CORE_SHA"
+          core="$RUNNER_TEMP/core"
+          mkdir "$core"
+          curl -fsS --retry 3 "${auth[@]}" "$api/archive.tar.gz?sha=$CORE_SHA" -o "$RUNNER_TEMP/core.tar.gz"
+          tar -xzf "$RUNNER_TEMP/core.tar.gz" --strip-components=1 -C "$core"
+          echo "$CORE_SHA" > "$core/CORE-REVISION"
+          tar -czf core-inputs.tar.gz -C "$core" CORE-REVISION LICENSE api/pyproject.toml api/{lodeon_model_runtime,assistant,models,error_handling} \
             api/knowledge_graph/{__init__,explorer}.py mcp/{__init__.py,contracts/{__init__,errors,tool_results}.py,knowledge_graph} \
             config/config.yml config/competency_questions.py config/resolver config/runtime/{prompts,followups} resources/branding editor/public/assets/{apple-touch-icon.png,favicon.ico} \
             editor/package{,-lock}.json editor/{postcss,tailwind}.config.js editor/src/styles.css editor/src/ui/{theme,icons}.ts editor/src/nodes/graph-explorer/viewer.ts
@@ -37,9 +63,35 @@ jobs:
           path: core-inputs.tar.gz
           overwrite: true
           if-no-files-found: error
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          enable-cache: false
+      - name: Prepare the desktop and Chromium
+        id: setup
+        run: |
+          uv run --no-project --managed-python --python 3.12 python tests/run.py setup --core "$RUNNER_TEMP/core"
+          build/qa/venv/bin/node build/qa/browser/node_modules/playwright-core/cli.js install-deps chromium
+      - name: Run the Customizer suite
+        run: build/qa/venv/bin/python tests/run.py all
+      - name: Run with the selected Editor and API
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: build/qa/venv/bin/python tests/run.py editor
+      - name: Audit the resolved dependencies
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: build/qa/venv/bin/python tests/run.py audit
+      - name: Keep candidate QA reports
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-qa
+          path: build/qa/reports/*.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
 
   native:
-    needs: core
+    needs: qa
     name: Build ${{ matrix.target }}
     strategy:
       fail-fast: false
@@ -86,6 +138,7 @@ jobs:
           WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
         run: ./release/sign-windows.ps1
       - name: Build and test the extracted archive
+        id: build
         shell: bash
         env:
           DESKTOP_TARGET: ${{ matrix.target }}
@@ -95,6 +148,15 @@ jobs:
           uv run --no-project --managed-python --python 3.12 python release/build.py --core core "$channel"
           cp core/CORE-REVISION dist/CORE-REVISION
           printf '%s\n' "$GITHUB_REF" > dist/CUSTOMIZER-REF
+      - name: Keep native QA reports
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-${{ matrix.target }}
+          path: build/qa/reports/native-*.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: candidate-${{ matrix.target }}

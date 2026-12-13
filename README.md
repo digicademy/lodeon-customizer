@@ -211,6 +211,10 @@ The runner uses a temporary Compose project, browser profile, desktop package an
 
 Read `build/qa/reports/editor.json` for the tested revisions, browser observations and correlated trace evidence. A failed run identifies the step it reached. The runner removes its test services and temporary package when it finishes.
 
+### Checks on merge requests
+
+The GitLab job **merge-request-qa** runs `all` against the revision of public Core `main` it records at startup. Open the job on the merge request to see a failing check or download its coverage and QA reports. An ordinary Linux instance runner can run this job. To require a successful pipeline before merging, enable **Settings → Merge requests → Merge checks → Pipelines must succeed** in the GitLab project. [GitLab merge checks](https://docs.gitlab.com/user/project/merge_requests/auto_merge/#require-a-successful-pipeline-for-merge)
+
 ## Test a development build
 
 From the LODEON Core root, `--core .` builds against your current Core working tree, including local edits. To use a separate checkout, pass its path to `--core`. You can leave the Customizer open during the build. The archive check starts its own copy with a temporary data folder and a separate loopback port.
@@ -235,9 +239,11 @@ With native Python 3.12 you can also run the build script with `python3.12` or, 
 
 ## Publish latest
 
-Merge any required Core changes into **lodeon-core/main** first. Then merge the tested Customizer changes into **lodeon-customizer/main on GitLab RLP**. That is the complete routine release procedure. The GitLab push mirror starts **Build desktop apps** on GitHub. It resolves the public GitLab Core `main` once, builds the same Customizer and Core revisions on five native hosts, and tests each extracted archive. [GitHub build runs](https://github.com/digicademy/lodeon-customizer/actions/workflows/desktop.yml)
+Merge any required Core changes into **lodeon-core/main** first. Then merge the tested Customizer changes into **lodeon-customizer/main on GitLab RLP**. The push mirror starts **Build desktop apps** on GitHub. That run records one Core commit and uses it throughout. The shared job runs `all`, `editor` and `audit` once. Open its **candidate-qa** artifact for both revisions, test-tool versions, coverage, the connected Editor results and any dependency findings. [GitHub build runs](https://github.com/digicademy/lodeon-customizer/actions/workflows/desktop.yml)
 
-After all five pass, **Send successful build to GitLab** starts a publication pipeline for the mirrored ref. Ordinary GitLab instance runners import the archives from that exact GitHub run. They verify its workflow, ref and Customizer commit and check that all archives used one Core revision. Once **accepted-archives** succeeds on `main`, the [download page](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-customizer/) offers the new build and its checksums. A subsequent Pages job deploys the site on the main branch. The site reads published versioned downloads from the public GitLab Releases API. A failed build leaves the previous successful downloads available. [GitLab publication pipelines](https://gitlab.rlp.net/adwmainz/digicademy/lodeon/lodeon-customizer/-/pipelines)
+When the shared checks pass, five native jobs build and test the apps. Each audits the dependencies installed for that platform, runs the installed-package tests, and checks startup and restart from the extracted download. The platform artifact, for example `qa-windows-x86_64`, holds the available reports even when an audit blocks the build. High or critical findings, incomplete advisory results and dependency inconsistencies block publication.
+
+After all five pass, **Send successful build to GitLab** starts the publication pipeline. GitLab checks the workflow, commit, Core revision, target and reports. It verifies the SHA-256 of each download against the archive tested on its native runner. The **accepted-archives** job retains the evidence under `qa/` alongside the checksums. On successful publication the download page offers the accepted files. [Download page](https://adwmainz.pages.gitlab.rlp.net/digicademy/lodeon/lodeon-customizer/) · [GitLab publication pipelines](https://gitlab.rlp.net/adwmainz/digicademy/lodeon/lodeon-customizer/-/pipelines)
 
 ### One-time setup for maintainers
 

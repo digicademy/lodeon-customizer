@@ -24,6 +24,20 @@ def qa_node(python: Path) -> str:
 def static_checks(python: Path, env: dict[str, str], report: Path) -> None:
     report.unlink(missing_ok=True)
     node = qa_node(python)
+    installed = json.loads(
+        subprocess.check_output(
+            [python, "-m", "pip", "--disable-pip-version-check", "list", "--format=json"],
+            env=env,
+        )
+    )
+    tools = {
+        p["name"]: p["version"] for p in installed if p["name"] in {"coverage", "mypy", "ruff"}
+    }
+    tools["python"] = subprocess.check_output([python, "--version"], env=env, text=True).strip()
+    tools["node"] = subprocess.check_output([node, "--version"], env=env, text=True).strip()
+    for package in ("eslint", "prettier", "typescript", "playwright-core"):
+        manifest = WORK / "browser/node_modules" / package / "package.json"
+        tools[package] = json.loads(manifest.read_bytes())["version"]
     checks = {
         "python": [str(python), "tests/qa_python.py"],
         "frontend": [node, "tests/qa_frontend.cjs"],
@@ -36,6 +50,7 @@ def static_checks(python: Path, env: dict[str, str], report: Path) -> None:
     data = {
         "customizerRevision": checkout_revision(ROOT),
         "coreRevision": core_revision(Path(env["LODEON_CORE_ROOT"])),
+        "tools": tools,
         "exitCodes": results,
     }
     report.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")

@@ -6,13 +6,13 @@
 
 ## Independent Customizer quality assurance
 
-**Steps 1–5 are accepted. Step 6 has passed locally and is ready for review.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
+**Steps 1–6 are accepted. The Step 7 CI gates are implemented. Native release acceptance is open.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
 
 The Customizer repository owns its test runner, tool versions, rules, fixtures, browser tests, CI jobs, reports and release decision. A developer must be able to reproduce its checks from a fresh Customizer checkout. The build already consumes the model runtime, resolver, resources and frontend inputs from a specific Core revision. The QA runner should accept these same inputs from an explicitly selected local checkout or a staged download with a recorded revision. The standard checks use temporary packages and local service fixtures. They require neither a running LODEON deployment nor personal credentials.
 
 The Customizer also owns a separate compatibility check against a real Editor and API. Its report names both revisions. Core keeps its own tests of the public interface and can be tested, accepted and released with the Customizer absent. A defect found on the Core side belongs in Core's own review.
 
-The [local runner](README.md#run-the-customizer-checks) has three entry points. `all` runs offline-capable code, unit, integration, coverage and browser checks after setup. `editor` builds an isolated reference Editor and API from the selected Core revision and tests them with the installed desktop. `audit` checks the resolved dependencies against advisory sources. Local development supplies the Core inputs with `setup --core PATH`. Step 7 will connect these checks to release CI.
+The [local runner](README.md#run-the-customizer-checks) has three entry points. `all` runs offline-capable code, unit, integration, coverage and browser checks after setup. `editor` builds an isolated reference Editor and API from the selected Core revision and tests them with the installed desktop. `audit` checks the resolved dependencies against advisory sources. Local development supplies the Core inputs with `setup --core PATH`. The release workflow requires all three checks.
 
 ### Review steps
 
@@ -136,6 +136,14 @@ The [connected Editor check](README.md#test-with-the-connected-editor) passed on
 | Access | Explicit disconnect removed the choices. Reconnect restored them. After logout an authenticated reader outside the permitted group had no Customizer access. Signing in again as the original author restored the remembered connection. |
 
 The standard `all` run also passed the source and artifact checks, 186 installed-package tests, twelve desktop browser workflows and all coverage gates. Step 7 is the remaining CI and native release acceptance step. The dependency advisory from Step 5 remains open.
+
+### Step 7 · CI and native release acceptance, 13 December 2026
+
+GitLab runs the standard suite on merge requests. GitHub runs the shared suite, the connected Editor and the audit once for each release candidate, using one commit of Core `main`. Each of the five native jobs audits its own installed dependencies and verifies its extracted archive. GitLab checks the passing reports and the SHA-256 of each tested archive before publishing. Signed tags also require the existing maintainer review. [Maintainer instructions](README.md#publish-latest)
+
+**Local verification.** The working tree started from clean Customizer `209c5573` and Core `3ee45f30`. The standard suite passed 186 installed-package tests, twelve browser workflows and every coverage gate. The connected Editor and API check also passed. The archive test started and restarted an existing macOS ARM64 development download and recorded its independently verified digest. Local checks of the GitLab import commands accepted matching sample reports and archives for a rolling build and a tag. They rejected a failed audit, a missing report, an incorrect revision or target, and an archive whose contents had changed.
+
+**Open for acceptance.** Both the shared audit and a fresh macOS ARM64 `--latest` build stopped on the high advisory for `filelock 3.32.7`. The native gate stopped before producing an archive. The shared runtime dependency needs separate review. After the fix and the tested fixed-broker change are available on Core `main`, the maintainer can push the Customizer candidate and record the passing hosted QA run, the five native results and the GitLab publication for those exact commits. The work package stays open until that evidence is available.
 
 ## RAGFlow and Zotero document sync
 

@@ -1,6 +1,7 @@
 """Exercise the extracted app, personal files and a real LiteLLM HTTP request."""
 
 import argparse
+import hashlib
 import re
 import html
 import json
@@ -275,6 +276,8 @@ if __name__ == "__main__":
             json.loads(args.build_info.read_text(encoding="utf-8")),
         )
         evidence["archive"] = args.archive.name
+        with args.archive.open("rb") as stream:
+            evidence["sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
         evidence["startupAndRestart"] = "passed"
         evidence.update(verify_contents(
             Path(os.environ["LODEON_CORE_ROOT"]), Path(os.environ["LODEON_CUSTOMIZER_ROOT"]),
