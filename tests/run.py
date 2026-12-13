@@ -10,6 +10,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from browser_qa import add_browser_options
+from qa_credentials import checked_output, check_reports
 from qa_setup import ROOT, WORK, checkout_revision, core_revision, environment, prepare
 
 
@@ -72,35 +73,37 @@ def run_checks(command: str, pattern: str, browser_args: list[str]) -> None:
     reports = WORK / "reports"
     report = reports / "coverage.json"
     frontend = reports / "frontend-coverage.json"
-    if command == "all":
-        for previous in [report, frontend, reports / "static.json"]:
-            previous.unlink(missing_ok=True)
     python, env = environment()
     reports.mkdir(exist_ok=True)
     browser = [str(python), str(ROOT / "tests/browser_qa.py"), *browser_args]
     if command == "browser":
-        subprocess.run(browser, env=env, check=True)
+        checked_output(browser, cwd=ROOT, env=env)
         return
     if command in {"all", "static"}:
         static_checks(python, env, reports / "static.json")
     if command == "static":
         return
 
+    if command in {"audit", "artifacts", "all"}:
+        script = "qa_audit.py" if command == "audit" else "qa_artifacts.py"
+        checked_output([python, ROOT / "tests" / script], cwd=ROOT, env=env)
+        if command != "all":
+            return
+
     tests = ["-m", "unittest", "discover", "-s", "tests", "-p", pattern]
     if not any(fnmatchcase(test.name, pattern) for test in (ROOT / "tests").glob("test_*.py")):
         raise ValueError(f"No test files match {pattern!r} in tests/.")
     if command == "unit":
-        subprocess.run([python, *tests], cwd=ROOT, env=env, check=True)
+        checked_output([python, *tests], cwd=ROOT, env=env)
         return
 
     print("Running installed-package tests with branch coverage", flush=True)
     env["COVERAGE_FILE"] = str(reports / ".coverage")
     coverage = [str(python), "-m", "coverage"]
-    subprocess.run(
+    checked_output(
         [*coverage, "run", "--branch", "--source=lodeon_customizer", *tests],
         cwd=ROOT,
         env=env,
-        check=True,
     )
     subprocess.run([*coverage, "json", "-o", report], cwd=ROOT, env=env, check=True)
     data = json.loads(report.read_text(encoding="utf-8"))
@@ -113,9 +116,7 @@ def run_checks(command: str, pattern: str, browser_args: list[str]) -> None:
     print(f"QA reports: {reports}", flush=True)
     check_python_coverage(data)
     with TemporaryDirectory(prefix="browser-coverage-", dir=WORK) as captures:
-        subprocess.run(
-            browser, cwd=ROOT, env={**env, "CUSTOMIZER_COVERAGE_DIR": captures}, check=True
-        )
+        checked_output(browser, cwd=ROOT, env={**env, "CUSTOMIZER_COVERAGE_DIR": captures})
         subprocess.run(
             [qa_node(python), "tests/frontend-coverage.cjs", "report", captures, frontend],
             cwd=ROOT,
@@ -139,6 +140,8 @@ def main() -> int:
         help="Run source quality checks, installed-package tests with coverage and browser workflows.",
     )
     commands.add_parser("static", help="Check source quality, types and architecture.")
+    commands.add_parser("audit", help="Check desktop dependencies against live advisories.")
+    commands.add_parser("artifacts", help="Verify the installed wheels and public package inputs.")
     unit = commands.add_parser("unit", help="Run installed-package tests without coverage.")
     unit.add_argument("--pattern", default="test_*.py", help="Test filename pattern inside tests/.")
     browser = commands.add_parser("browser", help="Run the desktop browser workflows.")
@@ -150,7 +153,19 @@ def main() -> int:
             print("QA environment ready. Run tests/run.py all.")
         else:
             options = sys.argv[2:] if args.command == "browser" else []
-            run_checks(args.command, getattr(args, "pattern", "test_*.py"), options)
+            reports = {
+                "all": ["static.json", "coverage.json", "frontend-coverage.json", "artifacts.json"],
+                "static": ["static.json"],
+                "artifacts": ["artifacts.json"],
+                "audit": ["audit.json"],
+            }
+            outputs = [WORK / "reports" / name for name in reports.get(args.command, [])]
+            for report in outputs:
+                report.unlink(missing_ok=True)
+            try:
+                run_checks(args.command, getattr(args, "pattern", "test_*.py"), options)
+            finally:
+                check_reports(outputs)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"Customizer QA [{args.command}] failed: {error}", file=sys.stderr)
         return 1

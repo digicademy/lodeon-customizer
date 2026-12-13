@@ -176,7 +176,7 @@ all three platforms is `uv run --no-project --python 3.12 python`.
 Setup installs the locked QA tools, Playwright and its matching Chromium under
 `build/qa/`, compiles the desktop assets and installs the staged package.
 Rerun setup after changing installed sources or switching Core inputs.
-Subsequent checks can run offline. Each browser workflow opens its own temporary
+The standard suite can then run offline. The separate dependency audit uses the public OSV service. Each browser workflow opens its own temporary
 package on a free loopback port. Local fixtures supply the model and RDF data.
 You can keep your own Customizer open. If Playwright reports missing system
 libraries on Linux, its installer lists the requirements. On supported Linux
@@ -187,8 +187,10 @@ executable before setup and keep it set when running the tests.
 
 | Command after setup | What it checks |
 | --- | --- |
-| `all` | Runs the source quality checks, the installed-package tests with Python branch coverage, then the desktop browser workflows with frontend coverage. |
+| `all` | Runs the source quality and installed-wheel checks, the installed-package tests with Python branch coverage, then the desktop browser workflows with frontend coverage. |
 | `static` | Checks Python and frontend lint, formatting and the typed modules. Verifies Python dependencies and complexity and checks which scripts the installed app delivers together on each page. This last check opens a temporary loopback server. |
+| `artifacts` | Checks the installed wheels, compiled UI files and the public package defaults against the selected build inputs. The native build repeats the checks on the extracted desktop archive. |
+| `audit` | Checks dependency consistency and looks up the resolved desktop Python and npm versions in OSV. High or critical findings, incomplete results or inconsistent dependencies return a nonzero exit. |
 | `unit --pattern test_transport.py` | Runs one test file. Omit the pattern to run all package tests without coverage. |
 | `browser` | Exercises the desktop controls with local fixtures. Use `browser --help` for the case names or, for example, `browser --case documents` for the interrupted document sync. An extracted app can run the workflows that do not require in-process provider fixtures with `browser --app PATH`. |
 
@@ -196,6 +198,7 @@ Use the same `tests/run.py` command for each. A failed check exits with a
 nonzero status and names the tool, file or page involved. The static report
 in `build/qa/reports/static.json` records the two source revisions and the
 exit code of each group. Python branch coverage is in `build/qa/reports/coverage.json`. Frontend results, thresholds and uncovered lines per authored source are in `build/qa/reports/frontend-coverage.json`.
+The installed-wheel result is in `artifacts.json`. The online check writes `audit.json` in the same report directory with the package versions, advisory IDs and severity. A native build writes `native-installed-wheel.json` and `native-artifacts.json` under `qa/reports/` in its work directory.
 The [test inventory](tests/README.md) lists the current typing scope,
 dependency rules and tested user workflows.
 

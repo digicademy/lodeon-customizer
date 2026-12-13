@@ -1,8 +1,11 @@
 """Transfer a single requested archive from its live Editor over loopback."""
 
+import json
+import re
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
@@ -56,6 +59,32 @@ class StorySnapshotTest(unittest.TestCase):
         request = poll.json()["storySnapshot"]
         self.assertEqual(request, {"requestId": request["requestId"], "storyId": "story", "includeChats": chats})
         return future, {**self.owner, "X-LODEON-Request-ID": request["requestId"]}
+
+    def test_published_story_list_requests_over_loopback(self):
+        protocol = (Path(__file__).resolve().parents[1] / "PROTOCOL.md").read_text(encoding="utf-8")
+        # Use the published JSON bodies so a change to an example is exercised here.
+        examples = dict(re.findall(
+            r"^`POST (/v1/[\w/-]+)`\n\n```json\n(.*?)\n```$", protocol, re.M | re.S
+        ))
+        origin = {"Origin": self.origin}
+        handshake = json.loads(examples["/v1/connect"])
+        for headers in ({}, {"Origin": "null"}, {"Origin": "https://other.example.org"}):
+            with self.subTest(headers=headers):
+                reply = self.client.post("/v1/connect", headers=headers, json=handshake)
+                self.assertEqual(reply.status_code, 403)
+                self.assertNotIn("Access-Control-Allow-Origin", reply.headers)
+        pair = self.client.post("/v1/connect", headers=origin, json=handshake)
+        self.assertEqual(pair.status_code, 200)
+        self.assertEqual(pair.headers["Access-Control-Allow-Origin"], self.origin)
+        self.assertEqual(pair.headers["Vary"], "Origin")
+        self.assertEqual(pair.headers["Cache-Control"], "no-store")
+        auth = {**origin, "Authorization": "Bearer " + pair.json()["grant"]}
+        roster = json.loads(examples["/v1/update"])
+        updated = self.client.post("/v1/update", headers=auth, json=roster)
+        self.assertEqual((updated.status_code, updated.json()), (200, {}))
+        self.assertEqual(self.client.get("/stories/status").json()["stories"], roster["stories"])
+        for route in ("/v1/catalog", "/v1/graphs"):
+            self.assertEqual(self.client.get(route, headers=auth).status_code, 403)
 
     def test_only_requesting_grant_receives_and_answers_once(self):
         other = self.connect()

@@ -438,7 +438,7 @@ class TransportTest(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         from lodeon_customizer.grants import Grants
-        server.grants = Grants(origin, {"local", "mixed"}, calls=2, tokens=64, lifetime=60)
+        server.grants = Grants(origin, {"local", "mixed"}, calls=3, tokens=96, lifetime=60)
 
         def request(route, token=None, payload=None, **overrides):
             conn = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
@@ -512,7 +512,20 @@ class TransportTest(unittest.TestCase):
             }
             self.assertEqual(request("cancel", token, cancellation)[0], 204)
             self.assertEqual(request("invoke", token, {**call, **cancellation})[0], 409)
-            self.assertEqual(request("invoke", token, {**call, "callId": "over-budget"})[0], 429)
             provider.assert_called_once()
+
+            # The provider finishes a request after the Editor cancels that same call.
+            in_flight = {**cancellation, "callId": "in-flight"}
+
+            def cancel_before_return(_kwargs):
+                request("cancel", token, in_flight)
+                return provider.return_value
+
+            provider.side_effect = cancel_before_return
+            self.assertEqual(
+                request("invoke", token, {**call, **in_flight}), (410, {"error": {"code": "closed"}})
+            )
+            self.assertEqual(request("invoke", token, {**call, "callId": "over-budget"})[0], 429)
+            self.assertEqual(provider.call_count, 2)
         self.assertEqual(request("disconnect", token)[0], 204)
         self.assertEqual(request("targets", token)[0], 403)

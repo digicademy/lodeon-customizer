@@ -22,13 +22,13 @@ from lodeon_customizer.authoring_model import claim_review, generate_review, inv
 from lodeon_customizer.authoring_selection import available_models
 from lodeon_customizer.grants import Grants
 from lodeon_customizer.profile_authoring import prepare_question_authoring
+from qa_credentials import MODEL_FAILURE_KEY as SENTINEL
 from lodeon_customizer.profile_workspace import snapshot
 from lodeon_customizer.query_builder_assistance import prepare_query_authoring
 from lodeon_customizer.query_builder_page import handle as handle_authoring
 from lodeon_customizer.questions_assistance import prepare_questions_assistance
 
 SERVICE = UUID("866af3ff-f622-48e6-8660-25e10bac2fec")
-SENTINEL = "test-only-private-token"
 CALL = dict(
     operation_id="op",
     connection_id="connection",

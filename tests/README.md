@@ -60,6 +60,16 @@ Run `python tests/run.py browser --case NAME` to repeat one workflow in its own 
 
 The browser peer exercises the public loopback protocol. The full Assistant turn and the complete SPARQL node result in a real Editor belong to step 6. The extracted native app’s startup and restart remain part of the archive smoke test on each platform.
 
+## Credentials and distribution checks
+
+The model, Git, RAGFlow and Zotero fixtures use distinguishable synthetic keys. The receiving fixtures check the credential, and the tests inspect the Editor catalog and model reply, the imported package files, the files transferred to Git and the contents of the story ZIP. The QA runner checks unit and browser output before displaying it. A known fixture key in that output fails the command. A report containing such a key is removed and fails the run. The temporary packages require no personal key or native credential store.
+
+The [documented Editor requests](../PROTOCOL.md#example-sharing-a-saved-story-list) run against the installed loopback HTTP service. Together with the grant and transfer tests, they exercise the exact origin, permitted capabilities, grant expiry, disconnect and delivery of a late reply.
+
+`artifacts` compares the installed package with its sources, compiled assets and wheel file records. The staged Core resolver reads the public manifest and configuration. During a native build, the archive smoke test also checks the extracted executable’s application modules, desktop assets and bundled Core resources. It launches and restarts that executable with isolated user data.
+
+`audit` records the installed Python runtime and build dependencies for the current platform, and the npm packages installed for desktop compilation. Its two consistency checks use `pip check` and `npm ls`. The separate advisory lookup sends third-party ecosystem, package name and version to OSV. The JSON report lists the advisory IDs and affected packages. Missing or unclassified results prevent a passing audit. [OSV API](https://google.github.io/osv.dev/api/)
+
 ## Coverage gates
 
 `all` compares the installed package against every Python application module under `src/`. Coverage.py counts statements and branches together. The aggregate floor is 75%. The focused floors are 85% for graph requests, 90% for grants and 83% for credential handling.

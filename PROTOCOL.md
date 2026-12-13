@@ -42,7 +42,7 @@ instance. The existing browser evidence and its limits are in the roadmap.
 | --- | --- | --- |
 | POST `/v1/connect` | `{instance: deploymentURL, models: boolean, knowledgeGraphs: boolean}`. The two flags describe the current session’s model and graph permissions. | `200 {connectionId, grant, expiresInSeconds}` |
 | POST `/v1/update` | Local bearer grant and one or more of `models`, `knowledgeGraphs`, `stories`. Send `storyWorkspaceId` with each non-null story list. Each supplied list replaces its previous contents for this grant. | `200 {modelSettings}` when the request includes models, otherwise `200 {}`. |
-| GET `/v1/catalog` | Local bearer grant | `200 {revision, models}` |
+| GET `/v1/catalog` | Model-scoped bearer grant | `200 {revision, models}` |
 | GET `/v1/targets` | Model-scoped bearer grant | Models, broker summaries and optional default |
 | GET `/v1/graphs` | Graph-scoped bearer grant | `{graphs: [{target, revision, label, description?, instanceProfileId?}], defaultTarget?}`. A graph target contains `{source: "personal", serviceId, profileId}`. |
 | POST `/v1/graph` | Graph-scoped grant with `{target, revision, action, input, baseMethod?}` from the saved instance origin. | The selected graph operation's result. |
@@ -83,6 +83,33 @@ the session or its permissions change and obtains a new authorized grant when ap
 removes the roster from the desktop view. A local contribution can override the shared label and description alone.
 Testing the endpoint requires a locally supplied address. Editing a published
 graph’s source files requires importing its package.
+
+### Example: sharing a saved story list
+
+An Editor at `https://stories.example.org/editor/` can share its story list
+with a Customizer configured for that deployment. Both requests go to loopback
+with the browser origin `https://stories.example.org` and JSON content.
+
+`POST /v1/connect`
+
+```json
+{"instance":"https://stories.example.org/editor/","models":false,"knowledgeGraphs":false}
+```
+
+The response supplies the grant. For the next request, set
+`Authorization: Bearer <grant>` and use the ID of this Editor’s story store.
+
+`POST /v1/update`
+
+```json
+{
+  "storyWorkspaceId": "c241a602-13ae-4a1f-945a-b88fedda9e81",
+  "stories": [{"id": "example-story", "title": "A story from the Editor"}]
+}
+```
+
+The update returns `200 {}`. The saved story appears in the desktop story
+list. Model and graph catalogs require their own permissions.
 
 ### Capturing a story for Git sync
 

@@ -46,7 +46,7 @@ async function checkStories(page, local) {
     .fill("https://gitlab.example.test/readers/stories");
   await dialog.getByLabel("Display name", { exact: true }).fill("Reading room");
   await dialog.getByLabel("Credential name", { exact: true }).fill("Reader");
-  await dialog.getByLabel("GitLab token", { exact: true }).fill("fixture");
+  await dialog.getByLabel("GitLab token", { exact: true }).fill(process.env.QA_GIT_KEY);
   await button(dialog, "Test access").click();
   await dialog.getByText("Read access confirmed. Branches: main.").waitFor();
   await button(dialog, "Save repository").click();
@@ -175,7 +175,7 @@ async function checkDocuments(page, local) {
     await button(page, "Connect " + provider).click();
     const form = page.getByRole("dialog");
     await form.getByLabel(field, { exact: true }).fill(value);
-    await form.getByLabel("API key", { exact: true }).fill("fixture");
+    await form.getByLabel("API key", { exact: true }).fill(process.env[`QA_${provider.toUpperCase()}_KEY`]);
     await button(form, "Test connection").click();
     if (provider === "RAGFlow") {
       await form.getByLabel("Dataset", { exact: true }).selectOption({ label: "Reading room" });

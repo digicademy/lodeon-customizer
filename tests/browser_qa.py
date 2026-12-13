@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 
 from archive_smoke import KEY, Provider, ProviderServer
+from qa_credentials import GIT_KEY, RAGFLOW_KEY, ZOTERO_KEY
 from qa_setup import ROOT, WORK
 
 CASES = (
@@ -115,6 +116,10 @@ def run_case(scenario: str, engine: str, app: Path | None) -> None:
                 raise ValueError(
                     f"{scenario} requires isolated service fixtures. Choose a native-app workflow with --case."
                 )
+            if scenario == "stories":
+                env["QA_GIT_KEY"] = GIT_KEY
+            else:
+                env.update(QA_RAGFLOW_KEY=RAGFLOW_KEY, QA_ZOTERO_KEY=ZOTERO_KEY)
             drive(fixtures.enter_context(sync_desktop(package, scenario)))
             return
 

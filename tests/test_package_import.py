@@ -11,6 +11,7 @@ from zipfile import ZipFile
 import httpx
 import yaml
 
+from qa_credentials import IMPORT_ENV_KEY, IMPORT_INLINE_KEY, IMPORT_PRIVATE_VALUE, check_public
 from lodeon_customizer import broker_form
 from lodeon_customizer.configuration import config_revision, load_configuration
 from lodeon_customizer.folders import load_folder
@@ -53,7 +54,8 @@ class PackageImportTest(TestCase):
         self.fixture("runtime/prompts/registry.yml", yaml.safe_dump({"schemaVersion": 1, "prompts": {
             "choose": {"file": "router.md", "variables": ["candidates"]}}}))
         self.fixture("runtime/prompts/router.md", "Choose from {{candidates}}.")
-        self.fixture(".env", "PRIVATE=secret-from-env")
+        self.fixture(".env", "PRIVATE=" + IMPORT_ENV_KEY)
+        self.fixture(".data/private-note", IMPORT_PRIVATE_VALUE)
         self.fixture("notes.txt", "unrelated")
         graph = dict(label="Books", sparql=dict(endpoint="https://example.org/sparql", method="GET"),
                      contextFiles=dict(assistantSchema="schema.json", ontologies=["terms.ttl"]),
@@ -65,7 +67,7 @@ class PackageImportTest(TestCase):
         broker = dict(label="Mixed", members={k: dict(routingHint=k) for k in ("worker", "external")},
                       router=dict(model="worker", prompt="choose", objective="Choose"), tasks=tasks)
         self.fixture("config.yml", yaml.safe_dump({"assistant": {"modelProfiles": {
-            "worker": {**model("Worker"), "apiKey": "secret-inline"}}, "modelBrokers": {"mixed": broker}},
+            "worker": {**model("Worker"), "apiKey": IMPORT_INLINE_KEY}}, "modelBrokers": {"mixed": broker}},
             "knowledgeGraph": {"defaultProfile": "book", "profiles": {"book": graph}},
             "nodes": {"sparql": {"profiles": {"book": {"configFile": "book.ttl"}}},
                       "graphExplorer": {"profiles": {"book": {"maxDepth": 3}}}}}))
@@ -104,7 +106,7 @@ class PackageImportTest(TestCase):
                     data.update(action="review", entry=["broker/mixed", "model/worker"])
                     page = post()
                     self.assertIn("requires an authorized instance model", page.text)
-                    self.assertNotIn("secret-inline", page.text)
+                    check_public(page.content, "import review")
                     if area == "models":
                         self.assertIn('href="/models">Cancel', page.text)
                         self.assertNotIn("modelBrokers", yaml.safe_load(self.config.read_bytes())["assistant"])
@@ -172,9 +174,11 @@ class PackageImportTest(TestCase):
         self.assertEqual(doc["nodes"]["graphExplorer"]["profiles"]["book"], {"maxDepth": 3})
         self.assertEqual((self.dest / "rules/queries/find.sparql").read_bytes(), b"SELECT * WHERE { ?s ?p ?o }\r\n")
         self.assertEqual((self.dest / "lodeon.package.yml").read_bytes(), manifest)
-        for name in (".env", "notes.txt"):
+        for name in (".env", ".data/private-note", "notes.txt"):
             self.assertFalse((self.dest / name).exists())
-        self.assertNotIn(b"secret-inline", self.config.read_bytes())
+        for path in self.dest.rglob("*"):
+            if path.is_file():
+                check_public(path.read_bytes(), "imported package")
 
     def test_conflicts_missing_files_and_rollback(self):
         saved = self.config.read_bytes()

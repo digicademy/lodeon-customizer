@@ -19,7 +19,7 @@ QA_REQUIREMENTS = ROOT / "tests" / "requirements-qa.txt"
 
 # Both native releases and package QA use the desktop build's public input staging.
 sys.path.insert(0, str(ROOT / "release"))
-from build import checkout_revision, package_environment, stage_packages  # noqa: E402
+from build import PYINSTALLER_REQUIREMENT, checkout_revision, package_environment, stage_packages  # noqa: E402
 from build_ui import EDITOR_FILES  # noqa: E402
 
 
@@ -132,6 +132,7 @@ def prepare(core: Path) -> None:
                 "--disable-pip-version-check",
                 runtime,
                 package,
+                PYINSTALLER_REQUIREMENT,
                 "-r",
                 QA_REQUIREMENTS,
             ],

@@ -16,8 +16,11 @@ from pathlib import Path
 from urllib.parse import urlencode
 from uuid import uuid4
 
+from qa_artifacts import artifact_report, verify_contents
+
+from qa_credentials import MODEL_KEY as KEY
+
 ORIGIN = "https://stories.example.org"
-KEY = "fixture-only-desktop-secret"
 
 
 class ProviderServer(ThreadingHTTPServer):
@@ -245,7 +248,7 @@ knowledgeGraph:
                     "bounds": {"maxInputCharacters": 1024, "maxOutputTokens": 8, "modelRequestTimeoutSeconds": 30}}
             result = request(port, "POST", "/v1/invoke", call, **access)
             if result.get("completion", {}).get("content") != "pong" or provider.calls != 1:
-                raise RuntimeError(f"Packaged model call failed: {result.get('error')}")
+                raise RuntimeError("The packaged model did not return the expected provider response")
             quit_app(port)
         finally:
             if proc and proc.poll() is None:
@@ -253,6 +256,7 @@ knowledgeGraph:
                 proc.wait()
             provider.shutdown()
     print(f"{system}: extracted app passed first launch, local setup, restart, dataset discovery and provider invocation")
+    return exe
 
 
 if __name__ == "__main__":
@@ -262,6 +266,17 @@ if __name__ == "__main__":
     parser.add_argument("system", choices=("linux", "macos", "windows"))
     parser.add_argument("name")
     parser.add_argument("build_info", type=Path)
+    parser.add_argument("--compiled", type=Path, required=True)
+    parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
-    check_archive(args.archive.resolve(), args.scratch.resolve(), args.system, args.name,
-                  json.loads(args.build_info.read_text(encoding="utf-8")))
+    with artifact_report(args.report, "extracted native app") as evidence:
+        executable = check_archive(
+            args.archive.resolve(), args.scratch.resolve(), args.system, args.name,
+            json.loads(args.build_info.read_text(encoding="utf-8")),
+        )
+        evidence["archive"] = args.archive.name
+        evidence["startupAndRestart"] = "passed"
+        evidence.update(verify_contents(
+            Path(os.environ["LODEON_CORE_ROOT"]), Path(os.environ["LODEON_CUSTOMIZER_ROOT"]),
+            args.compiled, executable, args.system,
+        ))

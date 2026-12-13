@@ -19,6 +19,7 @@ from build_ui import build_ui
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "LODEON Customizer"
+PYINSTALLER_REQUIREMENT = "pyinstaller==6.22.3"
 SYSTEM = {"Darwin": "macos", "Windows": "windows", "Linux": "linux"}[platform.system()]
 MACHINE = platform.machine().lower()
 ARCH = {"amd64": "x86_64", "aarch64": "arm64"}.get(MACHINE, MACHINE)
@@ -147,6 +148,11 @@ def package_environment(core, public):
 def build(core, work, output, channel):
     release = channel == "release"
     work.mkdir(parents=True, exist_ok=True)
+    reports = work / "qa" / "reports"
+    wheel_report = reports / "native-installed-wheel.json"
+    archive_report = reports / "native-artifacts.json"
+    wheel_report.unlink(missing_ok=True)
+    archive_report.unlink(missing_ok=True)
     venv = work / "venv"
     if not (venv / "pyvenv.cfg").exists():
         EnvBuilder(with_pip=True).create(venv)
@@ -167,9 +173,19 @@ def build(core, work, output, channel):
             "--disable-pip-version-check",
             runtime,
             package,
-            "pyinstaller==6.22.3",
+            PYINSTALLER_REQUIREMENT,
         )
         run(python, "-m", "pip", "check")
+        compiled = work / "ui" / "compiled"
+        run(
+            python,
+            ROOT / "tests/qa_artifacts.py",
+            "--compiled",
+            compiled,
+            "--report",
+            wheel_report,
+            env=env,
+        )
         run(python, "-m", "unittest", "discover", "-s", ROOT / "tests", env=env)
         dist = stage / "dist"
         flags = []
@@ -314,6 +330,11 @@ def build(core, work, output, channel):
             SYSTEM,
             NAME,
             package / "src/build-info.json",
+            "--compiled",
+            compiled,
+            "--report",
+            archive_report,
+            env=env,
         )
         output.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=output) as temporary:

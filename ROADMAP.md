@@ -6,7 +6,7 @@
 
 ## Independent Customizer quality assurance
 
-**Steps 1–3 are accepted. Step 4 is implemented and ready for review.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
+**Steps 1–4 are accepted. Step 5 is under review.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
 
 The Customizer repository owns its test runner, tool versions, rules, fixtures, browser tests, CI jobs, reports and release decision. A developer must be able to reproduce its checks from a fresh Customizer checkout. The build already consumes the model runtime, resolver, resources and frontend inputs from a specific Core revision. The QA runner should accept these same inputs from an explicitly selected local checkout or a staged download with a recorded revision. The standard checks use temporary packages and local service fixtures. They require neither a running LODEON deployment nor personal credentials.
 
@@ -109,6 +109,20 @@ The package runner counts every shipped Python module and every authored fronten
 | Frontend lines | 7,312 / 8,282 (88.28%) | 85% |
 
 Step 5 covers credential boundaries, dependency advisories and the contents of the distributable package. The real Editor/API integration and native release checks remain scheduled for Steps 6 and 7.
+
+### Step 5 · Credentials, dependency audit and distributable contents, 13 December 2026
+
+The [package runner](README.md#run-the-customizer-checks) now has an offline installed-wheel check and a separate online dependency audit. The native build checks its installed wheels and then its own extracted archive. Both checks use the selected Core inputs. This review used the Customizer working tree based on `951a3adc` and Core `3ee45f30`.
+
+| Check | Local evidence on macOS ARM64 |
+| --- | --- |
+| Access and credentials | The HTTP service accepted the documented story-list exchange and denied model and graph access to its story-only grant. It discarded a late provider reply after cancellation. Synthetic provider keys were checked across the Editor, package imports, Git transfer, story ZIPs, subprocess output and QA reports. |
+| Standard suite | All static checks, 186 installed-package tests and twelve Chromium workflows passed. Python coverage including branches was 80.85%. Frontend coverage was 84.39% statements, 72.62% branches, 87.68% functions and 88.28% lines. The Explorer test now hovers the visible node circle after it settles. |
+| Native app | PyInstaller produced a development archive. Its extracted app started twice with isolated data, contacted the fixture dataset and completed an authenticated model call. The inventory found 94 Customizer and seven runtime modules, 78 package resources and 43 bundled Core resources. The staged resolver accepted the public package defaults. |
+| Dependency consistency | Both `pip check` and `npm ls` passed. The audit recorded 75 distinct third-party Python and 663 npm package versions for the desktop runtime and build on this platform. |
+| Advisory gate | **Failed.** OSV returned one high, 13 moderate and 27 low advisory IDs. The high finding affects the installed `filelock 3.32.7`. The advisory lists a fix in `4.2.1`. The bundled `litellm 1.104.0` requires `filelock>=3.16.1,<4.0`. Updating the shared runtime needs separate dependency review. [OSV advisory](https://osv.dev/vulnerability/GHSA-v4x8-3wr5-3wq8) |
+
+The advisory remains open for release. Step 6 covers the connected Editor/API. Step 7 covers CI publication and the five native release targets.
 
 ## RAGFlow and Zotero document sync
 

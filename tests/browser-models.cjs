@@ -57,6 +57,7 @@ async function modelAndBrokerForms(page, {local, providerURL, apiKey}) {
   const editor = await hostedPage(page.context());
   try {
     const catalog = await connectModels(editor, local);
+    assert(!JSON.stringify(catalog).includes(apiKey), "The Editor catalog disclosed the provider key");
     const workerTarget = catalog.models.find(model => model.label === modelName)?.target;
     const brokerTarget = catalog.brokers.find(broker => broker.label === brokerName)?.target;
     assert(workerTarget && brokerTarget, "The confirmed model and broker must be offered to the connected tab");
@@ -77,14 +78,15 @@ async function modelAndBrokerForms(page, {local, providerURL, apiKey}) {
         messages: [{role: "user", content: "ping"}],
         bounds: {maxInputCharacters: 1024, maxOutputTokens: 8, modelRequestTimeoutSeconds: 30},
       });
-      return {policy, answer: call.completion?.content};
+      return {policy, call};
     }, {local, catalog, workerTarget, brokerTarget});
+    assert(!JSON.stringify(result).includes(apiKey), "A model operation disclosed the provider key");
     assert.equal(result.policy.router, undefined);
     for (const task of tasks) {
       assert.equal(result.policy.tasks[task].strategy, "fixed");
       assert.equal(result.policy.tasks[task].model, workerTarget.profileId);
     }
-    assert.equal(result.answer, "pong", "The model saved with its key must reach the local provider");
+    assert.equal(result.call.completion?.content, "pong", "The model saved with its key must reach the local provider");
     async function shareSampling() {
       return editor.evaluate(async ({local, grant}) => {
         const response = await fetch(local + "/v1/update", {

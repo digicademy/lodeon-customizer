@@ -36,7 +36,8 @@ class Reply:
 
 
 class DatasetWire:
-    def __init__(self, *, markers=False):
+    def __init__(self, *, markers=False, key="fixture"):
+        self.key = key
         self.markers = markers
         self.docs, self.blobs, self.writes = {}, {}, []
         self.downloads = []
@@ -54,7 +55,7 @@ class DatasetWire:
         return doc
 
     def request(self, method, url, *, headers, retries, redirect, body=None, fields=None, **options):
-        assert headers["Authorization"] == "Bearer fixture" and not retries and not redirect
+        assert headers["Authorization"] == "Bearer " + self.key and not retries and not redirect
         path = urlsplit(url).path.removeprefix("/api/v1/datasets/selected")
         if method == "GET":
             if path == "/documents":

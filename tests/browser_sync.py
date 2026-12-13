@@ -24,6 +24,7 @@ from lodeon_customizer.configuration import PRIVATE_SETTINGS, initialize
 from lodeon_customizer.http_service import ModelService
 from lodeon_customizer.profiles import LocalModels
 from lodeon_customizer.story_destinations import StoryDestinations
+from qa_credentials import GIT_KEY, RAGFLOW_KEY, ZOTERO_KEY, check_public
 from test_document_write_rag import DatasetWire, Reply
 from test_story_git_pull import files_client
 from test_story_git_push import REF
@@ -40,7 +41,7 @@ class GitPeer:
         self.transfers = []
 
     def connect(self, address, token, **options):
-        assert address == "https://gitlab.example.test/readers/stories.git" and token == "fixture"
+        assert address == "https://gitlab.example.test/readers/stories.git" and token == GIT_KEY
         client = files_client(self.files, head=self.head)
 
         def receive(path, update_refs, pack):
@@ -163,6 +164,13 @@ def story_peers(app):
     published, updated = git.transfers
     assert published[:2] == (b"Fixture Reader <reader@example.test>", b"Publish the reviewed story")
     assert updated[:2] == (b"Fixture Reader <reader@example.test>", b"Remove the published website")
+    for _, _, files in git.transfers:
+        for name, body in files.items():
+            check_public(body, "Git transfer")
+            if name.endswith(".lodeon.zip"):
+                with ZipFile(BytesIO(body)) as archive:
+                    for member in archive.namelist():
+                        check_public(archive.read(member), "exported story ZIP")
     assert git.files["reader-note.txt"] == b"Keep this separate file"
     assert b"<html" in published[2]["stories/archive-notes/site/index.html"]
     assert "stories/archive-notes/site/index.html" not in git.files
@@ -174,7 +182,7 @@ class DocumentPeers:
     """A Zotero-only attachment and a shared original with conflicting catalogue titles."""
 
     def __init__(self):
-        self.dataset = DatasetWire(markers=True)
+        self.dataset = DatasetWire(markers=True, key=RAGFLOW_KEY)
         self.blobs = {
             "FILE0001": b"Notes from the reading room.\n",
             "FILE0002": b"Existing catalogue card\n",
@@ -213,7 +221,7 @@ class DocumentPeers:
     def request(self, method, url, *, fields=None, **options):
         path = urlsplit(url).path
         if path.startswith("/api/v1/"):
-            assert options["headers"]["Authorization"] == "Bearer fixture"
+            assert options["headers"]["Authorization"] == "Bearer " + RAGFLOW_KEY
             if path == "/api/v1/datasets":
                 datasets = [
                     {"id": "other", "name": "Catalogue"},
@@ -237,7 +245,7 @@ class DocumentPeers:
             return self.dataset.request(method, url, fields=fields, **options)
         if options["headers"]["Zotero-API-Key"] == "expired":
             return Reply(b"", status=403)
-        assert options["headers"]["Zotero-API-Key"] == "fixture"
+        assert options["headers"]["Zotero-API-Key"] == ZOTERO_KEY
         if path.startswith("/groups/123/items/"):
             uid = path.split("/")[4]
             item = self.items[uid]

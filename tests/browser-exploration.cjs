@@ -97,10 +97,10 @@ async function checkExploration(page, local) {
   const start = page.locator(".ld-graph-viewer-node-start").first();
   await start.getByText("Glass Harbour", {exact: true}).waitFor();
   assert.equal(await start.locator("circle").getAttribute("fill"), "#498877");
-  await start.hover({force: true});
+  await start.locator("circle").hover();
   await page.locator(".ld-graph-node-popover").getByText("Harbour register 42", {exact: true}).waitFor();
   const neighbor = page.locator(".ld-graph-viewer-node").filter({hasText: "Harbour archive"}).first();
-  const next = await submit(page, "expand", () => neighbor.click({force: true}));
+  const next = await submit(page, "expand", () => neighbor.locator("circle").click());
   assert(next.edges.some(e => e.target === base + "third"));
   await page.locator(".ld-graph-viewer-node").filter({hasText: "Third record"}).first().waitFor();
   await button("Zoom in").click();
