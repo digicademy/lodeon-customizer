@@ -118,6 +118,8 @@ def build_information(core, channel, version):
 
 def stage_packages(core, stage, ui_work, python, info, env=None):
     """Prepare the two installable distributions and the public package defaults."""
+    # Native builds and the QA environment bootstrap the same project-local installer.
+    run(python, "-m", "pip", "install", "--disable-pip-version-check", "pip==26.3.1", env=env)
     # Stage only public build inputs. In particular, do not traverse personal data.
     runtime = stage / "runtime"
     shutil.copytree(
@@ -265,6 +267,9 @@ def build(core, work, output, channel):
             "gherkin",
             "--collect-data",
             "litellm",
+            # LiteLLM's native extension imports its Python host callbacks at runtime.
+            "--collect-submodules",
+            "litellm.rust_bridge.host",
             "--recursive-copy-metadata",
             "litellm",
             "--collect-submodules",

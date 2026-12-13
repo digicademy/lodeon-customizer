@@ -143,7 +143,15 @@ GitLab runs the standard suite on merge requests. GitHub runs the shared suite, 
 
 **Local verification.** The working tree started from clean Customizer `209c5573` and Core `3ee45f30`. The standard suite passed 186 installed-package tests, twelve browser workflows and every coverage gate. The connected Editor and API check also passed. The archive test started and restarted an existing macOS ARM64 development download and recorded its independently verified digest. Local checks of the GitLab import commands accepted matching sample reports and archives for a rolling build and a tag. They rejected a failed audit, a missing report, an incorrect revision or target, and an archive whose contents had changed.
 
-**Open for acceptance.** Both the shared audit and a fresh macOS ARM64 `--latest` build stopped on the high advisory for `filelock 3.32.7`. The native gate stopped before producing an archive. The shared runtime dependency needs separate review. After the fix and the tested fixed-broker change are available on Core `main`, the maintainer can push the Customizer candidate and record the passing hosted QA run, the five native results and the GitLab publication for those exact commits. The work package stays open until that evidence is available.
+**Dependency correction, 13 December 2026.** The original shared and native audits blocked `filelock 3.32.7`. The reviewed Core runtime supplies `filelock 4.5.3` and `litellm 1.113.4`. The Customizer build and QA environments now install and audit `pip 26.3.1`. Its QA lockfile also incorporates the patched frontend test dependencies. On macOS ARM64, both the shared dependency audit and the native build audit returned zero OSV matches.
+
+The extracted-app test caught a separate packaging error after the runtime update. LiteLLM's Rust extension loads Python host callbacks at runtime, including the callback for its offline model cost table. PyInstaller now includes that callback package. The resulting local `--latest` archive passed startup, restart, dataset discovery and the authenticated provider call from the extracted app. Its SHA-256 was `fd07f34459123a376f2126bcdb5f416589a4cc9b9b128bc6510eb98d550a4423`.
+
+The local Linux ARM64 build also passed its native dependency audit and all 186 installed-package tests. The extracted app passed startup, restart, dataset discovery and the authenticated provider call. The archive's verified SHA-256 was `718ab7b9de389bca15b9eb735cad4b4467b6f502687541c6015a198f758d23be`.
+
+All 186 installed-package tests, twelve desktop browser workflows and coverage gates passed. The connected Editor and API passed with the Customizer working tree based on `0d4cbf77`. Its Core source snapshot was identified by the local candidate digest `769e5f6d6a26daaaa9786a362ab4bcd4e5dc4dab8bbbe04f473591210a70f581`, derived from Core commit `3ee45f30` and the candidate patch.
+
+**Open for acceptance.** Once the verified changes are committed and available on Core and Customizer `main`, record the hosted QA run, all five native results and the GitLab publication for those exact commits.
 
 ## RAGFlow and Zotero document sync
 

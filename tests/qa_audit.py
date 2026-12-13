@@ -145,7 +145,7 @@ def main(ui: Path, target: Path):
         stage = "collecting the resolved Python and npm packages"
         packages = report["packages"]
         packages["pythonRuntime"] = python_packages(sorted(FIRST_PARTY))
-        packages["pythonBuild"] = python_packages([PYINSTALLER_REQUIREMENT, "nodejs-wheel"])
+        packages["pythonBuild"] = python_packages([PYINSTALLER_REQUIREMENT, "nodejs-wheel", "pip"])
         packages["desktopFrontend"] = npm_packages(json.loads(tree.stdout))
         coordinates = {
             ("PyPI", name, version)
