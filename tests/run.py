@@ -76,6 +76,9 @@ def run_checks(command: str, pattern: str, browser_args: list[str]) -> None:
     python, env = environment()
     reports.mkdir(exist_ok=True)
     browser = [str(python), str(ROOT / "tests/browser_qa.py"), *browser_args]
+    if command == "editor":
+        checked_output([python, ROOT / "tests/editor_qa.py"], cwd=ROOT, env=env)
+        return
     if command == "browser":
         checked_output(browser, cwd=ROOT, env=env)
         return
@@ -140,6 +143,9 @@ def main() -> int:
         help="Run source quality checks, installed-package tests with coverage and browser workflows.",
     )
     commands.add_parser("static", help="Check source quality, types and architecture.")
+    commands.add_parser(
+        "editor", help="Test the installed Customizer with a real, isolated Editor and API."
+    )
     commands.add_parser("audit", help="Check desktop dependencies against live advisories.")
     commands.add_parser("artifacts", help="Verify the installed wheels and public package inputs.")
     unit = commands.add_parser("unit", help="Run installed-package tests without coverage.")
@@ -155,6 +161,7 @@ def main() -> int:
             options = sys.argv[2:] if args.command == "browser" else []
             reports = {
                 "all": ["static.json", "coverage.json", "frontend-coverage.json", "artifacts.json"],
+                "editor": ["editor.json"],
                 "static": ["static.json"],
                 "artifacts": ["artifacts.json"],
                 "audit": ["audit.json"],

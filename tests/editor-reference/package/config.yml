@@ -1,0 +1,28 @@
+editor:
+  welcomeStory:
+    enabled: false
+authentication:
+  enabled: true
+  methods:
+    token:
+      enabled: true
+      credentials:
+        author: {tokenEnv: QA_AUTHOR_TOKEN, groups: [authors]}
+        reader: {tokenEnv: QA_READER_TOKEN, groups: [readers]}
+customizer:
+  enabled: true
+  access: {allowedGroups: [authors]}
+assistant:
+  enabled: true
+  customizeModels: true
+knowledgeGraph:
+  customizeKGs: true
+  defaultProfile: reference
+  profiles:
+    reference:
+      label: Reference graph
+      sparql: {endpoint: "http://127.0.0.1:9/sparql", method: POST}
+tracing:
+  enabled: true
+  level: full
+  outputDirectory: /qa-traces

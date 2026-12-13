@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -52,6 +52,25 @@ def desktop_url(process: subprocess.Popen[bytes], port_file: Path) -> str:
             return f"http://127.0.0.1:{int(port)}"
         time.sleep(0.1)
     raise TimeoutError("Test desktop did not publish its loopback port within 60 seconds.")
+
+
+@contextmanager
+def test_desktop(package: Path, directory: Path, app: Path | None = None):
+    """Start an isolated installed desktop, including normal shutdown on a failed check."""
+    executable = [str(app)] if app else [sys.executable, "-m", "lodeon_customizer.cli"]
+    port_file = directory / "port"
+    with subprocess.Popen(
+        [*executable, "--no-browser", "--data", package, "--test-port-file", port_file],
+    ) as process:
+        try:
+            yield desktop_url(process, port_file), process
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
 
 
 def run_case(scenario: str, engine: str, app: Path | None) -> None:
@@ -123,27 +142,14 @@ def run_case(scenario: str, engine: str, app: Path | None) -> None:
             drive(fixtures.enter_context(sync_desktop(package, scenario)))
             return
 
-        executable = [str(app)] if app else [sys.executable, "-m", "lodeon_customizer.cli"]
-        port_file = directory / "port"
-        with subprocess.Popen(
-            [*executable, "--no-browser", "--data", package, "--test-port-file", port_file],
-        ) as process:
-            try:
-                local = desktop_url(process, port_file)
-                drive(local)
-                if scenario == "models" and provider.calls != 1:
-                    raise RuntimeError(
-                        f"Expected one authenticated model request, got {provider.calls}."
-                    )
-                if scenario == "connection" and process.wait(timeout=10) != 0:
-                    raise RuntimeError("The desktop failed to quit normally.")
-            finally:
-                if process.poll() is None:
-                    process.terminate()
-                    try:
-                        process.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
+        with test_desktop(package, directory, app) as (local, process):
+            drive(local)
+            if scenario == "models" and provider.calls != 1:
+                raise RuntimeError(
+                    f"Expected one authenticated model request, got {provider.calls}."
+                )
+            if scenario == "connection" and process.wait(timeout=10) != 0:
+                raise RuntimeError("The desktop failed to quit normally.")
 
 
 if __name__ == "__main__":

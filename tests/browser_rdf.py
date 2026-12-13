@@ -38,8 +38,8 @@ class FixtureEndpoint(ThreadingHTTPServer):
 
 
 @contextmanager
-def graph_fixture(package: Path) -> Iterator[FixtureEndpoint]:
-    """Provide an ontology and 105 matching records. The browser authors the actual path."""
+def graph_fixture(package: Path, *, large_results: bool = False) -> Iterator[FixtureEndpoint]:
+    """Serve the same path for the desktop preview and the full Editor result check."""
     data = Graph().parse(data=ONTOLOGY, format="turtle")
     data.parse(
         data="""@prefix ex: <https://example.test/archive/> .
@@ -48,7 +48,8 @@ def graph_fixture(package: Path) -> Iterator[FixtureEndpoint]:
         """,
         format="turtle",
     )
-    for number in range(1, 106):
+    record_count = 16_384 if large_results else 105
+    for number in range(1, record_count + 1):
         record = DATA[f"record-{number}"]
         data.add((record, RDF.type, DATA.Record))
         data.add((record, DATA.location, DATA.p7))

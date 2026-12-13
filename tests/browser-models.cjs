@@ -5,14 +5,9 @@ const modelName = "Keyed worker";
 const brokerName = "Fixed team";
 const tasks = ["plan", "query", "retry", "propose", "answer", "probe", "suggest"];
 
-async function modelAndBrokerForms(page, {local, providerURL, apiKey}) {
-  await page.goto(local);
+async function saveFixedBroker(page, {providerURL, apiKey}) {
   const nav = page.getByRole("navigation", {name: "Package", exact: true});
   const footer = page.locator(".kg-footer");
-  await page.getByLabel("Instance connection", {exact: true}).fill(approved + "/lodeon/");
-  await page.getByRole("button", {name: "Save instance connection", exact: true}).click();
-  await page.getByText("Instance saved.", {exact: true}).waitFor();
-
   await nav.getByRole("link", {name: "Models", exact: true}).click();
   await page.getByRole("link", {name: "Add model"}).click();
   await page.getByLabel("Display name", {exact: true}).fill(modelName);
@@ -44,6 +39,19 @@ async function modelAndBrokerForms(page, {local, providerURL, apiKey}) {
   const save = footer.getByRole("button", {name: "Save broker", exact: true});
   await save.click();
   await footer.getByText("Broker saved.", {exact: true}).waitFor();
+}
+
+async function modelAndBrokerForms(page, {local, providerURL, apiKey}) {
+  await page.goto(local);
+  const nav = page.getByRole("navigation", {name: "Package", exact: true});
+  const footer = page.locator(".kg-footer");
+  await page.getByLabel("Instance connection", {exact: true}).fill(approved + "/lodeon/");
+  await page.getByRole("button", {name: "Save instance connection", exact: true}).click();
+  await page.getByText("Instance saved.", {exact: true}).waitFor();
+
+  await saveFixedBroker(page, {providerURL, apiKey});
+  const member = page.getByRole("checkbox", {name: modelName, exact: true});
+  const save = footer.getByRole("button", {name: "Save broker", exact: true});
   const brokerLink = page.getByRole("link", {name: /Fixed team.*Edit broker/});
   await brokerLink.click();
   assert(await member.isChecked());
@@ -147,4 +155,4 @@ async function modelAndBrokerForms(page, {local, providerURL, apiKey}) {
   }
 }
 
-module.exports = {modelAndBrokerForms};
+module.exports = {modelAndBrokerForms, saveFixedBroker};

@@ -1,0 +1,31 @@
+services:
+  editor:
+    build:
+      context: ${QA_CORE_SOURCE}
+      dockerfile: editor/Dockerfile
+      additional_contexts:
+        resolved_package: ${QA_PRODUCT}
+  api:
+    build:
+      context: ${QA_CORE_SOURCE}
+      dockerfile: api/Dockerfile
+    user: "${QA_UID}:${QA_GID}"
+    environment:
+      LODEON_PACKAGE_ROOT: /resolved-package
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      HOME: /tmp
+      QA_AUTHOR_TOKEN: ${QA_AUTHOR_TOKEN}
+      QA_READER_TOKEN: ${QA_READER_TOKEN}
+    volumes:
+      - "${QA_PRODUCT}:/resolved-package:ro"
+      - "${QA_TRACES}:/qa-traces"
+  gateway:
+    image: nginx:1.27-alpine
+    depends_on: [editor, api]
+    environment:
+      LODEON_GATEWAY_CLIENT_MAX_BODY_SIZE: 200m
+      NGINX_ENVSUBST_FILTER: ^LODEON_GATEWAY_
+    volumes:
+      - "${QA_CORE_SOURCE}/gateway/nginx.conf:/etc/nginx/templates/default.conf.template:ro"
+    ports:
+      - "127.0.0.1::80"

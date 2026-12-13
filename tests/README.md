@@ -58,7 +58,13 @@ Run `python tests/run.py browser --case NAME` to repeat one workflow in its own 
 | `stories` | Configure a Git destination, review competing versions and explicitly opt the destination into chats. The test checks the reviewed contents across the Editor and Git transfer boundaries using synthetic identities and in-memory protocol fixtures. |
 | `documents` | Configure the two providers independently, select a specific dataset and compare entries. Cancel, resume an interrupted write and inspect both destinations. A fresh comparison and transfer counters catch a duplicate upload. |
 
-The browser peer exercises the public loopback protocol. The full Assistant turn and the complete SPARQL node result in a real Editor belong to step 6. The extracted native app’s startup and restart remain part of the archive smoke test on each platform.
+The twelve desktop browser cases use a controlled Editor peer. The separate `editor` command exercises the full Assistant turn and a SPARQL node in a production build of the selected Core. The extracted native app’s startup and restart remain part of the archive smoke test on each platform.
+
+## Connected Editor
+
+`tests/run.py editor` builds an isolated reference instance from the selected Core revision and the small package in `tests/editor-reference/`. The authorized account saves a model and a fixed broker in the desktop. Its already-connected Editor receives the new choices. The browser saves a path in the desktop, selects a value through Sparnatural in the Editor and runs the generated query. The test checks the entire response, the last page and the final fixture record in the node.
+
+The broker gets a unique reader question and answers through a local OpenAI-compatible provider. The test matches the visible answer to the real API trace, including the actual Answer worker and its model-call ID. It also checks explicit disconnect, reconnection, loss of access after logout, a signed-in account outside the permitted group and restoration for the authorized account. Each run uses local model and RDF fixtures.
 
 ## Credentials and distribution checks
 

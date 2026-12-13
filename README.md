@@ -190,6 +190,7 @@ executable before setup and keep it set when running the tests.
 | `all` | Runs the source quality and installed-wheel checks, the installed-package tests with Python branch coverage, then the desktop browser workflows with frontend coverage. |
 | `static` | Checks Python and frontend lint, formatting and the typed modules. Verifies Python dependencies and complexity and checks which scripts the installed app delivers together on each page. This last check opens a temporary loopback server. |
 | `artifacts` | Checks the installed wheels, compiled UI files and the public package defaults against the selected build inputs. The native build repeats the checks on the extracted desktop archive. |
+| `editor` | Starts a separate Editor, API, gateway and desktop. Checks live catalog updates, a fixed-broker Assistant turn with its trace, a full SPARQL node result and the connection across account changes. See the prerequisites below. |
 | `audit` | Checks dependency consistency and looks up the resolved desktop Python and npm versions in OSV. High or critical findings, incomplete results or inconsistent dependencies return a nonzero exit. |
 | `unit --pattern test_transport.py` | Runs one test file. Omit the pattern to run all package tests without coverage. |
 | `browser` | Exercises the desktop controls with local fixtures. Use `browser --help` for the case names or, for example, `browser --case documents` for the interrupted document sync. An extracted app can run the workflows that do not require in-process provider fixtures with `browser --app PATH`. |
@@ -201,6 +202,14 @@ exit code of each group. Python branch coverage is in `build/qa/reports/coverage
 The installed-wheel result is in `artifacts.json`. The online check writes `audit.json` in the same report directory with the package versions, advisory IDs and severity. A native build writes `native-installed-wheel.json` and `native-artifacts.json` under `qa/reports/` in its work directory.
 The [test inventory](tests/README.md) lists the current typing scope,
 dependency rules and tested user workflows.
+
+### Test with the connected Editor
+
+Run `python3.12 tests/run.py editor` after setup (on Windows, `py -3.12 tests/run.py editor`). Use a full Core checkout or a full public source snapshot with its `CORE-REVISION` file for this check. For a checkout the runner builds the committed revision and checks that its source inputs are clean. The installed desktop must use that same Core revision. The smaller desktop build-input archive is sufficient for `all`. The connected test builds the production Editor and API and requires a running Docker engine with Compose and BuildKit. The first build can need network access for base images and dependencies.
+
+The runner uses a temporary Compose project, browser profile, desktop package and two test accounts. The reference instance exposes one loopback port. The test browser sends the Editor’s Customizer requests to the isolated desktop’s assigned port. Your running Editor and desktop can stay open. The browser uses real HTTP for the grant, Assistant turn and graph result.
+
+Read `build/qa/reports/editor.json` for the tested revisions, browser observations and correlated trace evidence. A failed run identifies the step it reached. The runner removes its test services and temporary package when it finishes.
 
 ## Test a development build
 

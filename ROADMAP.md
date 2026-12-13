@@ -6,13 +6,13 @@
 
 ## Independent Customizer quality assurance
 
-**Steps 1–4 are accepted. Step 5 is under review.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
+**Steps 1–5 are accepted. Step 6 has passed locally and is ready for review.** Each step ends with a review of its evidence, a proposed commit message and the next step. The starting revisions for the analysis were Customizer `c4b0f2c` and Core `3ee45f30`.
 
 The Customizer repository owns its test runner, tool versions, rules, fixtures, browser tests, CI jobs, reports and release decision. A developer must be able to reproduce its checks from a fresh Customizer checkout. The build already consumes the model runtime, resolver, resources and frontend inputs from a specific Core revision. The QA runner should accept these same inputs from an explicitly selected local checkout or a staged download with a recorded revision. The standard checks use temporary packages and local service fixtures. They require neither a running LODEON deployment nor personal credentials.
 
 The Customizer also owns a separate compatibility check against a real Editor and API. Its report names both revisions. Core keeps its own tests of the public interface and can be tested, accepted and released with the Customizer absent. A defect found on the Core side belongs in Core's own review.
 
-The proposed local interface has three entry points in the same runner. `all` runs offline-capable code, unit, integration, coverage and browser checks after setup. `editor` runs the two-component check with a chosen reference instance. `audit` checks the resolved dependencies against advisory sources. Local development can supply a Core checkout using `--core PATH`. Release CI acquires the declared inputs automatically. The README will give the setup and commands for Linux, macOS and Windows.
+The [local runner](README.md#run-the-customizer-checks) has three entry points. `all` runs offline-capable code, unit, integration, coverage and browser checks after setup. `editor` builds an isolated reference Editor and API from the selected Core revision and tests them with the installed desktop. `audit` checks the resolved dependencies against advisory sources. Local development supplies the Core inputs with `setup --core PATH`. Step 7 will connect these checks to release CI.
 
 ### Review steps
 
@@ -123,6 +123,19 @@ The [package runner](README.md#run-the-customizer-checks) now has an offline ins
 | Advisory gate | **Failed.** OSV returned one high, 13 moderate and 27 low advisory IDs. The high finding affects the installed `filelock 3.32.7`. The advisory lists a fix in `4.2.1`. The bundled `litellm 1.104.0` requires `filelock>=3.16.1,<4.0`. Updating the shared runtime needs separate dependency review. [OSV advisory](https://osv.dev/vulnerability/GHSA-v4x8-3wr5-3wq8) |
 
 The advisory remains open for release. Step 6 covers the connected Editor/API. Step 7 covers CI publication and the five native release targets.
+
+### Step 6 · Connected Editor and API, 13 December 2026
+
+The [connected Editor check](README.md#test-with-the-connected-editor) passed on macOS ARM64 with Chromium 160.0.8195.19, the Customizer working tree based on `67a17385` and Core `3ee45f30`. It ran the installed desktop, production Editor and API with two synthetic accounts and local model and SPARQL endpoints. The report in `build/qa/reports/editor.json` records both revisions and the observed results.
+
+| Workflow | Verified result |
+| --- | --- |
+| Live catalog | The user saved a keyed model, a fixed broker and a graph path in the desktop. The already-connected Editor could use all three on its original connection. |
+| Assistant | The fixed broker answered a unique request through its personal worker. The visible answer matched the API result and the traced Answer call for the same turn. |
+| SPARQL node | Sparnatural found “Glass Harbour” using the saved path. The query returned all 16,384 expected IDs in 1,348,823 bytes. The browser opened page 1,639 and found `record-16384` in the node's table. |
+| Access | Explicit disconnect removed the choices. Reconnect restored them. After logout an authenticated reader outside the permitted group had no Customizer access. Signing in again as the original author restored the remembered connection. |
+
+The standard `all` run also passed the source and artifact checks, 186 installed-package tests, twelve desktop browser workflows and all coverage gates. Step 7 is the remaining CI and native release acceptance step. The dependency advisory from Step 5 remains open.
 
 ## RAGFlow and Zotero document sync
 
