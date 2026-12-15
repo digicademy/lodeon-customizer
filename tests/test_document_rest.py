@@ -165,6 +165,58 @@ class DocumentRestTest(TestCase):
                 self.assertNotIn("rag-key", str(error.exception))
                 self.assertEqual(len(self.endpoint.calls), 1)
 
+    def test_live_attachment_with_trashed_parent_is_visible_and_never_read_as_an_original(self):
+        healthy = {"key": "HEALTHY1", "version": 4, "data": {"itemType": "book", "title": "Music"}}
+        parent = {"key": "PARENT01", "version": 3,
+                  "data": {"itemType": "book", "title": "Old score", "deleted": 1}}
+        file = {"key": "CHILD001", "version": 2, "data": {
+            "itemType": "attachment", "parentItem": parent["key"], "title": "Score PDF",
+            "filename": "score.pdf", "linkMode": "imported_file", "md5": "ab" * 16}}
+        live = [healthy, file]
+        trash = [parent]
+        parent_version = "9"
+
+        def reply(path, query):
+            if path != "/groups/123/items":
+                return 404, {}, {}
+            rows = live + trash if query.get("includeTrashed") == ["1"] else live
+            keys = query.get("itemKey")
+            if keys:
+                rows = [r for r in rows if r["key"] in keys[0].split(",")]
+            version = parent_version if keys == [parent["key"]] else "9"
+            return 200, {"Total-Results": str(len(rows)), "Last-Modified-Version": version}, rows
+
+        self.endpoint.reply = reply
+        args = ("zotero", "groups/123", "key")
+        rows = document_rest.read_catalogue(*args, target="")
+        self.assertEqual([r["id"] for r in rows], [healthy["key"], file["key"]])
+        self.assertEqual(rows[1]["status"], "Parent item in trash")
+        self.assertEqual(rows[1]["attachments"][0]["filename"], "score.pdf")
+        self.assertEqual(self.endpoint.calls[-1][1],
+                         {"itemKey": [parent["key"]], "includeTrashed": ["1"], "limit": ["1"]})
+        for options in ({}, {"known_ids": {file["key"]}}, {"only_ids": {file["key"]}, "originals": True}):
+            with self.subTest(options=options):
+                result = document_rest.read_review_source(*args, target="", **options)
+                child = next(r for r in result if r["id"] == file["key"])
+                self.assertEqual(child["parent"], parent["key"])
+                self.assertEqual(child["md5"], "ab" * 16)
+                self.assertTrue(child["parentTrashed"])
+                self.assertFalse(child["stored"])
+                self.assertNotIn("deleted", child)
+                self.assertNotIn(parent["key"], [r["id"] for r in result])
+        self.assertTrue(all(path == "/groups/123/items" for path, _, _ in self.endpoint.calls))
+
+        parent_version = "10"
+        with self.assertRaisesRegex(FormError, "library changed"):
+            document_rest.read_catalogue(*args, target="")
+        parent_version = "9"
+        del parent["data"]["deleted"]
+        with self.assertRaisesRegex(FormError, "incomplete or inconsistent"):
+            document_rest.read_catalogue(*args, target="")
+        trash.clear()
+        with self.assertRaisesRegex(FormError, "incomplete or inconsistent"):
+            document_rest.read_catalogue(*args, target="")
+
     def test_review_reads_ragflow_original_retains_path_and_checks_it_is_a_file(self):
         body = b"Score" * 100_000
         url = "https://www.zotero.org/groups/music/items/FILE0001"

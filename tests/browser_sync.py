@@ -206,6 +206,22 @@ class DocumentPeers:
                     "md5": md5(self.blobs[uid], usedforsecurity=False).hexdigest(),
                 },
             }
+        self.items["PARENT03"] = {
+            "key": "PARENT03",
+            "version": 1,
+            "data": {"itemType": "document", "title": "Archived reference", "deleted": 1},
+        }
+        self.items["FILE0003"] = {
+            "key": "FILE0003",
+            "version": 1,
+            "data": {
+                "itemType": "attachment",
+                "linkMode": "imported_file",
+                "parentItem": "PARENT03",
+                "filename": "archived-scan.pdf",
+                "title": "Archived scan",
+            },
+        }
         existing = self.dataset.seed("card", "card.txt", self.blobs["FILE0002"])
         existing.update(
             size=len(self.blobs["FILE0002"]), meta_fields={"title": "Reviewed catalogue title"}
@@ -265,7 +281,11 @@ class DocumentPeers:
             rows = []
         else:
             assert path == "/groups/123/items", path
-            rows = list(self.items.values())
+            rows = [
+                row
+                for row in self.items.values()
+                if fields.get("includeTrashed") or not row["data"].get("deleted")
+            ]
         if fields.get("itemKey"):
             rows = [row for row in rows if row["key"] in fields["itemKey"].split(",")]
         return SimpleNamespace(

@@ -78,6 +78,8 @@ class DocumentEntrySyncTest(TestCase):
             return self.dataset.request(method, url, fields=fields, **options)
         if path in {"/groups/123/items", "/groups/123/collections"} and method == "GET":
             rows = self.items if path.endswith("/items") else []
+            if not fields.get("includeTrashed"):
+                rows = [r for r in rows if not r["data"].get("deleted")]
             if fields.get("itemKey"):
                 rows = [r for r in rows if r["key"] in fields["itemKey"].split(",")]
             elif rows:
@@ -110,6 +112,28 @@ class DocumentEntrySyncTest(TestCase):
         self.assertEqual(self.post("preview", revisions=self.revisions)["rows"], [])
         self.assertEqual(self.dataset.writes, [("POST", "/metadata/update")])
         self.assertEqual(self.downloads, [])
+
+    def test_confirmed_change_pauses_when_zotero_parent_moves_to_trash(self):
+        history_before = self.history.read_bytes()
+        review = self.post("preview", revisions=self.revisions)
+        index, = [i for i, row in enumerate(review["rows"]) if row["field"] == "title"]
+        request = {"reviewId": review["reviewId"], "revisions": self.revisions}
+        self.post("apply", selections=[{"row": index, "source": "zotero"}], **request)
+        self.items[0]["data"]["deleted"] = 1
+
+        progress = self.post("continue", position=0, **request)["progress"]
+        self.assertEqual((progress["state"], progress["done"]), ("paused", 0))
+        self.assertIn("parent item is in the trash", progress["error"])
+        self.post("discard", **request)
+        skipped, = self.post("preview", revisions=self.revisions)["rows"]
+        self.assertEqual((skipped["kind"], skipped["choices"]), ("skip", []))
+        self.assertEqual(self.history.read_bytes(), history_before)
+        self.assertEqual(self.dataset.writes, [])
+        self.assertEqual(self.downloads, [])
+
+        del self.items[0]["data"]["deleted"]
+        restored = self.post("preview", revisions=self.revisions)
+        self.assertCountEqual([row["field"] for row in restored["rows"]], self.updated)
 
     def test_explicit_check_of_both_changed_markers_recognizes_equal_files_without_an_upload(self):
         contents = b"updated on both sides"

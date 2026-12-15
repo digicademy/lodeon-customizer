@@ -111,6 +111,37 @@ class DocumentComparisonTest(TestCase):
                 self.assertTrue(rows)
                 self.assertFalse(any(row["choices"] for row in rows), rows)
 
+    def test_attachment_with_trashed_parent_is_reserved_and_never_actionable(self):
+        active = attachment("a", "Catalogue", "original")
+        trashed = {**active, "parentTrashed": True, "stored": False, "sha256": ""}
+        prior = {"d": bound(active)}
+        linked = document("d", "Changed title", "", refs=[active["ref"]])
+        for case, docs, records, history in (
+                ("attachment only", [], [trashed], {}),
+                ("known document", [linked], [trashed], prior),
+                ("missing document", [], [trashed], prior),
+                ("link to parent", [{**linked, "refs": [active["parentRef"]]}], [trashed], {}),
+                ("renamed original", [document("new", "New filename", "original")], [trashed], {}),
+                ("ambiguous", [linked], [trashed, attachment("b", "Other", "x")],
+                 {"d": bound(attachment("b", "Other", "x"))})):
+            with self.subTest(case=case):
+                rows = compare_documents(docs, records, history)
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["kind"], "skip")
+                self.assertIn("trash", rows[0]["detail"])
+                self.assertFalse(rows[0]["choices"])
+                self.assertFalse(rows[0].get("verify"))
+
+        unaffected = attachment("c", "Unrelated book", "different", parent="other")
+        rows = compare_documents([linked], [trashed, unaffected])
+        self.assertEqual([(r["attachment"], r["kind"]) for r in rows], [("a", "skip"), ("c", "add")])
+
+        # A filename match alone still leaves an unverified RAGFlow original in the library.
+        unverified = {**linked, "filename": trashed["filename"], "refs": []}
+        rows = compare_documents([unverified], [trashed, unaffected])
+        self.assertEqual([r["kind"] for r in rows], ["skip", "skip"])
+        self.assertFalse(any(r["choices"] for r in rows))
+
     def test_equal_reupload_without_metadata_changes_offers_only_to_remember_the_match(self):
         record = attachment("a", "Catalogue", "same")
         rows = compare_documents([document("new", "Catalogue", "same")], [record], {"old": bound(record)})

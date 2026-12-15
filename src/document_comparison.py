@@ -218,10 +218,16 @@ def _can_remove(record, prior):
     )
 
 
+def _skip_trashed_parent(title, docid, record):
+    return _row("skip", title, "The Zotero parent item is in the trash.", docid, record)
+
+
 def _unmatched(source, record, *, unchecked_peer=False):
     rag = source == "ragflow"
     doc, item = (record["id"], None) if rag else ("", record)
     title = record["title"]
+    if not rag and record.get("parentTrashed"):
+        return _skip_trashed_parent(title, doc, item)
     transferable = rag or record.get("stored")
     if not transferable or record.get("reason"):
         return _row(
@@ -389,15 +395,26 @@ def compare_documents(ragflow, zotero, confirmed=None, *, zotero_writable=True):
     docs = {row["id"]: row for row in ragflow}
     records = {row["id"]: row for row in zotero if not row.get("deleted")}
     deleted = {row["id"] for row in zotero if row.get("deleted")}
+    # Reserve both IDs so an earlier match to the bibliographic parent stays protected too.
+    trashed = set()
     names = defaultdict(set)
     for key, row in records.items():
+        if row.get("parentTrashed"):
+            trashed.update((key, row["parent"]))
         for name in _names(row):
             names[name].add(key)
     indexes = (
         _index(records, "ref"),
         _index(records, "parentRef"),
         _index(records, "sha256"),
-        _index({k: r for k, r in records.items() if r["inScope"] and r.get("stored")}, "md5"),
+        _index(
+            {
+                k: r
+                for k, r in records.items()
+                if r["inScope"] and (r.get("stored") or k in trashed)
+            },
+            "md5",
+        ),
         _index({k: r for k, r in records.items() if not r["inScope"]}, "md5"),
         names,
     )
@@ -473,6 +490,9 @@ def compare_documents(ragflow, zotero, confirmed=None, *, zotero_writable=True):
             continue
         key = next(iter(candidates)) if len(candidates) == 1 else None
         record = records.get(key)
+        if not trashed.isdisjoint(candidates):
+            rows.append(_skip_trashed_parent(doc["filename"], docid, record))
+            continue
         if not problem and docid not in reuploads and (not key or owners[key] != {docid}):
             problem = (
                 "Several records claim the same identity. Review the links and original files."
@@ -554,7 +574,9 @@ def compare_documents(ragflow, zotero, confirmed=None, *, zotero_writable=True):
                     )
                 )
             continue
-        if not record["inScope"]:
+        if target in trashed:
+            rows.append(_skip_trashed_parent(record["title"], docid, record))
+        elif not record["inScope"]:
             rows.append(
                 _row(
                     "skip",

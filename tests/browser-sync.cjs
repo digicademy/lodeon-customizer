@@ -190,6 +190,8 @@ async function checkDocuments(page, local) {
   await button(page, "Browse library").click();
   const browse = page.getByRole("dialog");
   await browse.getByText("Draft catalogue title").waitFor();
+  await browse.getByRole("listitem").filter({ hasText: "archived-scan.pdf" })
+    .getByText("Parent item in trash", { exact: true }).waitFor();
   await browse.press("Escape");
   await preview.click();
   const checkCard = dialog.getByRole("button", { name: /Check original for .*catalogue title/i });

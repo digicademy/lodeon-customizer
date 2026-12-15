@@ -195,17 +195,19 @@ def reviewed_zotero_rows(entries, selected, get_original=None, only_ids=None):
         data = entry["data"]
         if data.get("key", uid) != uid or not isinstance(data["itemType"], str):
             raise ValueError()
-        if data.get("deleted"):
-            continue
         if data["itemType"] == "attachment" and data.get("parentItem"):
-            children.setdefault(data["parentItem"], []).append(entry)
+            if not data.get("deleted"):
+                children.setdefault(data["parentItem"], []).append(entry)
         elif data["itemType"] not in {"annotation", "note"}:
             parents[uid] = entry
     if children.keys() - entries.keys():
         raise ValueError()
     result = []
     for uid, parent in parents.items():
-        in_scope = selected is None or uid in selected
+        parent_trashed = bool(parent["data"].get("deleted"))
+        if parent_trashed and uid not in children:
+            continue
+        in_scope = selected is None or (not parent_trashed and uid in selected)
         fields = bibliography(parent["data"], "Zotero")
         for entry in children.get(uid, [parent]):
             if only_ids is not None and entry["key"] not in only_ids:
@@ -214,7 +216,7 @@ def reviewed_zotero_rows(entries, selected, get_original=None, only_ids=None):
             attachment = data["itemType"] == "attachment"
             filename = data.get("filename", "") if attachment else ""
             mode = data["linkMode"] if attachment else ""
-            stored = mode in {"imported_file", "imported_url"}
+            stored = not parent_trashed and mode in {"imported_file", "imported_url"}
             snapshot = mode == "imported_url" and data.get("contentType") in {
                 "text/html",
                 "application/xhtml+xml",
@@ -244,6 +246,8 @@ def reviewed_zotero_rows(entries, selected, get_original=None, only_ids=None):
                 "md5": checksum.lower(),
                 "sha256": "",
             }
+            if parent_trashed:
+                row["parentTrashed"] = True
             if in_scope and stored and get_original is not None:
                 evidence = get_original(row["id"], filename or title, html_snapshot=snapshot)
                 if evidence.get("reason"):

@@ -20,6 +20,7 @@ class Document(TypedDict, total=False):
     reportedMd5: str
     snapshot: bool
     deleted: bool
+    parentTrashed: bool
     inScope: bool
     stored: bool
 
@@ -64,6 +65,7 @@ class CheckedOriginals:
         if (
             not marker(kind, row)
             or row.get("deleted")
+            or row.get("parentTrashed")
             or kind == "zotero"
             and not row.get("inScope")
         ):

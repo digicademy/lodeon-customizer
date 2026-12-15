@@ -91,7 +91,7 @@
       for (const file of files.filter(Boolean))
         text.append(element("small", (rag ? "" : "Attachment · ") + file));
       if (!rag && !files.length) text.append(element("small", "No attachment"));
-      item.append(text, element("span", rag ? row.status : row.type, "doc-chip"));
+      item.append(text, element("span", row.status || row.type, "doc-chip"));
       list.append(item);
     }
     box.append(list);

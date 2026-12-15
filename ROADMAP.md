@@ -315,6 +315,12 @@ records the new ID and restores the selected fields. A local REST test
 verified one metadata update, no file upload and an empty subsequent review.
 The sync pauses if the former document reappears before applying the entry.
 
+**Zotero attachments with a parent in the trash (15 December 2026).**
+The whole-library browser shows the active attachment with **Parent item in
+trash**. The reader checks missing parents by key at the same library
+revision. Sync skips the attachment and protects its linked RAGFlow document.
+A change approved before the parent moved to the trash pauses on recheck.
+
 **Delivery and ownership.** The desktop owns its REST clients, graph-specific
 connections and local sync workflow. Package builds, release CI and the
 installed app are independent of the optional LODEON RAGFlow service package.

@@ -348,21 +348,36 @@ def _zotero(
         entries = items_by_key(only_ids)
     else:
         entries = pages(path, **({} if target else library_filters))
+
+    library = entries
+    selected = None
+    if review and target and only_ids is None:
+        selected = set(entries)
+        library = pages("/items", **library_filters)
+        if selected - library.keys():
+            raise ValueError()
+
+    attachment_parents = {
+        entry["data"]["parentItem"]
+        for entry in library.values()
+        if entry["data"].get("itemType") == "attachment"
+        and entry["data"].get("parentItem")
+        and not entry["data"].get("deleted")
+    }
+    if missing_parents := attachment_parents - library.keys():
+        # Zotero can list a live attachment while hiding its parent in the trash.
+        found = items_by_key(missing_parents)
+        if found.keys() != missing_parents or (
+            only_ids is None and any(not row["data"].get("deleted") for row in found.values())
+        ):
+            raise ValueError()
+        library.update(found)
     if review:
         if only_ids is not None:
-            library = entries
-            parents = {
-                entry["data"]["parentItem"]
-                for entry in entries.values()
-                if entry["data"].get("itemType") == "attachment"
-                and entry["data"].get("parentItem")
-                and not entry["data"].get("deleted")
-            }
-            library.update(items_by_key(parents - library.keys()))
             # A bibliographic record only represents itself while it has no
             # attachments. Check a previously standalone item directly in
             # case it has acquired an attachment since the inventory.
-            for uid in only_ids.intersection(library).difference(parents):
+            for uid in only_ids.intersection(library).difference(attachment_parents):
                 entry = library[uid]
                 data = entry["data"]
                 if (
@@ -396,11 +411,6 @@ def _zotero(
                 if target
                 else None
             )
-        else:
-            selected = set(entries) if target else None
-            library = pages("/items", **library_filters) if target else entries
-            if selected and selected - library.keys():
-                raise ValueError()
 
         def file(uid, label, *, html_snapshot):
             return original(
@@ -440,7 +450,7 @@ def _zotero(
     for uid, entry in entries.items():
         data = entry["data"]
         kind = data["itemType"]
-        if kind in {"annotation", "note"}:
+        if kind in {"annotation", "note"} or data.get("deleted"):
             continue
         if not _text(kind):
             raise ValueError()
@@ -449,7 +459,20 @@ def _zotero(
             if parent:
                 if target:
                     raise ValueError()
-                attachments[parent].append(attachment(uid, data))
+                file = attachment(uid, data)
+                owner = library[parent]["data"]
+                if owner.get("deleted") and owner["itemType"] not in {"annotation", "note"}:
+                    records.append(
+                        {
+                            "id": uid,
+                            "title": file["title"] or file["filename"] or uid,
+                            "type": kind,
+                            "attachments": [file],
+                            "status": "Parent item in trash",
+                        }
+                    )
+                else:
+                    attachments[parent].append(file)
                 continue
             attachments[uid].append(attachment(uid, data))
         elif target and entry.get("meta", {}).get("numChildren") != 0:

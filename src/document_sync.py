@@ -215,7 +215,10 @@ def _one(review, kind, ids, **options):
         return None
     if kind == "zotero":
         options["known_ids"] = {uid}
-    return next((r for r in review.read(kind, only_ids={uid}, **options) if r["id"] == uid), None)
+    record = next((r for r in review.read(kind, only_ids={uid}, **options) if r["id"] == uid), None)
+    if record and record.get("parentTrashed"):
+        raise FormError("The Zotero parent item is in the trash. Review the entry again.")
+    return record
 
 
 def _bound(rag, zotero, ids):
